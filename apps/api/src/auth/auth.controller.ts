@@ -1,0 +1,118 @@
+import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Request, Response } from 'express';
+import { Pool } from 'pg';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { PG_POOL } from '../database/database.module';
+import { AuditService } from '../audit/audit.service';
+import { AuthContext, RequestMeta } from './auth-context';
+import { COOKIE, clearAuthCookies, setSecondFactorCookie, setSessionCookies } from './cookies';
+import { GpAuthService } from './gp-auth.service';
+import { Auth, AuthGuard, Meta, assertCsrf } from './guards';
+import { IssuedSession, SessionService } from './session.service';
+import { StaffAuthService, StaffLoginResult } from './staff-auth.service';
+import { SECOND_FACTOR_TOKEN_SECONDS } from './tokens';
+
+/** Schema V1.2 §20.1 plus GET /auth/me (P2-7) and the authenticator set-up step (C11). */
+@Controller('auth')
+export class AuthController {
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly gp: GpAuthService,
+    private readonly staff: StaffAuthService,
+    private readonly sessions: SessionService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private setSession(res: Response, s: IssuedSession): void {
+    setSessionCookies(res, this.config.cookieSecure, s);
+  }
+
+  @Post('gp/request-otp')
+  @HttpCode(200)
+  requestOtp(@Body() body: { mobile?: unknown }, @Meta() meta: RequestMeta) {
+    return this.gp.requestOtp(body?.mobile, meta);
+  }
+
+  @Post('gp/verify-otp')
+  @HttpCode(200)
+  async verifyOtp(@Body() body: { challengeId?: unknown; code?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    const { session, partner } = await this.gp.verifyOtp(body?.challengeId, body?.code, meta);
+    this.setSession(res, session);
+    return { partner, sessionExpiresAt: session.expiresAt.toISOString() };
+  }
+
+  private staffResponse(res: Response, r: StaffLoginResult) {
+    if (r.kind === 'second_factor') {
+      setSecondFactorCookie(res, this.config.cookieSecure, r.token, SECOND_FACTOR_TOKEN_SECONDS * 1000);
+      return { secondFactorRequired: true, enrolmentRequired: r.enrolmentRequired };
+    }
+    res.clearCookie(COOKIE.secondFactor, { path: '/api/v1/auth' });
+    this.setSession(res, r.session);
+    return { secondFactorRequired: false, staff: r.staff, sessionExpiresAt: r.session.expiresAt.toISOString() };
+  }
+
+  @Post('staff/login')
+  @HttpCode(200)
+  async staffLogin(@Body() body: { email?: unknown; password?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    return this.staffResponse(res, await this.staff.login(body?.email, body?.password, meta));
+  }
+
+  @Post('staff/second-factor/setup')
+  @HttpCode(200)
+  setupSecondFactor(@Req() req: Request, @Meta() meta: RequestMeta) {
+    return this.staff.setupSecondFactor(req.cookies?.[COOKIE.secondFactor], meta);
+  }
+
+  @Post('staff/second-factor')
+  @HttpCode(200)
+  async secondFactor(@Req() req: Request, @Body() body: { code?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    return this.staffResponse(res, await this.staff.verifySecondFactor(req.cookies?.[COOKIE.secondFactor], body?.code, meta));
+  }
+
+  @Post('refresh')
+  @HttpCode(200)
+  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    assertCsrf(req);
+    const s = await this.sessions.refresh(req.cookies?.[COOKIE.refresh]);
+    this.setSession(res, s);
+    return { sessionExpiresAt: s.expiresAt.toISOString() };
+  }
+
+  @Post('logout')
+  @HttpCode(204)
+  @UseGuards(AuthGuard)
+  async logout(@Auth() auth: AuthContext, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response): Promise<void> {
+    await this.sessions.revoke(auth.sessionId, 'LOGOUT');
+    const isStaff = auth.actorType === 'STAFF';
+    await this.audit.record({
+      category: 'SECURITY', actorType: auth.actorType, actorId: isStaff ? auth.staffId : auth.partnerId,
+      actorRole: isStaff ? auth.role : null, action: 'LOGOUT', entityType: 'session', entityId: auth.sessionId,
+      ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+    });
+    clearAuthCookies(res, this.config.cookieSecure);
+  }
+
+  @Get('me')
+  @UseGuards(AuthGuard)
+  async me(@Auth() auth: AuthContext) {
+    if (auth.actorType === 'STAFF') {
+      const { rows } = await this.pool.query(
+        'SELECT full_name, email, second_factor_required, totp_confirmed_at FROM identity.staff_users WHERE id = $1',
+        [auth.staffId],
+      );
+      const u = rows[0];
+      return {
+        actorType: 'STAFF', id: auth.staffId, fullName: u.full_name, email: u.email, role: auth.role, permissions: auth.permissions,
+        secondFactorRequired: u.second_factor_required, secondFactorEnrolled: !!u.totp_confirmed_at,
+      };
+    }
+    const { rows } = await this.pool.query(
+      'SELECT full_name, gp_id, status, kyc_status FROM partner.growth_partners WHERE id = $1',
+      [auth.partnerId],
+    );
+    const p = rows[0];
+    return { actorType: 'GROWTH_PARTNER', id: auth.partnerId, fullName: p.full_name, gpId: p.gp_id, status: p.status, kycStatus: p.kyc_status };
+  }
+}
+

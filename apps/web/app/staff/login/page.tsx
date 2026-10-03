@@ -1,0 +1,69 @@
+'use client';
+import { FormEvent, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { AuthCard } from '../../../components/AuthCard';
+import { api, ApiCallError } from '../../../lib/api';
+
+interface LoginResult { secondFactorRequired: boolean; enrolmentRequired?: boolean }
+
+/** Staff login (P2-6): a simple V0.5-style screen — email, password, Log in. */
+export default function StaffLogin() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!email || !password) {
+      setError('Enter your email and password');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<LoginResult>('/auth/staff/login', { method: 'POST', body: { email, password } });
+      if (r.secondFactorRequired) router.push(r.enrolmentRequired ? '/staff/second-factor?setup=1' : '/staff/second-factor');
+      else router.push('/account');
+    } catch (err) {
+      setError(err instanceof ApiCallError ? err.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthCard>
+      <div className="head">
+        <span className="eyebrow">SGK staff</span>
+        <h1 className="h2">Log in</h1>
+      </div>
+      <form className="form" onSubmit={submit} noValidate>
+        <div className="field">
+          <label className="label" htmlFor="email">Email</label>
+          <input id="email" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="password">Password</label>
+          <input
+            id="password"
+            className="input"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+        {error && (
+          <div className="banner banner-error" role="alert">
+            {error}
+          </div>
+        )}
+        <button className="btn btn-primary" type="submit" disabled={busy}>
+          Log in
+        </button>
+      </form>
+    </AuthCard>
+  );
+}

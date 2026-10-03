@@ -1,5 +1,5 @@
-# Continuous integration: type check, migrations, automated tests and builds.
-# Uses a throwaway PostgreSQL service. No deployment, no production resources.
+# Continuous integration: type check, migrations, automated tests, builds and browser tests.
+# Uses throwaway PostgreSQL services. No deployment, no production resources.
 name: CI
 on:
   push:
@@ -30,3 +30,43 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sgk
+          POSTGRES_PASSWORD: sgk_local
+          POSTGRES_DB: sgk_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sgk" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://sgk:sgk_local@localhost:5432/sgk_e2e
+      APP_ENV: test
+      OTP_DELIVERY_MODE: test
+      OTP_TEST_OUTBOX_FILE: /tmp/otp-outbox.txt
+      OTP_HMAC_KEY: ci-only-otp-hmac-key-0123456789abcdefghij
+      SESSION_SIGNING_KEY: ci-only-session-signing-key-0123456789abcd
+      TOTP_ENCRYPTION_KEY: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+      COOKIE_SECURE: "false"
+      FIRST_ADMIN_PASSWORD: E2E-admin-password-1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run create-test-partner --workspace apps/api -- --mobile 9000000001 --name "E2E Partner" --active
+      - run: npm run create-first-admin --workspace apps/api -- --name "E2E Admin" --email e2e.admin@sgk.test
+      - run: npm run build
+      - run: (cd apps/api && node dist/src/main.js &) && (cd apps/web && npx next start -p 3000 &) && sleep 8
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npx playwright test --project=desktop
+        working-directory: apps/web

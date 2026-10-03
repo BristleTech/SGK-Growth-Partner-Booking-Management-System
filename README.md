@@ -2,8 +2,9 @@
 
 Cabin booking platform for Shri Gurukeshav Projects' Growth Partners.
 
-**Status: Phase 1 — foundation only.** No registration, login, booking, admin, leadership,
-reception, notification or QR features exist yet. They arrive in later, separately approved phases.
+**Status: Phase 2 — logins and roles.** Partner OTP login (test mode: no SMS yet), staff login with an
+authenticator app for Admin/MD/CEO/BDM, roles and permissions, and the audit log. No registration, booking,
+admin, leadership, reception, notification or QR features exist yet; they arrive in later, separately approved phases.
 
 ## What Phase 1 contains
 
@@ -30,3 +31,15 @@ npm run build
 ```
 
 Tests always rebuild the separate `sgk_test` database; they never touch `sgk_dev` or production.
+
+### Phase 2 set-up (development)
+
+```bash
+# one-time: the first Admin (password is read from the environment, minimum 12 characters)
+FIRST_ADMIN_PASSWORD='...' npm run create-first-admin --workspace apps/api -- --name "Full Name" --email admin@example.com
+# development/test only: a test Growth Partner, until registration exists (Phase 3)
+npm run create-test-partner --workspace apps/api -- --mobile 9876543210 --name "Test Partner" --active
+```
+
+Partner OTP codes are printed in the API log (test mode). Staff who need the authenticator app set it up
+on their first login at `/staff/login`. Browser tests: `npm run test:e2e --workspace apps/web` (servers running).

@@ -1,0 +1,73 @@
+'use client';
+import { FormEvent, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { AuthCard } from '../../components/AuthCard';
+import { api, ApiCallError } from '../../lib/api';
+import { normaliseMobile } from '../../lib/mobile';
+
+interface OtpRequest { challengeId: string; expiresAt: string; resendAfter: string }
+
+/** V0.5 "Log in" screen. The answer never says whether a number is registered (P2-5). */
+export default function PartnerLogin() {
+  const router = useRouter();
+  const [mobile, setMobile] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const m = normaliseMobile(mobile);
+    if (!m) {
+      setError('Enter a 10-digit mobile number');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<OtpRequest>('/auth/gp/request-otp', { method: 'POST', body: { mobile: m } });
+      sessionStorage.setItem('sgk_otp', JSON.stringify({ ...r, mobile: m }));
+      router.push('/login/otp');
+    } catch (err) {
+      setError(err instanceof ApiCallError ? err.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthCard>
+      <div className="head">
+        <h1 className="h2">Log in</h1>
+        <p className="body-sm">Enter your registered mobile number. We&apos;ll send a one-time code.</p>
+      </div>
+      <form className="form" onSubmit={submit} noValidate>
+        <div className="field">
+          <label className="label" htmlFor="mobile">
+            Mobile number<em aria-hidden="true">*</em>
+          </label>
+          <span className={`input-group${error ? ' is-invalid' : ''}`}>
+            <span className="addon">+91</span>
+            <input
+              id="mobile"
+              className="input"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              aria-invalid={!!error}
+              aria-describedby={error ? 'mobile-error' : undefined}
+            />
+          </span>
+          {error && (
+            <span id="mobile-error" className="error" role="alert">
+              {error}
+            </span>
+          )}
+        </div>
+        <button className="btn btn-primary" type="submit" disabled={busy}>
+          Send OTP
+        </button>
+      </form>
+    </AuthCard>
+  );
+}

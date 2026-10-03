@@ -1,0 +1,171 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Pool } from 'pg';
+import { normaliseIndianMobile } from '../common/mobile';
+import { UUID_RE } from '../common/crypto';
+import { PG_POOL } from '../database/database.module';
+import { ApiError } from '../errors/api-error';
+import { AuditService } from '../audit/audit.service';
+import { SettingsService } from '../settings/settings.service';
+import { RequestMeta, StaffContext } from '../auth/auth-context';
+import { checkPasswordPolicy, hashPassword } from '../auth/password';
+import { SessionService } from '../auth/session.service';
+
+export const STAFF_ROLES = ['ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM'] as const;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export interface StaffView {
+  id: string;
+  fullName: string;
+  email: string;
+  mobile: string | null;
+  role: string;
+  isActive: boolean;
+  secondFactorRequired: boolean;
+  secondFactorEnrolled: boolean;
+  lastLoginAt: string | null;
+}
+
+/** Staff accounts and their single role (C41). Back end only in Phase 2; the screen is not designed yet (C09). */
+@Injectable()
+export class StaffService {
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    private readonly settings: SettingsService,
+    private readonly sessions: SessionService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private async view(id: string): Promise<StaffView | undefined> {
+    return (await this.list(id))[0];
+  }
+
+  async list(id?: string): Promise<StaffView[]> {
+    const { rows } = await this.pool.query(
+      `SELECT u.id, u.full_name, u.email, u.mobile_e164, r.code AS role, u.is_active, u.second_factor_required,
+              u.totp_confirmed_at, u.last_login_at
+         FROM identity.staff_users u
+         JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id
+         JOIN identity.roles r ON r.id = ur.role_id
+        ${id ? 'WHERE u.id = $1' : ''} ORDER BY u.full_name`,
+      id ? [id] : [],
+    );
+    return rows.map((r) => ({
+      id: r.id, fullName: r.full_name, email: r.email, mobile: r.mobile_e164, role: r.role, isActive: r.is_active,
+      secondFactorRequired: r.second_factor_required, secondFactorEnrolled: !!r.totp_confirmed_at,
+      lastLoginAt: r.last_login_at ? r.last_login_at.toISOString() : null,
+    }));
+  }
+
+  async create(input: Record<string, unknown>, actor: StaffContext, meta: RequestMeta): Promise<StaffView> {
+    const s = await this.settings.auth();
+    const fields: Record<string, string> = {};
+    const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
+    const email = typeof input.email === 'string' ? input.email.trim() : '';
+    const role = input.role as string;
+    let mobile: string | null = null;
+    if (!fullName) fields.fullName = 'Required';
+    if (!EMAIL_RE.test(email)) fields.email = 'Enter a valid email address';
+    if (!STAFF_ROLES.includes(role as never)) fields.role = 'Must be one of ADMIN, RECEPTION, MD, CEO, BDM';
+    if (input.mobile !== undefined && input.mobile !== null && input.mobile !== '') {
+      mobile = normaliseIndianMobile(input.mobile);
+      if (!mobile) fields.mobile = 'Enter a valid Indian mobile number';
+    }
+    const pw = checkPasswordPolicy(input.password, s.staffPasswordMinLength);
+    if (pw) fields.password = pw;
+    if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const dup = await client.query('SELECT 1 FROM identity.staff_users WHERE lower(email) = lower($1)', [email]);
+      if (dup.rows[0]) throw new ApiError('EMAIL_ALREADY_REGISTERED');
+      const u = await client.query<{ id: string }>(
+        `INSERT INTO identity.staff_users (full_name, email, mobile_e164, password_hash, second_factor_required)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [fullName, email, mobile, await hashPassword(input.password as string), s.staffSecondFactorRoles.includes(role)],
+      );
+      await client.query(
+        `INSERT INTO identity.staff_user_roles (staff_user_id, role_id, granted_by)
+         SELECT $1, id, $3 FROM identity.roles WHERE code = $2`,
+        [u.rows[0].id, role, actor.staffId],
+      );
+      await this.audit.record({
+        category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'STAFF_CREATED',
+        entityType: 'staff_user', entityId: u.rows[0].id, after: { fullName, email, mobile, role, isActive: true },
+        ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }, client);
+      await client.query('COMMIT');
+      return (await this.view(u.rows[0].id))!;
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  async update(id: string, input: Record<string, unknown>, actor: StaffContext, meta: RequestMeta): Promise<StaffView> {
+    if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
+    const before = await this.view(id);
+    if (!before) throw new ApiError('NOT_FOUND');
+    const s = await this.settings.auth();
+    const fields: Record<string, string> = {};
+    const next = { fullName: before.fullName, mobile: before.mobile, role: before.role, isActive: before.isActive };
+    if (input.fullName !== undefined) {
+      if (typeof input.fullName !== 'string' || !input.fullName.trim()) fields.fullName = 'Required';
+      else next.fullName = input.fullName.trim();
+    }
+    if (input.mobile !== undefined) {
+      if (input.mobile === null || input.mobile === '') next.mobile = null;
+      else {
+        const m = normaliseIndianMobile(input.mobile);
+        if (!m) fields.mobile = 'Enter a valid Indian mobile number';
+        else next.mobile = m;
+      }
+    }
+    if (input.role !== undefined) {
+      if (!STAFF_ROLES.includes(input.role as never)) fields.role = 'Must be one of ADMIN, RECEPTION, MD, CEO, BDM';
+      else next.role = input.role as string;
+    }
+    if (input.isActive !== undefined) {
+      if (typeof input.isActive !== 'boolean') fields.isActive = 'Must be true or false';
+      else next.isActive = input.isActive;
+    }
+    if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
+
+    const roleChanged = next.role !== before.role;
+    const deactivated = before.isActive && !next.isActive;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE identity.staff_users SET full_name = $2, mobile_e164 = $3, is_active = $4, second_factor_required = $5, updated_at = now()
+          WHERE id = $1`,
+        [id, next.fullName, next.mobile, next.isActive, s.staffSecondFactorRoles.includes(next.role)],
+      );
+      if (roleChanged) {
+        await client.query('DELETE FROM identity.staff_user_roles WHERE staff_user_id = $1', [id]);
+        await client.query(
+          `INSERT INTO identity.staff_user_roles (staff_user_id, role_id, granted_by) SELECT $1, id, $3 FROM identity.roles WHERE code = $2`,
+          [id, next.role, actor.staffId],
+        );
+      }
+      // New permissions or deactivation apply at once: existing sessions end.
+      if (roleChanged || deactivated) await this.sessions.revokeAllForSubject('STAFF', id, roleChanged ? 'ROLE_CHANGED' : 'ACCOUNT_INACTIVE', client);
+      const action = deactivated ? 'STAFF_DEACTIVATED' : roleChanged ? 'STAFF_ROLE_CHANGED' : 'STAFF_UPDATED';
+      await this.audit.record({
+        category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action,
+        entityType: 'staff_user', entityId: id,
+        before: { fullName: before.fullName, mobile: before.mobile, role: before.role, isActive: before.isActive }, after: next,
+        ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }, client);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    return (await this.view(id))!;
+  }
+}

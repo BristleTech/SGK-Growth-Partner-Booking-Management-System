@@ -8,18 +8,24 @@
     "start:dev": "ts-node src/main.ts",
     "db:migrate": "ts-node scripts/migrate.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "create-first-admin": "ts-node scripts/create-first-admin.ts",
+    "create-test-partner": "ts-node scripts/create-test-partner.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",
     "@nestjs/core": "^10.4.15",
     "@nestjs/platform-express": "^10.4.15",
+    "argon2": "^0.41.1",
+    "cookie-parser": "^1.4.7",
+    "otplib": "^12.0.1",
     "pg": "^8.13.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
   "devDependencies": {
     "@nestjs/testing": "^10.4.15",
+    "@types/cookie-parser": "^1.4.10",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",

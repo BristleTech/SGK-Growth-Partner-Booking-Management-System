@@ -1,0 +1,133 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Pool } from 'pg';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { PG_POOL } from '../database/database.module';
+import { ApiError } from '../errors/api-error';
+import { AuditService } from '../audit/audit.service';
+import { SettingsService } from '../settings/settings.service';
+import { RequestMeta } from './auth-context';
+import { burnPasswordCheck, verifyPassword } from './password';
+import { IssuedSession, SessionService } from './session.service';
+import { SECOND_FACTOR_TOKEN_SECONDS, signToken, verifyToken } from './tokens';
+import { decryptSecret, encryptSecret, generateTotpSecret, otpauthUri, verifyTotp } from './totp';
+
+export type StaffLoginResult =
+  | { kind: 'session'; session: IssuedSession; staff: Record<string, unknown> }
+  | { kind: 'second_factor'; token: string; enrolmentRequired: boolean };
+
+/** Staff login (TS §23): email + password, then authenticator code for Admin, MD, CEO, BDM (C11). */
+@Injectable()
+export class StaffAuthService {
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly settings: SettingsService,
+    private readonly sessions: SessionService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private async loadStaff(where: string, value: string) {
+    const { rows } = await this.pool.query(
+      `SELECT u.*, r.code AS role FROM identity.staff_users u
+         JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id
+         JOIN identity.roles r ON r.id = ur.role_id WHERE ${where}`,
+      [value],
+    );
+    return rows[0];
+  }
+
+  private sec(meta: RequestMeta) {
+    return { category: 'SECURITY' as const, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId };
+  }
+
+  /** Counts a failed password or authenticator code; locks the account at the limit (P2-4). */
+  private async recordFailure(staff: { id: string; role: string }, meta: RequestMeta, reason: string): Promise<never> {
+    const s = await this.settings.auth();
+    const { rows } = await this.pool.query<{ locked: boolean }>(
+      `UPDATE identity.staff_users
+          SET failed_login_count = CASE WHEN failed_login_count + 1 >= $2 THEN 0 ELSE failed_login_count + 1 END,
+              locked_until = CASE WHEN failed_login_count + 1 >= $2 THEN now() + ($3 || ' minutes')::interval ELSE locked_until END,
+              updated_at = now()
+        WHERE id = $1 RETURNING (locked_until > now()) AS locked`,
+      [staff.id, s.staffMaxFailedLogins, String(s.staffLockoutMinutes)],
+    );
+    const base = { ...this.sec(meta), actorType: 'STAFF' as const, actorId: staff.id, actorRole: staff.role, entityType: 'staff_user', entityId: staff.id };
+    if (rows[0]?.locked) {
+      await this.audit.record({ ...base, action: 'ACCOUNT_LOCKED', metadata: { channel: 'STAFF', reason, lockoutMinutes: s.staffLockoutMinutes } });
+      throw new ApiError('ACCOUNT_LOCKED');
+    }
+    await this.audit.record({ ...base, action: 'LOGIN_FAILED', metadata: { channel: 'STAFF', reason } });
+    throw new ApiError(reason === 'WRONG_SECOND_FACTOR' ? 'OTP_INVALID' : 'INVALID_CREDENTIALS');
+  }
+
+  private async startSession(staff: { id: string; role: string; full_name: string; email: string }, meta: RequestMeta, secondFactor: boolean): Promise<StaffLoginResult> {
+    await this.pool.query('UPDATE identity.staff_users SET failed_login_count = 0, last_login_at = now(), updated_at = now() WHERE id = $1', [staff.id]);
+    const session = await this.sessions.create('STAFF', staff.id, meta);
+    await this.audit.record({
+      ...this.sec(meta), actorType: 'STAFF', actorId: staff.id, actorRole: staff.role, action: 'LOGIN_SUCCEEDED',
+      entityType: 'staff_user', entityId: staff.id, metadata: { channel: 'STAFF', secondFactor, sessionId: session.sessionId },
+    });
+    return { kind: 'session', session, staff: { id: staff.id, fullName: staff.full_name, email: staff.email, role: staff.role } };
+  }
+
+  async login(email: unknown, password: unknown, meta: RequestMeta): Promise<StaffLoginResult> {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) throw new ApiError('VALIDATION_FAILED');
+    const staff = await this.loadStaff('lower(u.email) = lower($1)', email.trim());
+    if (!staff || !staff.is_active) {
+      await burnPasswordCheck(password);
+      await this.audit.record({
+        ...this.sec(meta), actorType: 'PUBLIC', action: 'LOGIN_FAILED', entityType: 'staff_user', entityId: staff?.id ?? null,
+        metadata: { channel: 'STAFF', reason: staff ? 'INACTIVE_ACCOUNT' : 'UNKNOWN_ACCOUNT' },
+      });
+      throw new ApiError('INVALID_CREDENTIALS');
+    }
+    if (staff.locked_until && staff.locked_until > new Date()) throw new ApiError('ACCOUNT_LOCKED');
+    if (!(await verifyPassword(staff.password_hash, password))) return this.recordFailure(staff, meta, 'WRONG_PASSWORD');
+
+    if (staff.second_factor_required) {
+      const exp = Math.floor(Date.now() / 1000) + SECOND_FACTOR_TOKEN_SECONDS;
+      const token = signToken({ typ: 'second_factor', staffId: staff.id, exp }, this.config.sessionSigningKey);
+      return { kind: 'second_factor', token, enrolmentRequired: !staff.totp_confirmed_at };
+    }
+    return this.startSession(staff, meta, false);
+  }
+
+  private async pendingStaff(token: string | undefined) {
+    const p = verifyToken(token, this.config.sessionSigningKey, 'second_factor');
+    if (!p?.staffId) throw new ApiError('UNAUTHENTICATED');
+    const staff = await this.loadStaff('u.id = $1', p.staffId);
+    if (!staff || !staff.is_active || !staff.second_factor_required) throw new ApiError('UNAUTHENTICATED');
+    if (staff.locked_until && staff.locked_until > new Date()) throw new ApiError('ACCOUNT_LOCKED');
+    return staff;
+  }
+
+  /** First-time authenticator set-up. Only possible after a correct password and before enrolment is confirmed. */
+  async setupSecondFactor(token: string | undefined, meta: RequestMeta): Promise<{ otpauthUri: string; secret: string }> {
+    const staff = await this.pendingStaff(token);
+    if (staff.totp_confirmed_at) throw new ApiError('FORBIDDEN', { reason: 'ALREADY_ENROLLED' });
+    const secret = generateTotpSecret();
+    await this.pool.query('UPDATE identity.staff_users SET totp_secret_encrypted = $2, updated_at = now() WHERE id = $1', [
+      staff.id, encryptSecret(secret, this.config.totpEncryptionKey),
+    ]);
+    await this.audit.record({
+      ...this.sec(meta), actorType: 'STAFF', actorId: staff.id, actorRole: staff.role, action: 'SECOND_FACTOR_SETUP_STARTED',
+      entityType: 'staff_user', entityId: staff.id,
+    });
+    return { otpauthUri: otpauthUri(staff.email, secret), secret };
+  }
+
+  async verifySecondFactor(token: string | undefined, code: unknown, meta: RequestMeta): Promise<StaffLoginResult> {
+    const staff = await this.pendingStaff(token);
+    if (!staff.totp_secret_encrypted) throw new ApiError('FORBIDDEN', { reason: 'SETUP_REQUIRED' });
+    const secret = decryptSecret(staff.totp_secret_encrypted, this.config.totpEncryptionKey);
+    if (typeof code !== 'string' || !verifyTotp(code, secret)) return this.recordFailure(staff, meta, 'WRONG_SECOND_FACTOR');
+    if (!staff.totp_confirmed_at) {
+      await this.pool.query('UPDATE identity.staff_users SET totp_confirmed_at = now() WHERE id = $1', [staff.id]);
+      await this.audit.record({
+        ...this.sec(meta), actorType: 'STAFF', actorId: staff.id, actorRole: staff.role, action: 'SECOND_FACTOR_ENROLLED',
+        entityType: 'staff_user', entityId: staff.id,
+      });
+    }
+    return this.startSession(staff, meta, true);
+  }
+}

@@ -1,12 +1,16 @@
-/**
- * Phase 1 placeholder only. The real screens are built in later phases using the
- * V0.5 prototype as the visual reference. No booking, login or admin features here.
- */
+import Link from 'next/link';
+import { AuthCard } from '../components/AuthCard';
+
+/** Placeholder home until the public pages are built. */
 export default function Home() {
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', maxWidth: 640, margin: '4rem auto', padding: '0 1rem', lineHeight: 1.6 }}>
-      <h1>SGK Growth Partner Platform</h1>
-      <p>Foundation build. The booking screens are not built yet.</p>
-    </main>
+    <AuthCard>
+      <div className="head">
+        <h1 className="h2">SGK Growth Partner Platform</h1>
+        <p className="body-sm">The booking screens are not built yet.</p>
+      </div>
+      <Link className="btn btn-primary" href="/login">Growth Partner log in</Link>
+      <Link className="btn btn-outline" href="/staff/login">SGK staff log in</Link>
+    </AuthCard>
   );
 }

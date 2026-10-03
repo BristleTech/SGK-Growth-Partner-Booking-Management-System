@@ -1,0 +1,28 @@
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { RequestMeta, StaffContext } from '../auth/auth-context';
+import { Auth, AuthGuard, Meta, RequireActor, RequirePermissions } from '../auth/guards';
+import { StaffService } from './staff.service';
+
+/** Schema V1.2 §20.8 — Admin with staff.manage only. */
+@Controller('admin/staff')
+@UseGuards(AuthGuard)
+@RequireActor('STAFF')
+@RequirePermissions('staff.manage')
+export class StaffController {
+  constructor(private readonly staff: StaffService) {}
+
+  @Get()
+  async list() {
+    return { items: await this.staff.list() };
+  }
+
+  @Post()
+  create(@Body() body: Record<string, unknown>, @Auth() auth: StaffContext, @Meta() meta: RequestMeta) {
+    return this.staff.create(body ?? {}, auth, meta);
+  }
+
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() body: Record<string, unknown>, @Auth() auth: StaffContext, @Meta() meta: RequestMeta) {
+    return this.staff.update(id, body ?? {}, auth, meta);
+  }
+}
