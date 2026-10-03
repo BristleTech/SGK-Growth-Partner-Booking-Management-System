@@ -1,0 +1,139 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { AdminShell } from '../../../../components/AdminShell';
+import { BookingFacts } from '../../../../components/BookingFacts';
+import { RejectModal } from '../../../../components/RejectModal';
+import { api, ApiCallError } from '../../../../lib/api';
+import { DM_LABEL, LEADER_NAME, STATUS_LABEL, statusClass } from '../../../../lib/booking';
+import { clock12, longDate } from '../../../../lib/time';
+import { WorkflowBooking } from '../../../../lib/workflow';
+
+interface Check { key: string; label: string; passed: boolean; detail: string }
+
+/** V0.5 Admin booking detail (P6-1): Send to the leader, Confirm / Approve & confirm (8 checks), Reject. Nothing from Phase 7. */
+function Detail({ can }: { can: (p: string) => boolean }) {
+  const { id } = useParams<{ id: string }>();
+  const [b, setB] = useState<WorkflowBooking | null>(null);
+  const [modal, setModal] = useState<null | 'route' | 'confirm' | 'reject'>(null);
+  const [note, setNote] = useState('');
+  const [checks, setChecks] = useState<Check[]>([]);
+  const [verified, setVerified] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const load = useCallback(() => api<WorkflowBooking>(`/admin/bookings/${id}`).then(setB).catch(() => setB(null)), [id]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function run(fn: () => Promise<unknown>, done: string) {
+    setError(null);
+    try {
+      await fn();
+      setModal(null);
+      setToast(done);
+      load();
+    } catch (e) {
+      setError(e instanceof ApiCallError ? e.message : 'Something went wrong.');
+      if (e instanceof ApiCallError && e.code === 'CONFIRMATION_CHECK_FAILED') setChecks((e.details?.checks as Check[]) ?? checks);
+    }
+  }
+
+  async function openConfirm() {
+    setError(null);
+    setVerified(false);
+    setChecks((await api<{ checks: Check[] }>(`/admin/bookings/${id}/confirmation-check`)).checks);
+    setModal('confirm');
+  }
+
+  if (!b) return null;
+  const leader = LEADER_NAME[b.decisionMaker];
+  const direct = b.decisionMaker === 'NONE';
+  const line = `${b.partner.name} · ${b.cabin.name} · ${longDate(b.date)} · ${clock12(b.slot.start)}–${clock12(b.slot.end)}`;
+  const bad = checks.filter((c) => !c.passed).length;
+  const canRoute = b.status === 'UNDER_REVIEW' && !direct && can('booking.route');
+  const canConfirm = ((b.status === 'UNDER_REVIEW' && direct) || b.status === 'AWAITING_CONFIRMATION') && can('booking.confirm');
+  const canReject = ['UNDER_REVIEW', 'AWAITING_CONFIRMATION'].includes(b.status) && can('booking.reject');
+
+  return (
+    <>
+      <Link className="link" href="/admin/bookings">← Booking requests</Link>
+      {toast && <div className="banner banner-info" role="status">{toast}</div>}
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div><span className="help">Booking Reference ID</span><div className="ref">{b.referenceId}</div></div>
+        <span className={statusClass(b.status)}>{STATUS_LABEL[b.status]}</span>
+      </div>
+      <div className="cols">
+        <div style={{ display: 'grid', gap: 18, minWidth: 0 }}><BookingFacts b={b} showFullMobiles /></div>
+        <div style={{ display: 'grid', gap: 18, alignContent: 'start' }}>
+          <section className="panel">
+            <h2 className="section-title">Next step</h2>
+            {b.status === 'AWAITING_LEADERSHIP' && <p className="body-sm">Waiting for the {leader}’s decision.</p>}
+            {b.suggestedSlot && (
+              <div className="alt"><b>The {LEADER_NAME[b.suggestedSlot.suggestedBy]} suggested another slot</b>
+                <span>{b.suggestedSlot.cabin.name} · {longDate(b.suggestedSlot.date)} · {clock12(b.suggestedSlot.slot.start)}–{clock12(b.suggestedSlot.slot.end)}</span>
+                <span className="help">Both slots are held until {new Date(b.suggestedSlot.expiresAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.</span></div>
+            )}
+            {b.approvalNote && <p className="body-sm"><b>Note from the {leader}:</b> {b.approvalNote}</p>}
+            {b.routingNote && <p className="help">Your note for the {leader}: “{b.routingNote}”</p>}
+            {b.rejectionReason && <div className="banner banner-error"><b>Rejected{b.rejectedBy ? ` by ${b.rejectedBy === 'ADMIN' ? 'SGK admin' : `the ${LEADER_NAME[b.rejectedBy]}`}` : ''}:</b> {b.rejectionReason}</div>}
+            {canRoute && <button className="btn btn-primary" onClick={() => { setNote(''); setError(null); setModal('route'); }}>Send to the {leader}</button>}
+            {canConfirm && <button className="btn btn-primary" onClick={openConfirm}>{direct && b.status === 'UNDER_REVIEW' ? 'Approve & confirm' : 'Confirm booking'}</button>}
+            {canReject && <button className="btn btn-ghost" style={{ color: '#C40D0D' }} onClick={() => { setError(null); setModal('reject'); }}>Reject request</button>}
+            {direct && <p className="help">No specific person was requested, so SGK admin approves operationally. It is never sent to a leader.</p>}
+            {!canRoute && !canConfirm && !canReject && !b.suggestedSlot && b.status !== 'AWAITING_LEADERSHIP' && <p className="help">No action needed.</p>}
+          </section>
+        </div>
+      </div>
+
+      {modal === 'route' && (
+        <div className="modal-back" role="dialog" aria-modal="true" aria-labelledby="rt-title">
+          <div className="modal">
+            <h2 id="rt-title" className="section-title">Send to the {leader}</h2>
+            <p className="body-sm">{line}</p>
+            <div className="handover"><span className="help">Requested by the partner</span><b>{leader}</b>
+              <span className="body-sm">Only this person receives the request. It is never re-routed to another leader.</span></div>
+            <p className="help">The cabin stays reserved. The {leader} confirms their own availability when deciding. You confirm the booking after they approve.</p>
+            <label className="label" htmlFor="rt-note">Note for the {leader} (optional)</label>
+            <textarea id="rt-note" className="input" maxLength={500} placeholder="e.g. Partner verified, documents ready" value={note} onChange={(e) => setNote(e.target.value)} />
+            {error && <span className="error" role="alert">{error}</span>}
+            <div className="row">
+              <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancel</button>
+              <button className="btn btn-primary" onClick={() => run(() => api(`/admin/bookings/${id}/route`, { method: 'POST', body: { note } }), `Sent to the ${leader}.`)}>Send to the {leader}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modal === 'confirm' && (
+        <div className="modal-back" role="dialog" aria-modal="true" aria-labelledby="cf-title">
+          <div className="modal">
+            <h2 id="cf-title" className="section-title">{direct && b.status === 'UNDER_REVIEW' ? 'Approve & confirm' : 'Confirm booking'}</h2>
+            <p className="body-sm">{line}</p>
+            <p className="help">{direct ? 'No specific person was requested, so Admin approves operationally. Leadership can see it under “For information”.' : 'Leadership decision is recorded. Your operational confirmation confirms the booking.'}</p>
+            <ul className="checks">{checks.map((c) => <li key={c.key} className={c.passed ? 'is-ok' : 'is-bad'}><b>{c.passed ? '✓' : '✗'} {c.label}</b><small>{c.detail}</small></li>)}</ul>
+            {bad ? <div className="banner banner-error">{bad} check{bad > 1 ? 's' : ''} failed. Resolve before confirming.</div> : (
+              <label className="check"><input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} /><span>I have verified these details</span></label>
+            )}
+            {error && <span className="error" role="alert">{error}</span>}
+            <div className="row">
+              <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancel</button>
+              {!bad && <button className="btn btn-primary" disabled={!verified} onClick={() => run(() => api(`/admin/bookings/${id}/confirm`, { method: 'POST', body: { verified } }), 'Booking confirmed.')}>{direct && b.status === 'UNDER_REVIEW' ? 'Approve & confirm' : 'Confirm booking'}</button>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modal === 'reject' && (
+        <RejectModal line={line} error={error} onCancel={() => setModal(null)}
+          onConfirm={(reasonCode, message) => run(() => api(`/admin/bookings/${id}/reject`, { method: 'POST', body: { reasonCode, message } }), 'Request rejected. The cabin slot was released.')} />
+      )}
+      <p className="help">Decision maker: {DM_LABEL[b.decisionMaker]}</p>
+    </>
+  );
+}
+
+export default function Page() {
+  return <AdminShell need="booking.view.all">{(me) => <Detail can={(p) => me.permissions.includes(p)} />}</AdminShell>;
+}

@@ -1,0 +1,36 @@
+'use client';
+import { ReactNode, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { api } from '../lib/api';
+
+interface Staff { actorType: 'STAFF'; fullName: string; role: string; permissions: string[] }
+
+/** V0.5 leadership layout for MD, CEO and BDM. */
+export function LeaderShell({ children }: { children: (me: Staff) => ReactNode }) {
+  const router = useRouter();
+  const [me, setMe] = useState<Staff | null>(null);
+  useEffect(() => {
+    api<Staff>('/auth/me')
+      .then((m) => (m.actorType === 'STAFF' && ['MD', 'CEO', 'BDM'].includes(m.role) ? setMe(m) : router.replace('/account')))
+      .catch(() => router.replace('/staff/login'));
+  }, [router]);
+  async function logout() {
+    await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    router.push('/staff/login');
+  }
+  if (!me) return null;
+  return (
+    <div className="admin">
+      <header className="admin-bar">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={50} height={36} />
+        <nav><Link href="/leader" className="on">Meeting requests</Link></nav>
+        <span className="spacer" />
+        <span className="who">{me.fullName} · {me.role}</span>
+        <button className="btn btn-sm" onClick={logout}>Log out</button>
+      </header>
+      <main className="admin-main">{children(me)}</main>
+    </div>
+  );
+}

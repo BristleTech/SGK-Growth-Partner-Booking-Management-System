@@ -269,3 +269,11 @@ textarea.input { height: auto; min-height: 88px; padding: 10px 14px; resize: ver
 .bk .main { flex: 1; min-width: 200px; display: grid; gap: 2px; }
 .cell.onhold { background: #E8EEDD; border-color: #304C0F; color: #243A0A; cursor: default; }
 .cell.pending { background: #FDF3D3; border-color: #F4AE00; color: #5C3F00; cursor: default; }
+
+/* ---- Phase 6: leadership, Admin requests, suggested slot ---- */
+.cell.confirmed { background: #E6EEF6; border-color: #2F5D8A; color: #1E3D5C; cursor: default; }
+.alt { border: 1px solid #F4AE00; background: #FFF9E8; border-radius: var(--radius-md); padding: 16px; display: grid; gap: 10px; }
+.checks li.is-ok { color: #3B7A14; }
+.checks li.is-bad { color: var(--status-error); }
+.handover { display: grid; gap: 4px; padding: 12px; border-radius: var(--radius-sm); background: var(--brand-primary-soft); }
+.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 280px; overflow: auto; }

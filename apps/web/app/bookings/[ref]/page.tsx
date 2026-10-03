@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { GpShell } from '../../../components/GpShell';
 import { api, ApiCallError } from '../../../lib/api';
-import { CLOSED, DM_LABEL, STATUS_LABEL, statusClass } from '../../../lib/booking';
+import { CLOSED, DM_LABEL, LEADER_NAME, STATUS_LABEL, statusClass } from '../../../lib/booking';
 import { BookingDetail } from '../../../lib/bookings-api';
 import { clock12, longDate } from '../../../lib/time';
 
@@ -15,6 +15,7 @@ function Detail() {
   const [missing, setMissing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [answerError, setAnswerError] = useState<string | null>(null);
   const load = useCallback(() => api<BookingDetail>(`/bookings/${ref}`).then(setB).catch(() => setMissing(true)), [ref]);
   useEffect(() => {
     load();
@@ -31,6 +32,18 @@ function Detail() {
     }
   }
 
+  async function answer(kind: 'accept' | 'decline') {
+    setAnswerError(null);
+    try {
+      const r = await api<{ referenceId?: string }>(`/bookings/${ref}/alternative/${kind}`, { method: 'POST' });
+      if (r.referenceId && r.referenceId !== ref) window.location.replace(`/bookings/${r.referenceId}`);
+      else load();
+    } catch (e) {
+      setAnswerError(e instanceof ApiCallError ? e.message : 'Something went wrong.');
+      load();
+    }
+  }
+
   if (missing) return <div className="panel"><h1 className="h1">Booking not found</h1><Link className="link" href="/bookings">My bookings</Link></div>;
   if (!b) return null;
   const confirmed = b.status === 'CONFIRMED';
@@ -43,6 +56,22 @@ function Detail() {
         <div><span className="help">Booking Reference ID</span><div className="ref">{b.referenceId}</div></div>
         <span className={statusClass(b.status)}>{STATUS_LABEL[b.status]}</span>
       </div>
+      {b.suggestedSlot && (
+        <section className="alt">
+          <h2 className="section-title">The {LEADER_NAME[b.suggestedSlot.suggestedBy]} suggested another slot</h2>
+          <b>{b.suggestedSlot.cabin.name} · {longDate(b.suggestedSlot.date)} · {clock12(b.suggestedSlot.slot.start)}–{clock12(b.suggestedSlot.slot.end)}</b>
+          {b.suggestedSlot.note && <p className="body-sm">“{b.suggestedSlot.note}”</p>}
+          <span className="help">Both your original slot and this slot are held for you until {new Date(b.suggestedSlot.expiresAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}.</span>
+          {answerError && <span className="error" role="alert">{answerError}</span>}
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary btn-sm" onClick={() => answer('accept')}>Accept new slot</button>
+            <button className="btn btn-outline btn-sm" onClick={() => answer('decline')}>Decline</button>
+          </div>
+        </section>
+      )}
+      {b.status === 'REJECTED' && <div className="banner banner-error"><b>Not approved.</b> Reason: {b.rejectionReason}. The slot has been released.</div>}
+      {b.status === 'EXPIRED' && <div className="banner banner-info">This request expired before it was confirmed, or the suggested slot was not answered in time. The slot has been released.</div>}
+      {b.status === 'DECLINED' && <div className="banner banner-info">You declined the suggested slot. Both slots have been released.</div>}
       <section className="panel">
         <h2 className="section-title">{line}</h2>
         <dl className="kvs">

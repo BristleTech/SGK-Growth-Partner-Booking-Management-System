@@ -50,7 +50,14 @@ export default function Account() {
           <h1 className="h2">Signed in as {who.fullName}</h1>
           <p className="body-sm">{ROLE_LABEL[who.role] ?? who.role}</p>
         </div>
-        {who.permissions.includes('partner.view') ? (
+        {['MD', 'CEO', 'BDM'].includes(who.role) ? (
+          <Link className="btn btn-primary" href="/leader">Meeting requests</Link>
+        ) : who.permissions.includes('booking.view.all') ? (
+          <>
+            <Link className="btn btn-primary" href="/admin/bookings">Booking requests</Link>
+            <Link className="btn btn-outline" href="/admin/partners">Growth Partners</Link>
+          </>
+        ) : who.permissions.includes('partner.view') ? (
           <Link className="btn btn-primary" href="/admin/partners">Growth Partners</Link>
         ) : (
           <div className="banner banner-info">Your screens are not built yet. They arrive in the next phases.</div>

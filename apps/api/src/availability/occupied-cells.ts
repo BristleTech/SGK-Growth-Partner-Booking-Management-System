@@ -20,7 +20,7 @@ export interface OccupiedCellsSource {
   /** Cells "YYYY-MM-DD|CAB-XXX|SGK-0N" occupied by a booking or an unexpired hold on that date. */
   occupiedOn(date: string): Promise<Map<string, OccupiedCell>>;
   /** True when one-booking-per-day applies and the partner already has a booking that day. */
-  partnerDayTaken(partnerId: string, date: string): Promise<boolean>;
+  partnerDayTaken(partnerId: string, date: string, excludeBookingId?: string | null): Promise<boolean>;
 }
 
 export const OCCUPIED_CELLS = Symbol('OCCUPIED_CELLS');

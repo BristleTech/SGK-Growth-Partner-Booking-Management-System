@@ -40,6 +40,9 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
             <Link href="/admin/partners" className={path?.startsWith('/admin/partners') ? 'on' : ''}>Growth Partners</Link>
           )}
           {me.permissions.includes('booking.view.all') && (
+            <Link href="/admin/bookings" className={path?.startsWith('/admin/bookings') ? 'on' : ''}>Booking requests</Link>
+          )}
+          {me.permissions.includes('booking.view.all') && (
             <Link href="/admin/calendar" className={path?.startsWith('/admin/calendar') ? 'on' : ''}>Cabin calendar</Link>
           )}
           {me.permissions.includes('settings.manage') && (

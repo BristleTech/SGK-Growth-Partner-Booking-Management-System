@@ -18,6 +18,7 @@ export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts:
     async (job: Job) => {
       if (job.name === JOBS.reviewHoldExpiry.name) return jobs.expireReviewHolds();
       if (job.name === JOBS.pendingBookingExpiry.name) return jobs.expirePendingBookings();
+      if (job.name === JOBS.suggestedSlotExpiry.name) return jobs.expireSuggestedSlots();
       throw new Error(`Unknown job ${job.name}`);
     },
     { connection, concurrency: 1 },

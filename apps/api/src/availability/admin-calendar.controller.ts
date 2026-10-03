@@ -40,9 +40,14 @@ export class AdminCalendarController {
         const block = blocks.get(k);
         const occ = occupied.get(k);
         const past = this.availability.slotStarted(date, sl, now);
-        const occState = occ ? (occ.kind === 'HOLD' ? 'ON_HOLD' : (PENDING_STATUSES as readonly string[]).includes(occ.status ?? '') ? 'PENDING' : 'BOOKED') : null;
+        // P6-6: Confirmed has its own state; a suggested slot shows as Pending · suggested slot.
+        const suggested = occ?.resourceType === 'ALTERNATIVE';
+        const occState = !occ ? null
+          : occ.kind === 'HOLD' ? 'ON_HOLD'
+          : suggested || (PENDING_STATUSES as readonly string[]).includes(occ.status ?? '') ? 'PENDING'
+          : occ.status === 'CONFIRMED' ? 'CONFIRMED' : 'BOOKED';
         const state = block ? 'BLOCKED' : occState ?? (past ? 'PAST' : 'AVAILABLE');
-        const booking = occ ? { referenceId: occ.referenceId, partnerName: occ.partnerName } : null;
+        const booking = occ ? { referenceId: occ.referenceId, partnerName: occ.partnerName, suggestedSlot: suggested } : null;
         return { cabinCode: c.code, state, block: block ?? null, booking, started: past };
       }),
     }));
@@ -63,6 +68,7 @@ export class AdminCalendarController {
         onHold: all.filter((c) => c.state === 'ON_HOLD').length,
         pending: all.filter((c) => c.state === 'PENDING').length,
       },
+      confirmedCount: all.filter((c) => c.state === 'CONFIRMED').length,
     };
   }
 

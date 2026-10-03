@@ -3,6 +3,7 @@ export const QUEUE_NAME = 'sgk-jobs';
 export const JOBS = {
   reviewHoldExpiry: { name: 'review-hold-expiry', everyMs: 30_000 },
   pendingBookingExpiry: { name: 'pending-booking-expiry', everyMs: 60_000 },
+  suggestedSlotExpiry: { name: 'alternative-slot-hold-expiry', everyMs: 60_000 },
 } as const;
 
 export function redisConnection(url: string) {

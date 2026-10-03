@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { authenticator } from 'otplib';
 
@@ -20,6 +20,10 @@ test('Admin blocks and unblocks a cabin slot; partners see it as Unavailable mea
   await page.getByLabel('Email').fill(process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test');
   await page.getByLabel('Password').fill(process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1');
   await page.getByRole('button', { name: 'Log in' }).click();
+  // This file runs before login.spec.ts (alphabetical order), so enrol the authenticator here if needed.
+  await page.waitForTimeout(500);
+  const setup = page.locator('.secret');
+  if (await setup.count()) writeFileSync(SECRET_FILE, ((await setup.textContent()) ?? '').trim());
   await page.getByLabel('Digit 1').fill(authenticator.generate(readFileSync(SECRET_FILE, 'utf8').trim()));
   await page.getByRole('button', { name: /log in/i }).click();
   await page.goto('/admin/calendar');

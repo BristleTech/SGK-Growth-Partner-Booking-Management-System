@@ -41,6 +41,11 @@ const STATUS: Record<string, number> = {
   CABIN_CAPACITY_EXCEEDED: 409,
   SPECIAL_REQUIREMENT_NOT_AVAILABLE_IN_CABIN: 400,
   CANCELLATION_NOT_ALLOWED: 422,
+  UNAUTHORIZED_LEADERSHIP_ACTION: 403,
+  ALTERNATIVE_HOLD_EXPIRED: 410,
+  CONFIRMATION_CHECK_FAILED: 409,
+  LEADERSHIP_APPROVAL_REQUIRED: 409,
+  NOT_APPLICABLE_FOR_NONE: 409,
   INTERNAL_ERROR: 500,
 };
 
@@ -86,6 +91,11 @@ const MESSAGES: Record<string, string> = {
   CABIN_CAPACITY_EXCEEDED: 'Too many guests for this cabin.',
   SPECIAL_REQUIREMENT_NOT_AVAILABLE_IN_CABIN: 'Presentation, display and video need the Presentation Screen, which only SURYA has.',
   CANCELLATION_NOT_ALLOWED: 'This booking can no longer be cancelled because the meeting time has started.',
+  UNAUTHORIZED_LEADERSHIP_ACTION: 'Only the requested leader can decide, while the request is awaiting leadership.',
+  ALTERNATIVE_HOLD_EXPIRED: 'The time to answer this suggested slot has ended.',
+  CONFIRMATION_CHECK_FAILED: 'Some checks failed. Resolve them before confirming.',
+  LEADERSHIP_APPROVAL_REQUIRED: 'This request needs the leader’s approval before it can be confirmed.',
+  NOT_APPLICABLE_FOR_NONE: 'No specific person was requested, so this request is not sent to a leader.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 

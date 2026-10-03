@@ -11,6 +11,7 @@ import { maskMobile, normaliseIndianMobile } from '../common/mobile';
 import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { ensureActivePartner } from '../partners/active-partner';
+import { bookingView } from '../workflow/booking-view';
 import { CELL_LOCK_SQL, DECISION_MAKERS, PARTNER_CANCELLABLE, cellTakenInTx, loadBookingRules, partnerDayLockKey, partnerDayTakenInTx } from './booking-rules';
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
@@ -244,6 +245,7 @@ export class BookingsService {
     const purpose = (await this.options('MEETING_PURPOSE')).get(b.purpose_code);
     const date: string = b.date_text;
     const started = this.slotStartsAt(date, slot.start) <= this.clock.now();
+    const workflow = await bookingView(this.pool, b.id, 'PARTNER');
     return {
       referenceId: b.reference_id,
       status: b.status,
@@ -261,6 +263,11 @@ export class BookingsService {
       cancelledAt: b.cancelled_at ? b.cancelled_at.toISOString() : null,
       expiredAt: b.expired_at ? b.expired_at.toISOString() : null,
       canCancel: (PARTNER_CANCELLABLE as readonly string[]).includes(b.status) && !started,
+      // Phase 6: the open suggested slot (with expiry and the leader's note) and any rejection reason.
+      suggestedSlot: workflow.suggestedSlot,
+      rejectionReason: workflow.rejectionReason,
+      rejectedBy: workflow.rejectedBy,
+      declinedAt: workflow.declinedAt,
     };
   }
 

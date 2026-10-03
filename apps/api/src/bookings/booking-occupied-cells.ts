@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { PG_POOL } from '../database/database.module';
 import { CLOCK, Clock } from '../availability/clock';
 import { OccupiedCell, OccupiedCellsSource, cellKey } from '../availability/occupied-cells';
-import { HOLDING_STATUSES, loadBookingRules } from './booking-rules';
+import { HOLDING_STATUSES, PARTNER_DAY_SQL, loadBookingRules } from './booking-rules';
 
 /**
  * Phase 5 replaces the empty Phase 4 input (P4-1 = A): a cell is occupied by any ACTIVE booking resource —
@@ -43,13 +43,10 @@ export class BookingResourcesOccupiedCells implements OccupiedCellsSource {
   }
 
   /** One booking per partner per day (C48, P5-3): any booking in a cell-holding status that day, including Completed/No-show. */
-  async partnerDayTaken(partnerId: string, date: string): Promise<boolean> {
+  async partnerDayTaken(partnerId: string, date: string, excludeBookingId: string | null = null): Promise<boolean> {
     const rules = await loadBookingRules((sql) => this.pool.query(sql));
     if (!rules.oneBookingPerDay) return false;
-    const { rows } = await this.pool.query(
-      `SELECT 1 FROM booking.bookings WHERE growth_partner_id = $1 AND booking_date = $2 AND status = ANY($3::booking.booking_status[]) LIMIT 1`,
-      [partnerId, date, HOLDING_STATUSES],
-    );
+    const { rows } = await this.pool.query(PARTNER_DAY_SQL, [partnerId, date, HOLDING_STATUSES, excludeBookingId]);
     return rows.length > 0;
   }
 }

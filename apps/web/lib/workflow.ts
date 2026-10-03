@@ -1,0 +1,22 @@
+export interface Decision { decision: string; role: string; by: string | null; at: string; reason: string | null; note?: string | null; partnerResponse: string | null;
+  suggested: { date: string; cabinCode: string; slotCode: string; expiresAt: string | null } | null }
+export interface SuggestedSlot { date: string; cabin: { code: string; name: string }; slot: { code: string; start: string; end: string }; expiresAt: string; note: string | null; suggestedBy: string }
+export interface WorkflowBooking {
+  id: string; referenceId: string; status: string; leadershipDecision: string; date: string;
+  slot: { code: string; start: string; end: string }; cabin: { code: string; name: string; descriptor: string; capacityTotal: number; hasPresentationScreen: boolean };
+  partner: { name: string; gpId: string; category: string; mobile: string; status: string; kycStatus: string };
+  guests: Array<{ name: string; email: string | null; mobile?: string; mobileMasked: string; nameDiffersFromRecord?: boolean }>;
+  guestCount: number; purpose: { code: string; label: string; otherText: string | null }; agenda: string; decisionMaker: string;
+  specialRequirements: Array<{ code: string; label: string }>; specialInstructions: string | null; submittedAt: string; routedAt: string | null;
+  routingNote?: string | null; approvalNote?: string | null; rejectionReason: string | null; rejectedBy: string | null;
+  suggestedSlot: SuggestedSlot | null; decisions: Decision[];
+  history?: Array<{ at: string; action: string; actorType: string; actorRole: string | null; metadata: Record<string, unknown> }>;
+  canDecide?: boolean; readOnly?: boolean;
+}
+export interface Reason { code: string; label: string; requiresText: boolean }
+export const HISTORY_LABEL: Record<string, string> = {
+  BOOKING_SUBMITTED: 'Request submitted', BOOKING_ROUTED: 'Sent to the leader', LEADERSHIP_APPROVED: 'Approved by the leader',
+  LEADERSHIP_REJECTED: 'Rejected by the leader', LEADERSHIP_SUGGESTED_SLOT: 'Another slot suggested', ALTERNATIVE_SLOT_ACCEPTED: 'Partner accepted the suggested slot',
+  ALTERNATIVE_SLOT_DECLINED: 'Partner declined the suggested slot', BOOKING_CONFIRMED: 'Confirmed by SGK admin', BOOKING_REJECTED: 'Rejected by SGK admin',
+  BOOKING_CANCELLED: 'Cancelled by the partner', BOOKING_EXPIRED: 'Expired',
+};

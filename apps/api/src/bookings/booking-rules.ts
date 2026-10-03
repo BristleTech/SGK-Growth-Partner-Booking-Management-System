@@ -55,12 +55,22 @@ export async function cellTakenInTx(
   return 'OCCUPIED';
 }
 
-export async function partnerDayTakenInTx(client: PoolClient, partnerId: string, date: string): Promise<boolean> {
+/**
+ * One booking per partner per day (C48, P5-3, P6-5): a booking in a cell-holding status counts on its own date AND,
+ * while a slot is suggested, on the suggested date too. `excludeBookingId` skips the booking being moved.
+ */
+export const PARTNER_DAY_SQL = `
+  SELECT 1 FROM booking.bookings b
+   WHERE b.growth_partner_id = $1 AND b.status = ANY($3::booking.booking_status[])
+     AND ($4::uuid IS NULL OR b.id <> $4::uuid)
+     AND (b.booking_date = $2::date OR EXISTS (
+          SELECT 1 FROM booking.booking_resources r
+           WHERE r.booking_id = b.id AND r.active AND r.resource_type = 'ALTERNATIVE' AND r.booking_date = $2::date))
+   LIMIT 1`;
+
+export async function partnerDayTakenInTx(client: PoolClient, partnerId: string, date: string, excludeBookingId: string | null = null): Promise<boolean> {
   const rules = await loadBookingRules((sql) => client.query(sql));
   if (!rules.oneBookingPerDay) return false;
-  const { rows } = await client.query(
-    `SELECT 1 FROM booking.bookings WHERE growth_partner_id = $1 AND booking_date = $2 AND status = ANY($3::booking.booking_status[]) LIMIT 1`,
-    [partnerId, date, HOLDING_STATUSES],
-  );
+  const { rows } = await client.query(PARTNER_DAY_SQL, [partnerId, date, HOLDING_STATUSES, excludeBookingId]);
   return rows.length > 0;
 }
