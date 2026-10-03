@@ -1,0 +1,52 @@
+'use client';
+import { ReactNode, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { api } from '../lib/api';
+
+interface Staff { actorType: 'STAFF'; fullName: string; role: string; permissions: string[] }
+
+/** Admin layout. Only screens that exist are in the menu; the others arrive with their phases. */
+export function AdminShell({ children, need }: { children: (me: Staff) => ReactNode; need: string }) {
+  const router = useRouter();
+  const path = usePathname();
+  const [me, setMe] = useState<Staff | null>(null);
+  const [denied, setDenied] = useState(false);
+
+  useEffect(() => {
+    api<Staff | { actorType: string }>('/auth/me')
+      .then((m) => {
+        if (m.actorType !== 'STAFF') return router.replace('/account');
+        const s = m as Staff;
+        if (!s.permissions.includes(need)) setDenied(true);
+        setMe(s);
+      })
+      .catch(() => router.replace('/staff/login'));
+  }, [router, need]);
+
+  async function logout() {
+    await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    router.push('/staff/login');
+  }
+
+  if (!me) return null;
+  return (
+    <div className="admin">
+      <header className="admin-bar">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={50} height={36} />
+        <nav>
+          {me.permissions.includes('partner.view') && (
+            <Link href="/admin/partners" className={path?.startsWith('/admin/partners') ? 'on' : ''}>Growth Partners</Link>
+          )}
+        </nav>
+        <span className="spacer" />
+        <span className="who">{me.fullName}</span>
+        <button className="btn btn-sm" onClick={logout}>Log out</button>
+      </header>
+      <main className="admin-main">
+        {denied ? <div className="banner banner-error">You do not have permission to see this page.</div> : children(me)}
+      </main>
+    </div>
+  );
+}

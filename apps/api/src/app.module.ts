@@ -4,11 +4,13 @@ import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health/health.controller';
+import { FilesModule } from './files/files.module';
 import { MasterDataModule } from './master-data/master-data.module';
+import { PartnersModule } from './partners/partners.module';
 import { StaffModule } from './staff/staff.module';
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, PlatformModule, MasterDataModule, AuthModule, StaffModule],
+  imports: [ConfigModule, DatabaseModule, PlatformModule, FilesModule, MasterDataModule, AuthModule, StaffModule, PartnersModule],
   controllers: [HealthController],
 })
 export class AppModule {}

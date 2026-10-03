@@ -1,28 +1,33 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
 import { api } from '../../lib/api';
+import { KYC_STATUS, PARTNER_STATUS, statusBadge } from '../../lib/labels';
+import { PartnerMe } from '../../lib/me';
 
-type Me =
-  | { actorType: 'STAFF'; fullName: string; role: string }
-  | { actorType: 'GROWTH_PARTNER'; fullName: string; gpId: string | null; status: string };
-
+type Who = { actorType: 'STAFF'; fullName: string; role: string; permissions: string[] } | { actorType: 'GROWTH_PARTNER' };
 const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', RECEPTION: 'Reception', MD: 'MD', CEO: 'CEO', BDM: 'BDM' };
-const STATUS_LABEL: Record<string, string> = { PENDING_ACTIVATION: 'Pending activation', ACTIVE: 'Active', REJECTED: 'Rejected' };
 
-/** Phase 2 placeholder after login. The real dashboards come in later phases. */
+/** V0.5 account status page for partners; a simple signed-in page for staff until their screens exist. */
 export default function Account() {
   const router = useRouter();
-  const [me, setMe] = useState<Me | null>(null);
+  const [who, setWho] = useState<Who | null>(null);
+  const [me, setMe] = useState<PartnerMe | null>(null);
   const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
-    api<Me>('/auth/me').then(setMe).catch(() => setSignedOut(true));
+    api<Who>('/auth/me')
+      .then(async (w) => {
+        setWho(w);
+        if (w.actorType === 'GROWTH_PARTNER') setMe(await api<PartnerMe>('/growth-partners/me'));
+      })
+      .catch(() => setSignedOut(true));
   }, []);
 
   async function logout() {
-    const staff = me?.actorType === 'STAFF';
+    const staff = who?.actorType === 'STAFF';
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     router.push(staff ? '/staff/login' : '/login');
   }
@@ -30,27 +35,72 @@ export default function Account() {
   if (signedOut) {
     return (
       <AuthCard>
+        <div className="head"><h1 className="h2">You are not logged in</h1></div>
+        <Link className="btn btn-primary" href="/login">Growth Partner log in</Link>
+        <Link className="btn btn-outline" href="/staff/login">SGK staff log in</Link>
+      </AuthCard>
+    );
+  }
+  if (!who) return null;
+
+  if (who.actorType === 'STAFF') {
+    return (
+      <AuthCard>
         <div className="head">
-          <h1 className="h2">You are not logged in</h1>
+          <h1 className="h2">Signed in as {who.fullName}</h1>
+          <p className="body-sm">{ROLE_LABEL[who.role] ?? who.role}</p>
         </div>
-        <button className="btn btn-primary" onClick={() => router.push('/login')}>Growth Partner log in</button>
-        <button className="btn btn-outline" onClick={() => router.push('/staff/login')}>SGK staff log in</button>
+        {who.permissions.includes('partner.view') ? (
+          <Link className="btn btn-primary" href="/admin/partners">Growth Partners</Link>
+        ) : (
+          <div className="banner banner-info">Your screens are not built yet. They arrive in the next phases.</div>
+        )}
+        <button className="btn btn-outline" onClick={logout}>Log out</button>
       </AuthCard>
     );
   }
   if (!me) return null;
 
-  const role = me.actorType === 'STAFF' ? ROLE_LABEL[me.role] ?? me.role : 'Growth Partner';
+  const avatar = me.profileImageUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="avatar lg" src={me.profileImageUrl} alt="" />
+  ) : null;
+
+  if (me.status === 'ACTIVE') {
+    return (
+      <AuthCard>
+        <div className="center-stack">
+          {avatar}
+          <h1 className="h2">Your account is active</h1>
+          <span className="idchip">{me.gpId}</span>
+          <Link className="btn btn-primary" href="/profile">View your profile</Link>
+          <p className="body-sm">Cabin booking opens in the next phase of the platform.</p>
+          <button className="link" onClick={logout}>Log out</button>
+        </div>
+      </AuthCard>
+    );
+  }
+
+  const pending = me.status === 'PENDING_ACTIVATION';
   return (
     <AuthCard>
-      <div className="head">
-        <h1 className="h2">Signed in as {me.fullName}</h1>
+      <div className="center-stack">
+        {avatar}
+        <h1 className="h2">{pending ? `Thank you, ${me.fullName.split(' ')[0]}. Your registration is with SGK` : 'Registration not approved'}</h1>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <span className={statusBadge(me.status)}>{PARTNER_STATUS[me.status]}</span>
+          <span className="badge badge-neutral">KYC: {KYC_STATUS[me.kycStatus] ?? me.kycStatus}</span>
+        </div>
         <p className="body-sm">
-          {role}
-          {me.actorType === 'GROWTH_PARTNER' && ` · ${me.gpId ?? STATUS_LABEL[me.status] ?? me.status}`}
+          {pending
+            ? 'SGK admin is checking your details and identity documents. Cabin booking opens once your account is activated. Check this page for updates.'
+            : 'SGK could not activate your account.'}
         </p>
       </div>
-      <div className="banner banner-info">Your screens are not built yet. They arrive in the next phases.</div>
+      {!pending && me.rejectionReason && (
+        <div className="banner banner-error" role="status"><b>Reason:</b> {me.rejectionReason}</div>
+      )}
+      {!pending && me.canResubmit && <Link className="btn btn-primary" href="/resubmit">Update and resubmit</Link>}
       <button className="btn btn-outline" onClick={logout}>Log out</button>
     </AuthCard>
   );

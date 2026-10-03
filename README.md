@@ -2,9 +2,10 @@
 
 Cabin booking platform for Shri Gurukeshav Projects' Growth Partners.
 
-**Status: Phase 2 — logins and roles.** Partner OTP login (test mode: no SMS yet), staff login with an
-authenticator app for Admin/MD/CEO/BDM, roles and permissions, and the audit log. No registration, booking,
-admin, leadership, reception, notification or QR features exist yet; they arrive in later, separately approved phases.
+**Status: Phase 3 — registration, KYC and activation** (on top of Phase 2 logins and roles). Growth Partners register
+with OTP, profile picture and at least 2 KYC documents; Admin reviews, views KYC (view-only, audited), activates
+(GP ID issued) or rejects with a reason; rejected partners can correct and resubmit. Files are stored privately and
+encrypted. No booking, availability, notification or other later-phase features exist yet.
 
 ## What Phase 1 contains
 

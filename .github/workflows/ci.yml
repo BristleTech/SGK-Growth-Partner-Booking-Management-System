@@ -53,6 +53,8 @@ jobs:
       SESSION_SIGNING_KEY: ci-only-session-signing-key-0123456789abcd
       TOTP_ENCRYPTION_KEY: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
       COOKIE_SECURE: "false"
+      FILE_ENCRYPTION_KEY: HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4=
+      FILE_STORAGE_DIR: /tmp/sgk-e2e-files
       FIRST_ADMIN_PASSWORD: E2E-admin-password-1
     steps:
       - uses: actions/checkout@v4

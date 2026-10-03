@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { authenticator } from 'otplib';
 
@@ -6,6 +6,7 @@ const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 const PARTNER_MOBILE = process.env.E2E_PARTNER_MOBILE ?? '9000000001';
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test';
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1';
+export const SECRET_FILE = '/tmp/e2e-admin-totp-secret.txt';
 
 function latestCode(mobile: string): string | undefined {
   const lines = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse();
@@ -35,8 +36,9 @@ test('Admin logs in with password and authenticator app, then logs out', async (
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: /authenticator/ })).toBeVisible();
   const setup = page.locator('.secret');
-  const secret = (await setup.count()) ? await setup.textContent() : process.env.E2E_ADMIN_TOTP_SECRET;
-  if (secret) process.env.E2E_ADMIN_TOTP_SECRET = secret;
+  await page.waitForTimeout(500);
+  const secret = (await setup.count()) ? await setup.textContent() : existsSync(SECRET_FILE) ? readFileSync(SECRET_FILE, 'utf8') : undefined;
+  if (secret) writeFileSync(SECRET_FILE, secret.trim());
   await page.getByLabel('Digit 1').fill(authenticator.generate(secret!.trim()));
   await page.getByRole('button', { name: /log in/i }).click();
   await expect(page.getByRole('heading', { name: /Signed in as/ })).toBeVisible();

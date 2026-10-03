@@ -1,0 +1,197 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Pool } from 'pg';
+import { AuditService } from '../audit/audit.service';
+import { RequestMeta, StaffContext } from '../auth/auth-context';
+import { UUID_RE } from '../common/crypto';
+import { PG_POOL } from '../database/database.module';
+import { ApiError } from '../errors/api-error';
+import { FileLinkService } from '../files/file-links';
+import { SettingsService } from '../settings/settings.service';
+import { profileImageUrl } from './partner-profile.service';
+
+const STATUSES = ['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED'];
+
+/** Admin review of Growth Partners (PRD §08, V0.5 whole-application decision — P3-2 = A). */
+@Injectable()
+export class AdminPartnersService {
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    private readonly links: FileLinkService,
+    private readonly settings: SettingsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(q: Record<string, unknown>) {
+    const where: string[] = [];
+    const args: unknown[] = [];
+    if (typeof q.status === 'string' && STATUSES.includes(q.status)) {
+      args.push(q.status);
+      where.push(`p.status = $${args.length}`);
+    }
+    if (q.categoryId !== undefined && q.categoryId !== '') {
+      args.push(Number(q.categoryId));
+      where.push(`p.category_id = $${args.length}`);
+    }
+    if (typeof q.q === 'string' && q.q.trim()) {
+      const term = q.q.trim();
+      args.push(`%${term}%`);
+      const nameArg = args.length;
+      const digits = term.replace(/\D/g, '');
+      let mobileClause = '';
+      if (digits.length >= 3) {
+        args.push(`%${digits}%`);
+        mobileClause = ` OR p.mobile_e164 LIKE $${args.length}`;
+      }
+      where.push(`(p.full_name ILIKE $${nameArg} OR p.gp_id ILIKE $${nameArg}${mobileClause})`);
+    }
+    const pageSize = Math.min(100, Math.max(1, Number(q.pageSize) || 25));
+    const page = Math.max(1, Number(q.page) || 1);
+    const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const total = Number((await this.pool.query(`SELECT count(*) FROM partner.growth_partners p ${w}`, args)).rows[0].count);
+    const { rows } = await this.pool.query(
+      `SELECT p.id, p.gp_id, p.full_name, p.mobile_e164, p.category_id, c.label AS category_label, p.category_other, p.status, p.kyc_status, p.registered_at,
+              (SELECT count(*) FROM partner.kyc_documents k WHERE k.growth_partner_id = p.id AND k.is_current)::int AS kyc_count
+         FROM partner.growth_partners p JOIN master.categories c ON c.id = p.category_id ${w}
+        ORDER BY p.registered_at DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+      args,
+    );
+    const counts = (await this.pool.query(`SELECT status, count(*)::int AS n FROM partner.growth_partners GROUP BY status`)).rows;
+    return {
+      items: rows.map((r) => ({
+        id: r.id, gpId: r.gp_id, fullName: r.full_name, mobile: r.mobile_e164, categoryId: r.category_id, categoryLabel: r.category_label,
+        categoryOther: r.category_other, status: r.status, kycStatus: r.kyc_status, registeredAt: r.registered_at.toISOString(), kycDocumentCount: r.kyc_count,
+      })),
+      page, pageSize, total,
+      statusCounts: Object.fromEntries(STATUSES.map((s) => [s, counts.find((c) => c.status === s)?.n ?? 0])),
+    };
+  }
+
+  private async load(id: string) {
+    if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
+    const { rows } = await this.pool.query(
+      `SELECT p.*, c.label AS category_label FROM partner.growth_partners p JOIN master.categories c ON c.id = p.category_id WHERE p.id = $1`, [id]);
+    if (!rows[0]) throw new ApiError('NOT_FOUND');
+    return rows[0];
+  }
+
+  async detail(id: string) {
+    const p = await this.load(id);
+    const docs = (await this.pool.query(
+      `SELECT id, document_type, original_filename, mime_type, file_size_bytes, verification_status, uploaded_at
+         FROM partner.kyc_documents WHERE growth_partner_id = $1 AND is_current ORDER BY document_type`, [id],
+    )).rows;
+    const history = (await this.pool.query(
+      `SELECT occurred_at, action, actor_type, actor_role, metadata FROM platform.audit_events
+        WHERE category = 'BUSINESS' AND (entity_id = $1 OR metadata->>'partnerId' = $1::text) ORDER BY id`, [id],
+    )).rows;
+    return {
+      id: p.id, gpId: p.gp_id, fullName: p.full_name, mobile: p.mobile_e164, email: p.email, age: p.age, gender: p.gender,
+      categoryId: p.category_id, categoryLabel: p.category_label, categoryOther: p.category_other,
+      company: p.company, designation: p.designation, location: p.location,
+      status: p.status, kycStatus: p.kyc_status, registeredAt: p.registered_at.toISOString(),
+      activatedAt: p.activated_at ? p.activated_at.toISOString() : null,
+      rejectionReason: p.rejection_reason, resubmissionCount: p.resubmission_count,
+      consentGivenAt: p.consent_given_at ? p.consent_given_at.toISOString() : null,
+      profileImageUrl: profileImageUrl(this.links, p.profile_image_key),
+      kycDocuments: docs.map((d) => ({
+        id: d.id, documentType: d.document_type, originalFilename: d.original_filename, mimeType: d.mime_type,
+        sizeBytes: d.file_size_bytes, status: d.verification_status, uploadedAt: d.uploaded_at.toISOString(),
+      })),
+      history: history.map((h) => ({ at: h.occurred_at.toISOString(), action: h.action, actorType: h.actor_type, actorRole: h.actor_role, metadata: h.metadata })),
+    };
+  }
+
+  /** KYC viewing (TS §07, AC-22): Admin only, a 5-minute view-only link, and every view is audited. */
+  async kycLink(partnerId: string, docId: string, actor: StaffContext, meta: RequestMeta) {
+    if (!UUID_RE.test(partnerId) || !UUID_RE.test(docId)) throw new ApiError('NOT_FOUND');
+    const { rows } = await this.pool.query(
+      `SELECT id, document_type, storage_key, mime_type FROM partner.kyc_documents WHERE id = $1 AND growth_partner_id = $2 AND is_current`,
+      [docId, partnerId],
+    );
+    const d = rows[0];
+    if (!d) throw new ApiError('NOT_FOUND');
+    await this.audit.record({
+      category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'KYC_ACCESSED',
+      entityType: 'kyc_document', entityId: d.id, metadata: { partnerId, documentType: d.document_type },
+      ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+    });
+    return { ...this.links.create(d.storage_key, d.mime_type), mimeType: d.mime_type };
+  }
+
+  async activate(id: string, body: Record<string, unknown>, actor: StaffContext, meta: RequestMeta) {
+    if (body.checked !== true) throw new ApiError('CHECK_NOT_CONFIRMED');
+    if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
+    const s = await this.settings.partner();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const p = (await client.query('SELECT id, status FROM partner.growth_partners WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      if (!p) throw new ApiError('NOT_FOUND');
+      if (p.status !== 'PENDING_ACTIVATION') throw new ApiError('INVALID_STATE_TRANSITION');
+      const types = Number((await client.query(
+        'SELECT count(DISTINCT document_type) FROM partner.kyc_documents WHERE growth_partner_id = $1 AND is_current', [id],
+      )).rows[0].count);
+      if (types < s.kycMinDocumentTypes) throw new ApiError('KYC_MINIMUM_NOT_MET');
+      const n = (await client.query(`SELECT nextval('partner.gp_number_seq') AS n`)).rows[0].n as string;
+      const gpId = `SGP-GP-${n.padStart(6, '0')}`;
+      await client.query(
+        `UPDATE partner.growth_partners SET status = 'ACTIVE', kyc_status = 'VERIFIED', gp_number = $2, gp_id = $3,
+                activated_at = now(), activated_by = $4, updated_at = now() WHERE id = $1`,
+        [id, n, gpId, actor.staffId],
+      );
+      await client.query(
+        `UPDATE partner.kyc_documents SET verification_status = 'VERIFIED', verified_at = now(), verified_by = $2
+          WHERE growth_partner_id = $1 AND is_current`,
+        [id, actor.staffId],
+      );
+      await this.audit.record({
+        category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'PARTNER_ACTIVATED',
+        entityType: 'growth_partner', entityId: id, before: { status: 'PENDING_ACTIVATION' }, after: { status: 'ACTIVE', gpId, kycStatus: 'VERIFIED' },
+        metadata: { checkedPictureAndDocuments: true }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }, client);
+      await client.query('COMMIT');
+      return { status: 'ACTIVE', gpId, kycStatus: 'VERIFIED' };
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  async reject(id: string, body: Record<string, unknown>, actor: StaffContext, meta: RequestMeta) {
+    if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
+    const reason = (await this.pool.query(
+      `SELECT code, label FROM master.reference_options WHERE list_key = 'KYC_REJECTION_REASON' AND code = $1 AND is_active`,
+      [typeof body.reasonCode === 'string' ? body.reasonCode : ''],
+    )).rows[0];
+    if (!reason) throw new ApiError('REASON_REQUIRED');
+    const note = typeof body.note === 'string' ? body.note.trim() : '';
+    if (note.length > 1000) throw new ApiError('VALIDATION_FAILED', { fields: { note: 'Use at most 1000 characters' } });
+    const text = note ? `${reason.label} — ${note}` : reason.label;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const p = (await client.query('SELECT status FROM partner.growth_partners WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      if (!p) throw new ApiError('NOT_FOUND');
+      if (p.status !== 'PENDING_ACTIVATION') throw new ApiError('INVALID_STATE_TRANSITION');
+      await client.query(
+        `UPDATE partner.growth_partners SET status = 'REJECTED', kyc_status = 'REJECTED', rejected_at = now(), rejected_by = $2,
+                rejection_reason = $3, updated_at = now() WHERE id = $1`,
+        [id, actor.staffId, text],
+      );
+      await this.audit.record({
+        category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'PARTNER_REJECTED',
+        entityType: 'growth_partner', entityId: id, before: { status: 'PENDING_ACTIVATION' }, after: { status: 'REJECTED', kycStatus: 'REJECTED' },
+        metadata: { reasonCode: reason.code, reason: text }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }, client);
+      await client.query('COMMIT');
+      return { status: 'REJECTED', kycStatus: 'REJECTED', rejectionReason: text };
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+}

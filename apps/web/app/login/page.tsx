@@ -1,5 +1,6 @@
 'use client';
 import { FormEvent, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
 import { api, ApiCallError } from '../../lib/api';
@@ -67,6 +68,9 @@ export default function PartnerLogin() {
         <button className="btn btn-primary" type="submit" disabled={busy}>
           Send OTP
         </button>
+        <p className="body-sm center">
+          New here? <Link className="link" href="/register">Register as a Growth Partner</Link>
+        </p>
       </form>
     </AuthCard>
   );

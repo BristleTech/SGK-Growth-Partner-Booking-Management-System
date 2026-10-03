@@ -19,7 +19,7 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
     expect(rows).toEqual([]);
   });
 
-  it('contains only the Phase 1 and Phase 2 tables — no other resource or lock tables (P2-9)', async () => {
+  it('contains only the Phase 1–3 tables — no other resource or lock tables (P2-9, P3-18)', async () => {
     const { rows } = await pool.query(
       `SELECT table_schema || '.' || table_name AS t FROM information_schema.tables
         WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`,
@@ -35,8 +35,10 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'master.cabins',
       'master.categories',
       'master.non_bookable_periods',
+      'master.reference_options',
       'master.slots',
       'partner.growth_partners',
+      'partner.kyc_documents',
       'platform.audit_events',
       'platform.system_settings',
       'public.schema_migrations',

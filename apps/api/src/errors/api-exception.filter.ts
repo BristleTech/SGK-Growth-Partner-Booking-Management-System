@@ -18,7 +18,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
       body = { code: exception.code, message: exception.message, ...(exception.details ? { details: exception.details } : {}) };
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
-      body = { code: status === 404 ? 'NOT_FOUND' : status === 403 ? 'FORBIDDEN' : 'VALIDATION_FAILED', message: exception.message };
+      const code = status === 404 ? 'NOT_FOUND' : status === 403 ? 'FORBIDDEN' : status === 413 ? 'FILE_TOO_LARGE' : 'VALIDATION_FAILED';
+      body = { code, message: status === 413 ? 'This file is larger than 5 MB.' : exception.message };
+      if (status === 413) status = 400;
     } else {
       this.logger.error(`${req.method} ${req.url} ${requestId} ${(exception as Error)?.stack ?? exception}`);
     }
