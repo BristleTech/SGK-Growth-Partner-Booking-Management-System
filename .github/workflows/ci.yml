@@ -1,0 +1,32 @@
+# Continuous integration: type check, migrations, automated tests and builds.
+# Uses a throwaway PostgreSQL service. No deployment, no production resources.
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sgk
+          POSTGRES_PASSWORD: sgk_local
+          POSTGRES_DB: sgk_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sgk" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://sgk:sgk_local@localhost:5432/sgk_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

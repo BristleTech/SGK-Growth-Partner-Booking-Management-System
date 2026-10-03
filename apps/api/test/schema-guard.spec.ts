@@ -1,0 +1,43 @@
+import { Pool } from 'pg';
+import { migrate } from '../scripts/migrate';
+import { BOOKING_RESOURCE_KEY_FIELDS } from '../src/master-data/booking-resource-key';
+import { testDatabaseUrl, testPool } from './test-db';
+
+describe('Phase 1 schema guards (PostgreSQL)', () => {
+  let pool: Pool;
+  beforeAll(() => {
+    pool = testPool();
+  });
+  afterAll(() => pool.end());
+
+  it('contains no leader-room tables, columns or resources (C30)', async () => {
+    const { rows } = await pool.query(
+      `SELECT table_schema, table_name, column_name FROM information_schema.columns
+        WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+          AND (table_name ILIKE '%leader%' OR column_name ILIKE '%leader%' OR table_name ILIKE '%room%' OR column_name ILIKE '%room%')`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('contains only the Phase 1 tables — no other resource or lock tables', async () => {
+    const { rows } = await pool.query(
+      `SELECT table_schema || '.' || table_name AS t FROM information_schema.tables
+        WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`,
+    );
+    expect(rows.map((r) => r.t)).toEqual([
+      'master.cabins',
+      'master.categories',
+      'master.non_bookable_periods',
+      'master.slots',
+      'public.schema_migrations',
+    ]);
+  });
+
+  it('defines Date + Cabin + Slot as the one and only booking-resource key', () => {
+    expect([...BOOKING_RESOURCE_KEY_FIELDS]).toEqual(['bookingDate', 'cabinCode', 'slotCode']);
+  });
+
+  it('re-running the migrations changes nothing', async () => {
+    expect(await migrate(testDatabaseUrl(), () => undefined)).toEqual([]);
+  });
+});
