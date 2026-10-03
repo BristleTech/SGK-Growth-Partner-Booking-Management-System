@@ -8,10 +8,23 @@ import { configureApp } from '../src/configure-app';
 import { hashPassword } from '../src/auth/password';
 import { OtpDeliveryService } from '../src/auth/otp-delivery';
 import { testDatabaseUrl } from './test-db';
+import { CLOCK } from '../src/availability/clock';
 
-export async function createTestApp(): Promise<INestApplication> {
+/** A clock the test controls (Phase 4 availability is time-dependent). */
+export class TestClock {
+  constructor(public t: Date) {}
+  now = (): Date => this.t;
+  /** Sets the time from an IST wall-clock string, e.g. "2026-10-05 11:30". */
+  setIst(s: string): void {
+    this.t = new Date(`${s.replace(' ', 'T')}:00+05:30`);
+  }
+}
+
+export async function createTestApp(clock?: TestClock): Promise<INestApplication> {
   process.env.DATABASE_URL = testDatabaseUrl();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  let builder = Test.createTestingModule({ imports: [AppModule] });
+  if (clock) builder = builder.overrideProvider(CLOCK).useValue(clock);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication();
   configureApp(app);
   await app.init();

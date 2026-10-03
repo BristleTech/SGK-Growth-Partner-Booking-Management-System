@@ -26,6 +26,13 @@ const STATUS: Record<string, number> = {
   REASON_REQUIRED: 400,
   GP_NOT_ACTIVE: 403,
   INVALID_STATE_TRANSITION: 409,
+  INVALID_DATE: 400,
+  BOOKING_WINDOW_CLOSED: 422,
+  SLOT_ALREADY_BLOCKED: 409,
+  SLOT_HAS_ACTIVE_BOOKING: 409,
+  SLOT_IN_PAST: 422,
+  DAY_CLOSED: 422,
+  DUPLICATE_HOLIDAY: 409,
   INTERNAL_ERROR: 500,
 };
 
@@ -56,6 +63,13 @@ const MESSAGES: Record<string, string> = {
   REASON_REQUIRED: 'Choose a reason.',
   GP_NOT_ACTIVE: 'Your account is not active yet.',
   INVALID_STATE_TRANSITION: 'This action is no longer possible. Refresh and try again.',
+  INVALID_DATE: 'Enter a valid date.',
+  BOOKING_WINDOW_CLOSED: 'This date is outside the booking window.',
+  SLOT_ALREADY_BLOCKED: 'This slot is already blocked.',
+  SLOT_HAS_ACTIVE_BOOKING: 'This slot has a booking and cannot be blocked.',
+  SLOT_IN_PAST: 'This slot has already started.',
+  DAY_CLOSED: 'The office is closed on this date.',
+  DUPLICATE_HOLIDAY: 'This date is already a holiday.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 

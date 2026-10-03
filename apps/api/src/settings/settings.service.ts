@@ -21,6 +21,10 @@ export interface AuthSettings {
 export class SettingsService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
+  booking(): Promise<BookingSettings> {
+    return loadBookingSettings((sql) => this.pool.query(sql));
+  }
+
   partner(): Promise<PartnerSettings> {
     return loadPartnerSettings((sql) => this.pool.query(sql));
   }
@@ -76,5 +80,25 @@ export async function loadPartnerSettings(query: (sql: string) => Promise<{ rows
     resubmissionLimit: need('gp_resubmission_limit') as number | null,
     profileImageAllowedTypes: need('profile_image_allowed_file_types') as string[],
     profileImageMaxBytes: need('profile_image_max_file_bytes') as number,
+  };
+}
+
+/** Booking-policy settings (Phase 4: P4-5 to P4-9, D14). */
+export interface BookingSettings {
+  bookingWindowDays: number;
+  minimumNoticeMinutes: number;
+  workingDays: string[];
+  officeHours: { open: string; close: string };
+}
+
+export async function loadBookingSettings(query: (sql: string) => Promise<{ rows: Array<{ key: string; value: unknown }> }>): Promise<BookingSettings> {
+  const { rows } = await query("SELECT key, value FROM platform.system_settings WHERE key IN ('booking_window_days', 'minimum_notice_minutes', 'working_days', 'office_hours')");
+  const v = Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, unknown>;
+  for (const k of ['booking_window_days', 'minimum_notice_minutes', 'working_days', 'office_hours']) if (!(k in v)) throw new Error(`Setting ${k} is missing`);
+  return {
+    bookingWindowDays: v.booking_window_days as number,
+    minimumNoticeMinutes: v.minimum_notice_minutes as number,
+    workingDays: v.working_days as string[],
+    officeHours: v.office_hours as { open: string; close: string },
   };
 }

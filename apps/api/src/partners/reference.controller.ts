@@ -15,12 +15,12 @@ export class ReferenceController {
     return rows.map((r) => ({ id: r.id, label: r.label, requiresSpecify: r.requires_specify }));
   }
 
-  /** Only the KYC rejection reasons exist in Phase 3 (P3-19); they are for SGK staff. */
+  /** Option lists that exist so far: KYC rejection reasons (P3-3) and block reasons (P4-3). For SGK staff only. */
   @Get('reference-options/:listKey')
   @UseGuards(AuthGuard)
   @RequireActor('STAFF')
   async options(@Param('listKey') listKey: string) {
-    if (listKey !== 'KYC_REJECTION_REASON') throw new ApiError('NOT_FOUND');
+    if (!['KYC_REJECTION_REASON', 'BLOCK_REASON'].includes(listKey)) throw new ApiError('NOT_FOUND');
     const { rows } = await this.pool.query(
       `SELECT code, label, requires_text FROM master.reference_options WHERE list_key = $1 AND is_active ORDER BY display_order`, [listKey],
     );

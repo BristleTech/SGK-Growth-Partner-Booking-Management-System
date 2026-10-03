@@ -2,10 +2,10 @@
 
 Cabin booking platform for Shri Gurukeshav Projects' Growth Partners.
 
-**Status: Phase 3 — registration, KYC and activation** (on top of Phase 2 logins and roles). Growth Partners register
+**Status: Phase 4 — cabins, slots and availability** (on top of Phases 1–3). The server-side availability engine (IST), Admin cabin calendar with one-cell blocks, holidays and booking settings. Phase 3: Growth Partners register
 with OTP, profile picture and at least 2 KYC documents; Admin reviews, views KYC (view-only, audited), activates
 (GP ID issued) or rejects with a reason; rejected partners can correct and resubmit. Files are stored privately and
-encrypted. No booking, availability, notification or other later-phase features exist yet.
+encrypted. No bookings, holds, partner booking screens, leadership, notification or other later-phase features exist yet.
 
 ## What Phase 1 contains
 

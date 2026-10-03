@@ -39,6 +39,12 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
           {me.permissions.includes('partner.view') && (
             <Link href="/admin/partners" className={path?.startsWith('/admin/partners') ? 'on' : ''}>Growth Partners</Link>
           )}
+          {me.permissions.includes('booking.view.all') && (
+            <Link href="/admin/calendar" className={path?.startsWith('/admin/calendar') ? 'on' : ''}>Cabin calendar</Link>
+          )}
+          {me.permissions.includes('settings.manage') && (
+            <Link href="/admin/settings" className={path?.startsWith('/admin/settings') ? 'on' : ''}>Booking settings</Link>
+          )}
         </nav>
         <span className="spacer" />
         <span className="who">{me.fullName}</span>
