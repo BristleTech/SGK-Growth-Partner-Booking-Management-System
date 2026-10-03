@@ -1,0 +1,1431 @@
+Yes. Below is the Technical Specification V1.0 baseline I would hand to the development team. It is grounded in the final V0.5 UX & business-rule freeze and the approved PRD. Where the prototype still marks something as an owner decision, I have kept it TBD/configurable rather than silently changing the rule. The V0.5 itself explicitly says the next stage is PRD → technical specification → development.
+
+SGK Growth Partner Cabin Booking Platform
+Technical Specification V1.0 — Production Development
+
+Document Status: Development Baseline
+Product: SGK Growth Partner Cabin Booking Platform
+Version: 1.0
+Source of Truth: V0.5 FINAL prototype + Approved PRD V1.0
+Purpose: Production architecture, database, API, security, booking engine, workflows, notifications and deployment specification.
+
+1. Technical Objective
+
+The production system shall provide four controlled experiences:
+
+Growth Partner Portal for registration, KYC, OTP login, cabin availability, booking, booking tracking, QR pass, rescheduling/cancellation and profile management.
+
+Admin Portal for Growth Partner activation, booking operations, approval routing, operational confirmation, manual booking, cabin blocking, configuration, reporting and audit.
+
+Reception Portal for searching bookings, QR scanning, guest verification, check-in and meeting status.
+
+Leadership Portal for MD, CEO and Business Development Manager to act only on requests specifically routed to them.
+
+The prototype's role switcher must not be carried into production authentication. V0.5 explicitly identifies OTP authentication, staff authentication, RBAC, server-side authorization and persistent audit as production requirements.
+
+2. Frozen Business Rules
+
+These rules are non-negotiable implementation constraints.
+
+2.1 Bookable Resource
+
+A booking resource is uniquely identified by:
+
+Date + Cabin + Fixed Slot
+
+No two active resource-holding records may occupy the same key.
+
+Resource-holding states include:
+
+UNDER_REVIEW
+AWAITING_LEADERSHIP
+NEW_SLOT_SUGGESTED
+AWAITING_CONFIRMATION
+CONFIRMED
+CHECKED_IN
+COMPLETED
+NO_SHOW
+
+For NEW_SLOT_SUGGESTED, both the original resource and proposed alternative resource remain protected during the applicable hold.
+
+Rejected, cancelled, declined and expired requests release their resources. Admin blocks make affected cabin-slots unavailable.
+
+3. Cabin & Slot Master
+
+Production must initially seed these five cabins:
+
+ID	Cabin	Capacity	Type
+CAB-LOTUS	Lotus	4	Private Meeting Cabin
+CAB-NANDI	Nandi	4	Premium Meeting Cabin
+CAB-VAJRA	Vajra	4	Executive Meeting Cabin
+CAB-AAKASH	Aakash	4	Private Meeting Cabin
+CAB-SURYA	Surya	10	10-seater Conference Cabin for Large Deals
+
+Only Surya has a Presentation Screen. The final descriptors/facilities remain an owner-decision item, so production data should be configurable rather than hard-coded into business logic.
+
+Fixed Slots
+SGK-01  10:00 AM – 11:00 AM
+SGK-02  11:00 AM – 12:00 PM
+SGK-03  12:00 PM – 01:00 PM
+
+01:00 PM – 01:20 PM  Buffer
+01:20 PM – 02:30 PM  Lunch
+02:30 PM – 03:00 PM  Buffer
+
+SGK-04  03:00 PM – 04:00 PM
+SGK-05  04:00 PM – 05:00 PM
+SGK-06  05:00 PM – 06:00 PM
+SGK-07  06:00 PM – 07:00 PM
+
+Therefore:
+
+5 cabins × 7 slots = 35 cabin-slot combinations/day
+
+The final V0.5 freezes exactly this slot/cabin model.
+
+4. Recommended Production Architecture
+
+This section is a technical recommendation, not a frozen prototype rule.
+
+Web / Mobile Browser
+        │
+        ▼
+Frontend Application
+        │
+        ▼
+API Gateway / Backend API
+        │
+ ┌──────┼───────────┬────────────┐
+ ▼      ▼           ▼            ▼
+Auth  Booking     Partner     Admin/RBAC
+Svc   Engine      Service      Service
+ │      │           │            │
+ └──────┴───────────┴────────────┘
+                 │
+                 ▼
+             PostgreSQL
+                 │
+       ┌─────────┼─────────┐
+       ▼         ▼         ▼
+     Redis    Object      Job Queue
+              Storage
+                 │
+        ┌────────┼─────────┐
+        ▼        ▼         ▼
+       SMS    WhatsApp    Email
+Recommended stack
+
+Frontend: Next.js + TypeScript
+Backend: Node.js + NestJS
+Database: PostgreSQL
+Cache/temporary holds: Redis
+Queue/jobs: BullMQ/Redis or equivalent managed queue
+File storage: private S3-compatible object storage
+Authentication: OTP provider + secure staff authentication
+API: REST/JSON
+Infrastructure: Docker-based deployment
+Reverse proxy/CDN: production-grade managed gateway/CDN
+Monitoring: centralized logs + application/error monitoring
+
+The architecture must remain provider-independent enough to change SMS, WhatsApp, email and object-storage vendors without changing booking-domain logic.
+
+5. Application Modules
+
+Production backend should be separated into these logical modules:
+
+Auth
+Growth Partners
+KYC
+Cabins
+Slots
+Availability
+Bookings
+Approval Workflow
+Alternative Slot
+Rescheduling
+Admin Operations
+Reception / Check-in
+Leadership
+Notifications
+QR Pass
+Settings
+Audit
+Reports
+Scheduled Jobs
+
+Do not put all booking behavior directly into controller/API code.
+
+6. Core Database Design
+6.1 growth_partners
+id                  UUID PK
+gp_id               VARCHAR UNIQUE
+full_name           VARCHAR
+mobile               VARCHAR UNIQUE
+email                VARCHAR UNIQUE
+age                  INTEGER
+gender               VARCHAR
+category_id          FK
+category_other       VARCHAR NULL
+profile_image_key    VARCHAR
+company              VARCHAR NULL
+designation          VARCHAR NULL
+location             VARCHAR NULL
+status               ENUM
+kyc_status           ENUM
+registered_at        TIMESTAMP
+activated_at         TIMESTAMP NULL
+activated_by         UUID NULL
+rejected_at          TIMESTAMP NULL
+rejection_reason     TEXT NULL
+created_at
+updated_at
+
+Status:
+
+PENDING_ACTIVATION
+ACTIVE
+REJECTED
+
+Only ACTIVE partners may create bookings.
+
+7. KYC Model
+kyc_documents
+id
+growth_partner_id
+document_type
+storage_key
+original_filename
+mime_type
+file_size
+verification_status
+uploaded_at
+verified_at
+verified_by
+created_at
+updated_at
+
+Supported document types:
+
+AADHAAR
+PAN
+DRIVING_LICENCE
+VOTER_ID
+
+Minimum requirement:
+
+count(distinct document_type) >= 2
+
+Maximum: all four types.
+
+Current V0.5 behavior accepts PDF/JPG/PNG up to 5 MB, but file rules, document-number capture, masking and retention remain owner-decision items and therefore should be configuration/policy rather than assumptions embedded into domain code.
+
+KYC security
+
+Files must never be publicly accessible.
+
+Use:
+
+private object storage
++
+encryption at rest
++
+short-lived signed access URLs
++
+RBAC
++
+access logging
+
+Partners see:
+
+KYC verification status
+document count
+
+They must not receive unrestricted access to the administrative KYC document view.
+
+V0.5 specifically identifies encrypted storage, access control, masking, access logs, retention/deletion, privacy/consent and DPDP review as production requirements rather than claims already implemented.
+
+8. Booking Table
+bookings
+id                         UUID PK
+reference_id               VARCHAR UNIQUE
+growth_partner_id          FK
+
+booking_date               DATE
+cabin_id                   FK
+slot_id                    FK
+
+guest_name                 VARCHAR NOT NULL
+guest_mobile               VARCHAR NOT NULL
+guest_email                VARCHAR NULL
+
+purpose                    ENUM
+agenda                     TEXT
+requested_decision_maker   ENUM
+special_instructions       TEXT NULL
+
+status                     ENUM
+leadership_decision        ENUM
+
+created_by_type
+created_by_id
+
+submitted_at
+confirmed_at               NULL
+checked_in_at              NULL
+completed_at               NULL
+cancelled_at               NULL
+expired_at                 NULL
+no_show_at                 NULL
+
+created_at
+updated_at
+
+Guest name and guest mobile are mandatory.
+
+Guest email remains optional in the current frozen prototype and is still listed as an owner decision; therefore V1.0 should not silently make it mandatory.
+
+There must be no:
+
+alone
+meeting_alone
+without_guest
+guest_required=false
+
+business path.
+
+Every booking represents:
+
+Growth Partner + Guest
+9. Booking Reference IDs
+
+Permanent Growth Partner ID currently follows:
+
+SGP-GP-XXXXXX
+
+Example:
+
+SGP-GP-000128
+
+Booking Reference:
+
+SGK-GP-{YEAR}-{SEQUENCE}
+
+Example:
+
+SGK-GP-2026-001284
+
+These identifiers are separate.
+
+QR passes display the Booking Reference ID, not GP ID. V0.5 explicitly verifies this behavior.
+
+The SGP Growth Partner prefix remains an owner-confirmation item and should therefore be isolated in configuration.
+
+10. Booking State Machine
+
+Production must implement a server-side state machine.
+
+UNDER_REVIEW
+      │
+      ├── specific leader
+      ▼
+AWAITING_LEADERSHIP
+      │
+      ├── Approve ─────────────► AWAITING_CONFIRMATION
+      │
+      ├── Suggest slot ────────► NEW_SLOT_SUGGESTED
+      │
+      └── Reject ──────────────► REJECTED
+
+NEW_SLOT_SUGGESTED
+      │
+      ├── Partner accepts ─────► AWAITING_CONFIRMATION
+      ├── Partner declines ────► terminal/release flow
+      └── Hold expires ────────► expiry/release behavior
+
+AWAITING_CONFIRMATION
+      │
+      └── Admin confirms ──────► CONFIRMED
+
+CONFIRMED
+      │
+      └── Reception ───────────► CHECKED_IN
+
+CHECKED_IN
+      │
+      └── Complete ────────────► COMPLETED
+
+Side exits:
+
+REJECTED
+CANCELLED
+EXPIRED
+NO_SHOW
+
+Leadership decision is stored separately:
+
+PENDING
+APPROVED
+REJECTED
+NEW_SLOT_SUGGESTED
+NOT_REQUIRED
+
+This separation is critical: leadership approval does not mean booking confirmation. The prototype specifically freezes leader approval as AWAITING_CONFIRMATION, after which Admin performs operational confirmation.
+
+11. Decision-Maker Routing Engine
+
+Only four booking selections are permitted:
+
+Managing Director (MD)
+Chief Executive Officer (CEO)
+Business Development Manager
+No specific person
+
+Routing must be deterministic.
+
+MD   → MD only
+CEO  → CEO only
+BDM  → BDM only
+NONE → Admin
+
+There is no approver dropdown after submission.
+
+Admin cannot change the approver.
+
+A BDM request must never automatically escalate to MD/CEO.
+
+A leader must not approve, reject or suggest a slot for another leader's request.
+
+No specific person must never enter leadership approval. Admin reviews it operationally and leadership receives it only as For information.
+
+12. Leadership Decision Table
+booking_decisions
+id
+booking_id
+requested_role
+decision
+decision_by
+decision_at
+reason
+suggested_booking_date
+suggested_cabin_id
+suggested_slot_id
+alternative_hold_expires_at
+created_at
+
+Every booking should have a decision record or explicit NOT_REQUIRED representation according to its routing.
+
+13. Availability Engine
+
+Availability must be determined on the backend.
+
+Never trust frontend availability.
+
+Conceptually:
+
+AVAILABLE =
+valid working date
+AND within booking window
+AND minimum notice satisfied
+AND cabin active
+AND slot active
+AND no holiday restriction
+AND no admin block
+AND no active booking
+AND no alternative-slot hold
+AND no temporary review hold owned by another request
+
+Cabin availability and leader availability are not the same thing.
+
+Do not mark a cabin unavailable merely because MD/CEO/BDM availability is unknown.
+
+Leadership approval resolves the person-specific aspect.
+
+14. Concurrency Protection
+
+This is a P0 production requirement.
+
+Two Growth Partners can view the same available cabin simultaneously.
+
+Therefore this sequence is unsafe:
+
+GET availability
+→ user selects
+→ INSERT booking
+
+without transactional revalidation.
+
+Required transaction
+BEGIN
+
+1. Validate ACTIVE Growth Partner
+2. Validate booking policy
+3. Validate date/cabin/slot
+4. Check admin block
+5. Check active resource occupancy
+6. Check temporary/alternative holds
+7. Revalidate one-booking-per-day policy if enabled
+8. Reserve/insert resource atomically
+9. Create booking
+10. Create decision record
+11. Write audit event
+
+COMMIT
+
+If conflict occurs:
+
+409 Conflict
+
+Frontend returns the user to slot selection while retaining entered booking details.
+
+This reproduces the V0.5 "lost race" behavior.
+
+15. Resource Reservation Table
+
+A clean production implementation should introduce:
+
+booking_resources
+id
+booking_id
+booking_date
+cabin_id
+slot_id
+resource_type
+hold_expires_at NULL
+active BOOLEAN
+created_at
+released_at NULL
+release_reason NULL
+
+Resource types:
+
+PRIMARY
+ALTERNATIVE
+REVIEW_HOLD
+RESCHEDULE_ORIGINAL
+RESCHEDULE_TARGET
+
+Use a database-level constraint/index preventing more than one active reservation for:
+
+booking_date + cabin_id + slot_id
+
+This is safer than relying only on application-level status queries.
+
+16. Five-Minute Review Hold
+
+When the Growth Partner reaches Review:
+
+REVIEW_HOLD_TTL = 5 minutes
+
+Server creates a temporary hold.
+
+Store authoritative expiry server-side.
+
+Redis may accelerate TTL processing, but PostgreSQL remains the durable source of truth for booking/resource integrity.
+
+At submission:
+
+verify hold ownership
++
+re-check availability
++
+convert hold to booking resource
+
+Expired holds must automatically release.
+
+The prototype explicitly freezes the five-minute Review hold and recheck-on-submit behavior.
+
+17. Alternative Slot
+
+When the authorized leader suggests another slot:
+
+status = NEW_SLOT_SUGGESTED
+leadership_decision = NEW_SLOT_SUGGESTED
+
+The alternative resource is held for:
+
+24 hours
+
+Current frozen behavior protects both the original and proposed slot during this period.
+
+Partner sees the exact expiry time.
+
+If accepted:
+
+→ AWAITING_CONFIRMATION
+
+If declined:
+
+release applicable resources
+record decision
+write audit event
+notify required users
+
+If unanswered when TTL expires, the production job must perform the configured expiry/release behavior.
+
+The 24-hour hold and visible end time are explicitly verified by V0.5.
+
+18. Rescheduling
+
+Rescheduling must execute through the same availability rules as a new booking.
+
+Critical rule:
+
+The original resource remains held until Admin confirms the new resource.
+
+Only after successful Admin confirmation:
+
+new slot becomes confirmed
+→ original resource released
+
+V0.5 currently models rescheduling as generating a new Reference ID, but that exact Reference-ID behavior remains an owner decision. Therefore implement the domain relationship so either policy can be supported without schema redesign.
+
+Recommended relationship:
+
+booking_id
+parent_booking_id
+reschedule_sequence
+19. Cancellation
+
+Cancellation transaction:
+
+Validate permission
+→ validate cancellable state
+→ set CANCELLED
+→ release active resources
+→ write audit
+→ send notification
+
+Resource release must happen in the same transaction as cancellation.
+
+V0.5 explicitly tests that cancellation releases Date + Cabin + Slot.
+
+20. Admin Operational Confirmation
+
+Admin confirmation is a separate business step after leadership approval.
+
+Admin must perform the frozen eight-point verification:
+
+Growth Partner verified
+Guest details
+Date and slot
+Cabin
+Requested decision maker
+Approval status
+Requirements
+Final availability
+
+The final V0.5 explicitly verifies this eight-point check.
+
+Server must independently validate these conditions; a frontend checkbox alone is insufficient.
+
+Successful operation:
+
+AWAITING_CONFIRMATION
+       ↓
+CONFIRMED
+       ↓
+Generate signed QR
+       ↓
+Notification queued
+       ↓
+Audit event written
+
+For No specific person, Admin may perform operational confirmation from UNDER_REVIEW, because leadership approval is NOT_REQUIRED.
+
+21. Admin Blocks
+cabin_blocks
+id
+booking_date
+cabin_id
+slot_id
+reason
+created_by
+created_at
+released_by NULL
+released_at NULL
+
+Examples:
+
+maintenance
+internal meeting
+office event
+management requirement
+
+An Admin block overrides partner-facing availability.
+
+Admin override permissions must be separate from ordinary booking management permissions and every override must create an audit entry. This is specifically listed as a production requirement.
+
+22. Authentication
+Growth Partner
+
+Authentication:
+
+Mobile Number
+→ Request OTP
+→ Verify OTP
+→ Session established
+
+Required controls:
+
+OTP expiry
+attempt limit
+resend cooldown
+rate limiting
+abuse protection
+temporary lockout
+session expiry
+logout/revocation
+secure cookies/token handling
+
+Do not store OTPs in plaintext.
+
+23. Staff Authentication
+
+Staff accounts cover:
+
+ADMIN
+RECEPTION
+MD
+CEO
+BDM
+
+Use secure staff authentication with RBAC.
+
+Second-factor policy should remain configurable according to SGK's production security policy.
+
+24. RBAC
+
+Backend must authorize every privileged operation.
+
+Action	Admin	Reception	MD	CEO	BDM	GP
+Review GP registration/KYC	✓	—	—	—	—	Own status
+Activate GP	✓	—	—	—	—	—
+View bookings	✓	Operational	Routed/info	Routed/info	Routed/info	Own
+Create booking	✓	Permission-based	—	—	—	✓
+Block cabin	✓	—	—	—	—	—
+Confirm booking	✓	—	—	—	—	—
+Check-in	✓	✓	—	—	—	—
+Leadership approval	—	—	MD only	CEO only	BDM only	—
+Suggest alternative	—	—	MD only	CEO only	BDM only	Respond
+View KYC documents	Authorized Admin	—	—	—	—	Restricted
+Audit logs	Authorized Admin	—	—	—	—	—
+Settings	Authorized Admin	—	—	—	—	—
+
+Production should implement permissions, not only roles:
+
+partner.activate
+partner.reject
+kyc.view
+booking.create
+booking.modify
+booking.confirm
+booking.override
+booking.cancel
+cabin.block
+checkin.create
+leadership.md.decide
+leadership.ceo.decide
+leadership.bdm.decide
+settings.manage
+audit.view
+reports.view
+25. QR Pass
+
+Confirmed booking generates a signed QR payload.
+
+Do not encode sensitive booking information directly as readable JSON.
+
+Recommended payload:
+
+booking_public_token
+signature/version
+
+Scanning:
+
+POST /api/v1/reception/qr/verify
+
+Backend returns authorized booking information.
+
+QR view must prominently show:
+
+Booking Reference
+Growth Partner
+Guest
+Date
+Slot
+Cabin
+Status
+
+The Booking Reference, not GP ID, is the QR's booking identifier.
+
+26. Reception Search
+
+Reception search must support:
+
+Booking Reference ID
+Growth Partner ID
+Growth Partner Name
+Growth Partner Mobile
+Guest Name
+Guest Mobile
+
+The final prototype specifically added GP ID and guest-mobile searching and verifies the reception search behavior.
+
+Endpoint:
+
+GET /api/v1/reception/bookings/search?q=
+
+Results must be permission-filtered.
+
+27. Check-In
+
+Valid transition:
+
+CONFIRMED → CHECKED_IN
+
+Record:
+
+checked_in_at
+checked_in_by
+reception_notes
+
+Prevent repeated check-in through idempotency/state validation.
+
+28. Meeting Completion
+
+Valid transition:
+
+CHECKED_IN → COMPLETED
+
+Store separately:
+
+meeting_outcomes
+id
+booking_id
+outcome
+notes
+follow_up_required
+follow_up_date NULL
+created_by
+created_at
+
+This creates a future bridge toward:
+
+Growth Partner
+      ↓
+Guest / Investor
+      ↓
+Meeting
+      ↓
+Opportunity
+      ↓
+Potential Deal
+
+Full CRM/opportunity management remains outside the current MVP.
+
+29. Notifications
+
+Create provider-independent notification infrastructure.
+
+notifications
+id
+recipient_type
+recipient_id
+booking_id NULL
+event_type
+channel
+template_id
+status
+provider_message_id
+scheduled_at
+sent_at
+failed_at
+failure_reason
+retry_count
+created_at
+
+Channels:
+
+SMS
+WHATSAPP
+EMAIL
+IN_APP
+
+Events should cover at minimum:
+
+GP_REGISTRATION_SUBMITTED
+GP_ACTIVATED
+GP_REJECTED
+
+BOOKING_SUBMITTED
+BOOKING_SENT_TO_LEADER
+LEADERSHIP_APPROVED
+LEADERSHIP_REJECTED
+ALTERNATIVE_SLOT_SUGGESTED
+ALTERNATIVE_SLOT_ACCEPTED
+ALTERNATIVE_SLOT_EXPIRING
+BOOKING_CONFIRMED
+BOOKING_CANCELLED
+BOOKING_EXPIRED
+BOOKING_RESCHEDULED
+CHECKED_IN
+MEETING_COMPLETED
+NO_SHOW
+SLOT_ENDING_10_MIN
+
+V0.5 identifies SMS/WhatsApp/email delivery for activation, booking status changes, reminders and the 10-minute alert as production work.
+
+30. Scheduled Jobs
+
+Production requires a reliable worker process.
+
+Jobs:
+
+review-hold-expiry
+alternative-slot-hold-expiry
+pending-booking-expiry
+no-show-evaluation
+10-minute-slot-ending-alert
+notification-retry
+stale-resource-reconciliation
+
+Every job must be idempotent.
+
+For example:
+
+if booking already COMPLETED:
+    no-show job must do nothing
+
+Never depend solely on browser timers.
+
+31. 10-Minute Alert
+
+For a checked-in meeting:
+
+slot_end_time - 10 minutes
+
+generate the appropriate notification.
+
+The final prototype explicitly includes the ten-minute reminder/alert and meeting-completion journey.
+
+32. Settings Service
+
+Avoid hard-coding operational policy.
+
+system_settings
+
+Support configuration for:
+
+office hours
+working days
+holidays
+booking window
+minimum advance notice
+pending approval expiry
+late-arrival grace period
+no-show rule
+alternative-slot hold duration
+review hold duration
+one-booking-per-GP-per-day
+cabin availability
+slot availability
+
+The cabin/slot model itself remains frozen for V1.0, while operating policies can be configurable.
+
+33. API Contract — Core Endpoints
+Authentication
+POST /api/v1/auth/gp/request-otp
+POST /api/v1/auth/gp/verify-otp
+POST /api/v1/auth/staff/login
+POST /api/v1/auth/refresh
+POST /api/v1/auth/logout
+Registration
+POST /api/v1/growth-partners/register
+POST /api/v1/growth-partners/{id}/kyc
+GET  /api/v1/growth-partners/me
+PATCH /api/v1/growth-partners/me
+Availability
+GET /api/v1/availability?date=YYYY-MM-DD
+GET /api/v1/availability/{date}/{cabinId}
+Review hold
+POST   /api/v1/booking-holds
+DELETE /api/v1/booking-holds/{id}
+Bookings
+POST /api/v1/bookings
+GET  /api/v1/bookings
+GET  /api/v1/bookings/{reference}
+POST /api/v1/bookings/{id}/cancel
+POST /api/v1/bookings/{id}/reschedule
+Leadership
+GET  /api/v1/leadership/requests
+POST /api/v1/leadership/requests/{id}/approve
+POST /api/v1/leadership/requests/{id}/reject
+POST /api/v1/leadership/requests/{id}/suggest-slot
+
+The backend derives the authorized leader from authentication. The client must never send:
+
+approver = "MD"
+
+as authority to act.
+
+34. Admin APIs
+GET  /api/v1/admin/bookings
+GET  /api/v1/admin/bookings/{id}
+POST /api/v1/admin/bookings/{id}/confirm
+POST /api/v1/admin/bookings/manual
+PATCH /api/v1/admin/bookings/{id}
+
+POST /api/v1/admin/cabin-blocks
+DELETE /api/v1/admin/cabin-blocks/{id}
+
+GET  /api/v1/admin/growth-partners
+GET  /api/v1/admin/growth-partners/{id}
+POST /api/v1/admin/growth-partners/{id}/activate
+POST /api/v1/admin/growth-partners/{id}/reject
+
+GET /api/v1/admin/audit
+GET /api/v1/admin/reports
+GET /api/v1/admin/settings
+PUT /api/v1/admin/settings
+35. Error Contract
+
+Use consistent errors.
+
+Example:
+
+{
+  "error": {
+    "code": "SLOT_NO_LONGER_AVAILABLE",
+    "message": "This cabin slot is no longer available.",
+    "requestId": "req_xxxxx"
+  }
+}
+
+Important codes:
+
+GP_NOT_ACTIVE
+OTP_INVALID
+OTP_EXPIRED
+KYC_MINIMUM_NOT_MET
+GUEST_REQUIRED
+INVALID_DECISION_MAKER
+SLOT_NOT_AVAILABLE
+SLOT_BLOCKED
+REVIEW_HOLD_EXPIRED
+BOOKING_WINDOW_CLOSED
+BOOKING_ALREADY_EXISTS
+INVALID_STATE_TRANSITION
+UNAUTHORIZED_LEADERSHIP_ACTION
+LEADERSHIP_APPROVAL_REQUIRED
+ALTERNATIVE_HOLD_EXPIRED
+QR_INVALID
+QR_EXPIRED
+BOOKING_ALREADY_CHECKED_IN
+36. Audit Log
+audit_events
+id
+actor_type
+actor_id
+action
+entity_type
+entity_id
+before_state JSONB
+after_state JSONB
+metadata JSONB
+ip_address
+user_agent
+created_at
+
+Audit should cover:
+
+GP registration
+KYC access
+KYC verification
+activation/rejection
+booking submission
+leadership routing
+leader decision
+alternative slot
+admin confirmation
+override
+block/unblock
+reschedule
+cancellation
+QR verification
+check-in
+completion
+settings changes
+staff permission changes
+
+Application users must not be able to modify or delete audit events through normal application APIs.
+
+V0.5 freezes the principle that every change is written to booking/partner history and identifies immutable production audit persistence as a production requirement.
+
+37. Security Requirements
+
+Minimum production controls:
+
+TLS everywhere
+secure HTTP headers
+CSRF protection where applicable
+XSS protection
+SQL injection prevention
+input validation
+rate limiting
+OTP throttling
+session revocation
+RBAC
+least privilege
+encryption at rest
+encrypted backups
+private KYC storage
+signed file URLs
+audit logging
+secret manager
+environment separation
+dependency scanning
+centralized error logging
+
+Sensitive fields should not appear in ordinary application logs.
+
+Never log:
+
+OTP
+full KYC document
+authentication tokens
+session tokens
+signed storage URLs
+unmasked sensitive identity information
+38. Environment Model
+
+Maintain:
+
+Development
+Staging / UAT
+Production
+
+Each environment requires separate:
+
+database
+Redis
+storage bucket
+API credentials
+OTP credentials
+notification credentials
+encryption keys
+secrets
+
+Production data must not be copied into developer machines.
+
+39. Deployment
+
+Recommended:
+
+Git repository
+      ↓
+CI
+      ↓
+Lint + Type check
+      ↓
+Unit tests
+      ↓
+Integration tests
+      ↓
+Build
+      ↓
+Security checks
+      ↓
+Deploy staging
+      ↓
+UAT
+      ↓
+Approved production deployment
+
+Database migrations must be version-controlled.
+
+Never manually edit the production database to deploy a feature.
+
+40. Observability
+
+Implement:
+
+structured application logs
+request IDs
+error tracking
+API latency metrics
+database monitoring
+queue monitoring
+notification delivery monitoring
+scheduled-job monitoring
+authentication failure monitoring
+availability-conflict metrics
+
+Alerts should cover:
+
+API unavailable
+database unavailable
+high 5xx rate
+queue backlog
+job failures
+notification provider failures
+abnormal OTP failures
+resource reconciliation mismatch
+41. Reports
+
+Admin reporting should eventually expose:
+
+Daily bookings
+Cabin utilisation
+Slot utilisation
+Growth Partner bookings
+Meetings completed
+Cancellations
+No-shows
+Approval turnaround time
+Booking confirmation turnaround
+Decision-maker request distribution
+Guest meetings
+Meeting outcomes
+
+Because V0.5 explicitly deferred final report/utilisation metric definitions to PRD/technical specification, implementation should separate the reporting layer from transactional booking logic.
+
+42. Testing Strategy
+
+Four layers are required.
+
+Unit tests
+
+Test:
+
+availability
+state transitions
+routing
+KYC validation
+guest validation
+policy evaluation
+resource release
+hold expiry
+permissions
+Integration tests
+
+Test:
+
+PostgreSQL transactions
+concurrent bookings
+Redis holds
+scheduled jobs
+notifications
+QR verification
+file permissions
+E2E tests
+
+Must reproduce the frozen V0.5 journeys:
+
+Register → KYC → Pending Activation
+Admin → Activate
+OTP Login
+Book cabin
+Lose slot race
+Admin review
+MD approval
+CEO approval
+BDM approval
+No-specific-person flow
+Alternative slot
+Admin confirmation
+QR
+Reception search
+Check-in
+10-minute alert
+Complete
+Cancel
+Expire
+Reschedule
+No-show
+Admin block
+
+The V0.5 closure itself reports 49 checks, at least 16 freeze checks, four viewport journeys and audit coverage through A–AW, so production regression testing should preserve those frozen outcomes.
+
+43. Responsive / Accessibility Acceptance
+
+Production must preserve V0.5's responsive intent across:
+
+Desktop
+1366 × 768
+1440 × 900
+
+Tablet
+834 × 1112
+
+Mobile
+390 × 844
+
+Minimum accessibility:
+
+one logical H1 per screen
+labelled controls
+labelled dialogs
+keyboard navigation
+visible focus
+alt text
+semantic form errors
+screen-reader-compatible validation
+sufficient contrast
+no horizontal overflow for primary flows
+
+V0.5 specifically verifies labelled controls, dialogs, images and responsive/dead-end behavior.
+
+44. Data Integrity Rules
+
+Production release should be blocked unless all of these hold:
+
+0 duplicate active cabin-slot resources
+0 bookings for inactive Growth Partners
+0 bookings without required guest data
+0 invalid decision-maker routes
+0 BDM→MD/CEO routing
+0 unauthorized leadership decisions
+0 Admin confirmations before required leadership approval
+0 active booking on blocked cabin-slot
+0 malformed Booking Reference IDs
+0 malformed GP IDs
+0 confirmed bookings without auditable confirmation
+0 resource release failures after cancellation/expiry
+45. Owner Decisions — Do Not Guess
+
+These remain explicitly unresolved in V0.5 and must be closed before final production configuration:
+
+Decision	Current V0.5 position
+Guest email	Optional
+Minimum age	18–100
+Company/designation/location	Profile-level, not registration
+KYC file rules	PDF/JPG/PNG, 5 MB currently
+KYC document numbers	TBD
+KYC masking/retention	TBD
+Rejected registration resubmission limit	Currently unlimited
+Cabin descriptors/facilities	Current prototype wording
+Reschedule Reference ID	Currently creates new Reference ID
+GP ID prefix	SGP-GP-XXXXXX
+Pending expiry	Slot-start behavior currently
+Grace period	15 minutes currently
+No-show	Manual currently
+Booking window	30 days currently
+One booking/GP/day	Current policy default
+
+These are explicitly listed by the final V0.5 as SGK business-owner decisions.
+
+The development architecture should support them as configuration wherever technically reasonable rather than forcing today's prototype default permanently into code.
+
+46. MVP Development Scope
+Phase 1 — Foundation
+Repository
+Environments
+Database
+Authentication
+RBAC
+Audit framework
+Master data
+Phase 2 — Growth Partner
+Registration
+OTP
+KYC upload
+Activation workflow
+Profile
+Phase 3 — Booking Engine
+Cabins
+Slots
+Availability
+Review hold
+Booking
+Concurrency protection
+Cancellation
+Phase 4 — Approval Engine
+Admin review
+MD
+CEO
+BDM
+No specific person
+Alternative slot
+Admin confirmation
+Phase 5 — Office Operations
+QR
+Reception
+Search
+Check-in
+Completion
+No-show
+Reschedule
+Admin blocks
+Phase 6 — Platform Services
+Notifications
+Background jobs
+Settings
+Reports
+Audit viewer
+Monitoring
+Phase 7 — Production Closure
+Security testing
+Load testing
+Concurrency testing
+UAT
+V0.5 regression suite
+Backup/restore test
+Production deployment
+47. Definition of Done
+
+The product is not production-ready merely when all screens look like the prototype.
+
+Production V1.0 is ready only when:
+
+✓ V0.5 UX is preserved
+✓ Frozen business rules are preserved
+✓ Server-side RBAC is operational
+✓ OTP authentication is operational
+✓ Staff authentication is operational
+✓ KYC is securely stored
+✓ Booking conflicts are DB-protected
+✓ 5-minute holds expire correctly
+✓ 24-hour alternative holds expire correctly
+✓ Approval routing is server-enforced
+✓ Admin confirmation is separately enforced
+✓ Background jobs operate independently of browsers
+✓ Notifications are delivered and tracked
+✓ Signed QR passes work
+✓ Reception check-in works
+✓ Audit logs are immutable to ordinary application users
+✓ Cancellation/expiry release resources
+✓ Backup + restore tested
+✓ Security testing completed
+✓ Concurrent booking tests pass
+✓ UAT passes
+✓ Frozen V0.5 journeys pass
+✓ Production monitoring is enabled
+48. Development Source-of-Truth Hierarchy
+
+This is important for avoiding Claude/developer drift.
+
+From now on, the development team should treat requirements in this order:
+
+1. Approved business decisions after V0.5
+            ↓
+2. Technical Specification V1.0
+            ↓
+3. Approved PRD V1.0
+            ↓
+4. V0.5 FINAL UX & Business Rule Freeze
+            ↓
+5. Earlier prototypes / documents
+
+Any proposed change affecting:
+
+booking lifecycle
+approval routing
+decision makers
+cabins
+slots
+guest requirement
+KYC
+Growth Partner activation
+availability
+admin confirmation
+resource locking
