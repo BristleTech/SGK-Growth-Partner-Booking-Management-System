@@ -5,12 +5,13 @@ import { api, ApiCallError } from '../../../lib/api';
 import { addDays, clock12, istToday, longDate } from '../../../lib/time';
 
 interface Block { id: string; reasonCode: string; reasonLabel: string; note: string | null; createdByName: string; createdAt: string }
-interface Cell { cabinCode: string; state: 'AVAILABLE' | 'BLOCKED' | 'PAST'; block: Block | null }
+interface Cell { cabinCode: string; state: 'AVAILABLE' | 'BLOCKED' | 'PAST' | 'ON_HOLD' | 'PENDING' | 'BOOKED'; block: Block | null; booking: { referenceId: string | null; partnerName: string | null } | null }
 interface Day {
   date: string; today: string; closed: null | 'NON_WORKING' | 'HOLIDAY'; holidayName: string | null;
   cabins: Array<{ code: string; name: string; capacityTotal?: number; hasPresentationScreen?: boolean }>;
   rows: Array<{ slot: { code: string; start: string; end: string }; cells: Cell[] }>;
   summary: { total: number; available: number; blocked: number; past: number } | null;
+  bookingSummary?: { onHold: number; pending: number };
 }
 interface Reason { code: string; label: string; requiresText: boolean }
 
@@ -80,6 +81,8 @@ function Calendar({ canBlock }: { canBlock: boolean }) {
               <span><b>{day.summary.available}</b>available</span>
               <span><b>{day.summary.blocked}</b>blocked</span>
               <span><b>{day.summary.past}</b>past</span>
+              <span><b>{day.bookingSummary?.onHold ?? 0}</b>on hold</span>
+              <span><b>{day.bookingSummary?.pending ?? 0}</b>pending</span>
             </div>
           </section>
           <section className="panel">
@@ -96,6 +99,12 @@ function Calendar({ canBlock }: { canBlock: boolean }) {
                         <td key={c.cabinCode}>
                           {c.state === 'PAST' ? (
                             <div className="cell past"><span>Past</span></div>
+                          ) : c.state === 'ON_HOLD' || c.state === 'PENDING' || c.state === 'BOOKED' ? (
+                            <div className={`cell ${c.state === 'ON_HOLD' ? 'onhold' : 'pending'}`} aria-label={`${cabinName(c.cabinCode)} ${clock12(r.slot.start)}: ${c.state === 'ON_HOLD' ? 'on hold' : 'pending'}, ${c.booking?.partnerName ?? ''}`}>
+                              <span>{c.state === 'ON_HOLD' ? 'On hold' : 'Pending'}</span>
+                              <small>{c.booking?.partnerName}</small>
+                              {c.booking?.referenceId && <small style={{ fontFamily: 'var(--font-mono)' }}>{c.booking.referenceId}</small>}
+                            </div>
                           ) : (
                             <button
                               type="button"
@@ -122,6 +131,8 @@ function Calendar({ canBlock }: { canBlock: boolean }) {
             </div>
             <div className="legend">
               <span><i className="swatch" style={{ background: '#fff', borderColor: '#9BC36A' }} />Available</span>
+              <span><i className="swatch" style={{ background: '#E8EEDD', borderColor: '#304C0F' }} />On hold</span>
+              <span><i className="swatch" style={{ background: '#FDF3D3', borderColor: '#F4AE00' }} />Pending</span>
               <span><i className="swatch" style={{ background: '#ECEAE3', borderColor: '#3A3D36' }} />Blocked</span>
               <span><i className="swatch" style={{ background: '#F6F5F1', borderColor: '#E4E0D3' }} />Past</span>
               <span className="help">Breaks 1:00–1:20 PM, lunch 1:20–2:30 PM and 2:30–3:00 PM are never bookable.</span>

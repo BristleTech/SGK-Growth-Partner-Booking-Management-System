@@ -73,8 +73,8 @@ export default function Account() {
           {avatar}
           <h1 className="h2">Your account is active</h1>
           <span className="idchip">{me.gpId}</span>
-          <Link className="btn btn-primary" href="/profile">View your profile</Link>
-          <p className="body-sm">Cabin booking opens in the next phase of the platform.</p>
+          <Link className="btn btn-primary" href="/dashboard">Go to dashboard</Link>
+          <Link className="btn btn-outline" href="/profile">View your profile</Link>
           <button className="link" onClick={logout}>Log out</button>
         </div>
       </AuthCard>

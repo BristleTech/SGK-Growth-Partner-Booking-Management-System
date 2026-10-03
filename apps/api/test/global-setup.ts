@@ -8,7 +8,7 @@ export default async function globalSetup(): Promise<void> {
   if (!/sgk_test|_test\b|test/.test(url)) throw new Error('Refusing to reset a database whose name is not a test database');
   const client = new Client({ connectionString: url });
   await client.connect();
-  for (const schema of ['booking', 'platform', 'partner', 'identity', 'master']) await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+  for (const schema of ['booking', 'guest', 'platform', 'partner', 'identity', 'master']) await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
   await client.query('DROP TABLE IF EXISTS public.schema_migrations');
   await client.end();
   await migrate(url, () => undefined);

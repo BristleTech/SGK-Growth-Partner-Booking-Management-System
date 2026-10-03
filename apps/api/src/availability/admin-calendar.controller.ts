@@ -4,7 +4,9 @@ import { ApiError } from '../errors/api-error';
 import { istToday, isValidDate, weekdayOf } from './business-time';
 import { SettingsService } from '../settings/settings.service';
 import { AvailabilityService } from './availability.service';
-import { cellKey } from './occupied-cells';
+import { Inject } from '@nestjs/common';
+import { OCCUPIED_CELLS, OccupiedCellsSource, cellKey } from './occupied-cells';
+import { PENDING_STATUSES } from '../bookings/booking-rules';
 
 /** Schema V1.2 §20.7 — Admin cabin calendar, one day, 5 × 7 (Admin only in Phase 4, P4-12 = A). */
 @Controller('admin/calendar')
@@ -12,7 +14,11 @@ import { cellKey } from './occupied-cells';
 @RequireActor('STAFF')
 @RequirePermissions('booking.view.all')
 export class AdminCalendarController {
-  constructor(private readonly availability: AvailabilityService, private readonly settings: SettingsService) {}
+  constructor(
+    private readonly availability: AvailabilityService,
+    private readonly settings: SettingsService,
+    @Inject(OCCUPIED_CELLS) private readonly occupied: OccupiedCellsSource,
+  ) {}
 
   @Get()
   async day(@Query('date') date: string) {
@@ -25,12 +31,19 @@ export class AdminCalendarController {
       return { ...base, closed: nonWorking ? 'NON_WORKING' : 'HOLIDAY', holidayName: holiday, cabins: cabins.map((c) => ({ code: c.code, name: c.name })), rows: [], summary: null };
     }
     const blocks = new Map((await this.availability.activeBlocks(date)).map((b) => [cellKey(date, b.cabinCode, b.slotCode), b]));
+    const occupied = await this.occupied.occupiedOn(date);
+    // P5-11: Available, On hold, Pending, Blocked, Past — with Booking Reference and partner name for On hold / Pending.
     const rows = slots.map((sl) => ({
       slot: { code: sl.code, start: sl.start, end: sl.end },
       cells: cabins.map((c) => {
-        const block = blocks.get(cellKey(date, c.code, sl.code));
+        const k = cellKey(date, c.code, sl.code);
+        const block = blocks.get(k);
+        const occ = occupied.get(k);
         const past = this.availability.slotStarted(date, sl, now);
-        return { cabinCode: c.code, state: block ? 'BLOCKED' : past ? 'PAST' : 'AVAILABLE', block: block ?? null, started: past };
+        const occState = occ ? (occ.kind === 'HOLD' ? 'ON_HOLD' : (PENDING_STATUSES as readonly string[]).includes(occ.status ?? '') ? 'PENDING' : 'BOOKED') : null;
+        const state = block ? 'BLOCKED' : occState ?? (past ? 'PAST' : 'AVAILABLE');
+        const booking = occ ? { referenceId: occ.referenceId, partnerName: occ.partnerName } : null;
+        return { cabinCode: c.code, state, block: block ?? null, booking, started: past };
       }),
     }));
     const all = rows.flatMap((r) => r.cells);
@@ -45,6 +58,10 @@ export class AdminCalendarController {
         available: all.filter((c) => c.state === 'AVAILABLE').length,
         blocked: all.filter((c) => c.state === 'BLOCKED').length,
         past: all.filter((c) => c.state === 'PAST').length,
+      },
+      bookingSummary: {
+        onHold: all.filter((c) => c.state === 'ON_HOLD').length,
+        pending: all.filter((c) => c.state === 'PENDING').length,
       },
     };
   }

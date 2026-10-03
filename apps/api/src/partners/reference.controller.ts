@@ -1,6 +1,7 @@
 import { Controller, Get, Inject, Param, UseGuards } from '@nestjs/common';
 import { Pool } from 'pg';
-import { AuthGuard, RequireActor } from '../auth/guards';
+import { AuthContext } from '../auth/auth-context';
+import { Auth, AuthGuard } from '../auth/guards';
 import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 
@@ -15,15 +16,20 @@ export class ReferenceController {
     return rows.map((r) => ({ id: r.id, label: r.label, requiresSpecify: r.requires_specify }));
   }
 
-  /** Option lists that exist so far: KYC rejection reasons (P3-3) and block reasons (P4-3). For SGK staff only. */
+  /**
+   * Option lists: KYC rejection reasons (P3-3) and block reasons (P4-3) for SGK staff; meeting purposes (P5-1)
+   * and special requirements (C47, C51) for partners and staff.
+   */
   @Get('reference-options/:listKey')
   @UseGuards(AuthGuard)
-  @RequireActor('STAFF')
-  async options(@Param('listKey') listKey: string) {
-    if (!['KYC_REJECTION_REASON', 'BLOCK_REASON'].includes(listKey)) throw new ApiError('NOT_FOUND');
+  async options(@Param('listKey') listKey: string, @Auth() auth: AuthContext) {
+    const staffOnly = ['KYC_REJECTION_REASON', 'BLOCK_REASON'];
+    const shared = ['MEETING_PURPOSE', 'SPECIAL_REQUIREMENT'];
+    if (![...staffOnly, ...shared].includes(listKey)) throw new ApiError('NOT_FOUND');
+    if (staffOnly.includes(listKey) && auth.actorType !== 'STAFF') throw new ApiError('FORBIDDEN');
     const { rows } = await this.pool.query(
-      `SELECT code, label, requires_text FROM master.reference_options WHERE list_key = $1 AND is_active ORDER BY display_order`, [listKey],
+      `SELECT code, label, requires_text, requires_presentation_screen FROM master.reference_options WHERE list_key = $1 AND is_active ORDER BY display_order`, [listKey],
     );
-    return rows.map((r) => ({ code: r.code, label: r.label, requiresText: r.requires_text }));
+    return rows.map((r) => ({ code: r.code, label: r.label, requiresText: r.requires_text, requiresPresentationScreen: r.requires_presentation_screen }));
   }
 }

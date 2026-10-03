@@ -10,3 +10,7 @@ services:
       - "5432:5432"
     volumes:
       - ./apps/api/db/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"

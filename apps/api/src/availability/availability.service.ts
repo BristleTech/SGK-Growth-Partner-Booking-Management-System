@@ -7,7 +7,8 @@ import { addDays, daysInMonth, istInstant, istToday, isValidDate, weekdayOf } fr
 import { CLOCK, Clock } from './clock';
 import { OCCUPIED_CELLS, OccupiedCellsSource, cellKey } from './occupied-cells';
 
-export type DateState = 'AVAILABLE' | 'FULLY_BOOKED' | 'HOLIDAY' | 'NON_WORKING' | 'OUTSIDE_WINDOW';
+export type DateState = 'AVAILABLE' | 'FULLY_BOOKED' | 'HOLIDAY' | 'NON_WORKING' | 'OUTSIDE_WINDOW' | 'ALREADY_BOOKED_BY_YOU';
+export type SlotState = 'AVAILABLE' | 'UNAVAILABLE' | 'HELD_BY_YOU';
 
 export interface CabinRow {
   id: string;
@@ -119,31 +120,39 @@ export class AvailabilityService {
     return istInstant(date, slot.start).getTime() <= now.getTime();
   }
 
-  /** Every cell of one date with its partner-facing state. */
-  async dayGrid(date: string) {
+  /**
+   * Every cell of one date with its partner-facing state. With a viewing partner, their own unexpired hold shows as
+   * HELD_BY_YOU and, if one-booking-per-day applies and they already have a booking that day, the date shows
+   * ALREADY_BOOKED_BY_YOU with no bookable cells (C48, P5-3).
+   */
+  async dayGrid(date: string, viewerPartnerId?: string) {
     if (!isValidDate(date)) throw new ApiError('INVALID_DATE');
     const now = this.now();
     const [s, cabins, slots, holiday] = await Promise.all([this.settings.booking(), this.cabins(), this.slots(), this.holidayOn(date)]);
     const closure = this.dayClosure(date, s, holiday, now);
     const blocked = new Set((closure ? [] : await this.activeBlocks(date)).map((b) => cellKey(date, b.cabinCode, b.slotCode)));
-    const occupied = closure ? new Set<string>() : await this.occupied.occupiedOn(date);
+    const occupied = closure ? new Map() : await this.occupied.occupiedOn(date);
+    const dayTaken = !closure && viewerPartnerId ? await this.occupied.partnerDayTaken(viewerPartnerId, date) : false;
     const grid = cabins.map((c) => {
       const cells = slots.map((sl) => {
         const k = cellKey(date, c.code, sl.code);
-        const ok = !closure && this.slotOpenForBooking(date, sl, s, now) && !blocked.has(k) && !occupied.has(k);
-        return { code: sl.code, start: sl.start, end: sl.end, state: ok ? ('AVAILABLE' as const) : ('UNAVAILABLE' as const) };
+        const open = !closure && !dayTaken && this.slotOpenForBooking(date, sl, s, now) && !blocked.has(k);
+        const occ = occupied.get(k);
+        const mine = occ?.kind === 'HOLD' && viewerPartnerId && occ.partnerId === viewerPartnerId;
+        const state: SlotState = open && !occ ? 'AVAILABLE' : open && mine ? 'HELD_BY_YOU' : 'UNAVAILABLE';
+        return { code: sl.code, start: sl.start, end: sl.end, state };
       });
-      return { cabin: c, slots: cells, availableSlotCount: cells.filter((x) => x.state === 'AVAILABLE').length };
+      return { cabin: c, slots: cells, availableSlotCount: cells.filter((x) => x.state !== 'UNAVAILABLE').length };
     });
     const free = grid.reduce((n, g) => n + g.availableSlotCount, 0);
-    const state: DateState = closure ?? (free === 0 ? 'FULLY_BOOKED' : 'AVAILABLE');
+    const state: DateState = closure ?? (dayTaken ? 'ALREADY_BOOKED_BY_YOU' : free === 0 ? 'FULLY_BOOKED' : 'AVAILABLE');
     return { date, state, holidayName: holiday, grid, availableCount: free };
   }
 
-  async monthStates(month: unknown) {
+  async monthStates(month: unknown, viewerPartnerId?: string) {
     if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ApiError('INVALID_DATE');
     const out: Array<{ date: string; state: DateState }> = [];
-    for (const d of daysInMonth(month)) out.push({ date: d, state: (await this.dayGrid(d)).state });
+    for (const d of daysInMonth(month)) out.push({ date: d, state: (await this.dayGrid(d, viewerPartnerId)).state });
     return out;
   }
 }

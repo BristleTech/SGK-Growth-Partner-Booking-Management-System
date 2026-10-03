@@ -7,7 +7,8 @@ import { BlocksService } from './blocks.service';
 import { BookingSettingsController } from './booking-settings.controller';
 import { BookingSettingsService } from './booking-settings.service';
 import { CLOCK, systemClock } from './clock';
-import { NoBookingsYetOccupiedCells, OCCUPIED_CELLS } from './occupied-cells';
+import { OCCUPIED_CELLS } from './occupied-cells';
+import { BookingResourcesOccupiedCells } from '../bookings/booking-occupied-cells';
 
 @Module({
   controllers: [AvailabilityController, AdminCalendarController, BlocksController, BookingSettingsController],
@@ -16,9 +17,9 @@ import { NoBookingsYetOccupiedCells, OCCUPIED_CELLS } from './occupied-cells';
     BlocksService,
     BookingSettingsService,
     { provide: CLOCK, useValue: systemClock },
-    // Phase 4: no bookings or holds yet (P4-1 = A). Phase 5 replaces this with booking_resources.
-    { provide: OCCUPIED_CELLS, useClass: NoBookingsYetOccupiedCells },
+    // Phase 5 connects bookings and holds (booking.booking_resources) — the Phase 4 input is no longer empty (P4-1 = A).
+    { provide: OCCUPIED_CELLS, useClass: BookingResourcesOccupiedCells },
   ],
-  exports: [AvailabilityService],
+  exports: [AvailabilityService, OCCUPIED_CELLS, CLOCK],
 })
 export class AvailabilityModule {}

@@ -14,18 +14,27 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
     const { rows } = await pool.query(
       `SELECT table_schema, table_name, column_name FROM information_schema.columns
         WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-          AND (table_name ILIKE '%leader%' OR column_name ILIKE '%leader%' OR table_name ILIKE '%room%' OR column_name ILIKE '%room%')`,
+          AND (table_name ILIKE '%leader%' OR table_name ILIKE '%room%' OR column_name ILIKE '%room%'
+               OR (column_name ILIKE '%leader%' AND column_name <> 'leadership_decision'))`,
+      // "leadership_decision" (who approves, C30) is allowed; nothing that models a leader room or leader resource is.
     );
     expect(rows).toEqual([]);
   });
 
-  it('contains only the Phase 1–4 tables — no booking_resources or other lock tables yet (P2-9, P3-18, P4-1)', async () => {
+  it('contains only the Phase 1–5 tables — booking_resources is the single lock table (P2-9, P3-18, P4-1)', async () => {
     const { rows } = await pool.query(
       `SELECT table_schema || '.' || table_name AS t FROM information_schema.tables
         WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`,
     );
     expect(rows.map((r) => r.t)).toEqual([
+      'booking.booking_decisions',
+      'booking.booking_guests',
+      'booking.booking_references',
+      'booking.booking_resources',
+      'booking.booking_special_requirements',
+      'booking.bookings',
       'booking.cabin_blocks',
+      'guest.guests',
       'identity.otp_challenges',
       'identity.permissions',
       'identity.role_permissions',
@@ -45,6 +54,14 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'platform.system_settings',
       'public.schema_migrations',
     ]);
+  });
+
+  it('has exactly one active-resource lock index, on Date + Cabin + Slot (single key)', async () => {
+    const { rows } = await pool.query(
+      `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'booking' AND indexdef ILIKE '%UNIQUE%' AND indexdef ILIKE '%booking_resources%' AND indexname NOT LIKE '%_pkey'`,
+    );
+    expect(rows.map((r) => r.indexname)).toEqual(['ux_booking_resources_active_key']);
+    expect(rows[0].indexdef).toMatch(/\(booking_date, cabin_id, slot_id\) WHERE active/);
   });
 
   it('defines Date + Cabin + Slot as the one and only booking-resource key', () => {

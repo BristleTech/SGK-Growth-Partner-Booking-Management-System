@@ -9,6 +9,7 @@ import { SettingsService } from '../settings/settings.service';
 import { isValidDate, weekdayOf } from './business-time';
 import { AvailabilityService } from './availability.service';
 import { OCCUPIED_CELLS, OccupiedCellsSource, cellKey } from './occupied-cells';
+import { cellTakenInTx } from '../bookings/booking-rules';
 
 /**
  * Admin blocks (TS §21; P4-3, P4-4): one cabin + date + slot at a time, with a reason from the approved list;
@@ -53,8 +54,9 @@ export class BlocksService {
         [date, cabin.id, slot.id],
       );
       if (dup.rows[0]) throw new ApiError('SLOT_ALREADY_BLOCKED');
-      // C34 is undecided, so a cell with a booking or hold is refused. Always empty until Phase 5 (P4-1 = A).
-      if ((await this.occupied.occupiedOn(date)).has(cellKey(date, cabin.code, slot.code))) throw new ApiError('SLOT_HAS_ACTIVE_BOOKING');
+      // C34 / P5-10 = A: a cell with a booking or an active hold cannot be blocked; handle the booking first.
+      // Checked on this transaction's own connection (never a second pool connection while holding the lock).
+      if ((await cellTakenInTx(client, date, cabin.id, slot.id, this.availability.now())) === 'OCCUPIED') throw new ApiError('SLOT_HAS_ACTIVE_BOOKING');
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO booking.cabin_blocks (booking_date, cabin_id, slot_id, reason_code, reason_note, created_by)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,

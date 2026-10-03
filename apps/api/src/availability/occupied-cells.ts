@@ -1,19 +1,26 @@
 /**
  * BOOKED / HELD CELLS INPUT (founder decision P4-1 = A).
  *
- * Phase 4 has no bookings or holds, so this source is intentionally EMPTY. In Phase 5 it is replaced by a
- * source that reads active rows of booking.booking_resources (bookings, review holds, suggested slots,
- * reschedules). The availability engine and Admin blocks already treat any cell it returns as occupied.
+ * Phase 4 provided an empty source. Phase 5 connects it to booking.booking_resources
+ * (see bookings/booking-occupied-cells.ts). The availability engine and Admin blocks treat every
+ * cell returned here as occupied.
  */
-export interface OccupiedCellsSource {
-  /** Keys "YYYY-MM-DD|CAB-XXX|SGK-0N" occupied by a booking or hold on that date. */
-  occupiedOn(date: string): Promise<Set<string>>;
+export interface OccupiedCell {
+  kind: 'HOLD' | 'BOOKING';
+  resourceType: string;
+  bookingId: string | null;
+  referenceId: string | null;
+  status: string | null;
+  partnerId: string | null;
+  partnerName: string | null;
+  holdExpiresAt: string | null;
 }
 
-export class NoBookingsYetOccupiedCells implements OccupiedCellsSource {
-  async occupiedOn(): Promise<Set<string>> {
-    return new Set();
-  }
+export interface OccupiedCellsSource {
+  /** Cells "YYYY-MM-DD|CAB-XXX|SGK-0N" occupied by a booking or an unexpired hold on that date. */
+  occupiedOn(date: string): Promise<Map<string, OccupiedCell>>;
+  /** True when one-booking-per-day applies and the partner already has a booking that day. */
+  partnerDayTaken(partnerId: string, date: string): Promise<boolean>;
 }
 
 export const OCCUPIED_CELLS = Symbol('OCCUPIED_CELLS');

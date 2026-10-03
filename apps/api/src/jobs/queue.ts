@@ -1,0 +1,17 @@
+/** BullMQ queue and job names (P5-13 = A: Redis + BullMQ, Schema V1.2 §2). Redis holds no business data. */
+export const QUEUE_NAME = 'sgk-jobs';
+export const JOBS = {
+  reviewHoldExpiry: { name: 'review-hold-expiry', everyMs: 30_000 },
+  pendingBookingExpiry: { name: 'pending-booking-expiry', everyMs: 60_000 },
+} as const;
+
+export function redisConnection(url: string) {
+  const u = new URL(url);
+  return {
+    host: u.hostname,
+    port: Number(u.port || 6379),
+    password: u.password || undefined,
+    db: u.pathname && u.pathname.length > 1 ? Number(u.pathname.slice(1)) : 0,
+    maxRetriesPerRequest: null as null,
+  };
+}

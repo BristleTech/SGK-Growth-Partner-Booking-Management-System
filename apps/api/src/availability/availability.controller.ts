@@ -27,13 +27,13 @@ export class AvailabilityController {
   @Get('calendar')
   async calendar(@Auth() auth: PartnerContext, @Query('month') month: string) {
     await ensureActivePartner(this.pool, auth.partnerId);
-    return this.availability.monthStates(month);
+    return this.availability.monthStates(month, auth.partnerId);
   }
 
   @Get()
   async day(@Auth() auth: PartnerContext, @Query('date') date: string) {
     await ensureActivePartner(this.pool, auth.partnerId);
-    const g = await this.availability.dayGrid(date);
+    const g = await this.availability.dayGrid(date, auth.partnerId);
     if (g.state === 'OUTSIDE_WINDOW') throw new ApiError('BOOKING_WINDOW_CLOSED');
     return {
       date: g.date,
@@ -46,7 +46,7 @@ export class AvailabilityController {
   @Get(':date/:cabinCode')
   async cabinDay(@Auth() auth: PartnerContext, @Param('date') date: string, @Param('cabinCode') cabinCode: string) {
     await ensureActivePartner(this.pool, auth.partnerId);
-    const g = await this.availability.dayGrid(date);
+    const g = await this.availability.dayGrid(date, auth.partnerId);
     if (g.state === 'OUTSIDE_WINDOW') throw new ApiError('BOOKING_WINDOW_CLOSED');
     const x = g.grid.find((r) => r.cabin.code === cabinCode);
     if (!x) throw new ApiError('NOT_FOUND');

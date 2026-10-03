@@ -33,6 +33,14 @@ const STATUS: Record<string, number> = {
   SLOT_IN_PAST: 422,
   DAY_CLOSED: 422,
   DUPLICATE_HOLIDAY: 409,
+  SLOT_NOT_AVAILABLE: 409,
+  SLOT_NO_LONGER_AVAILABLE: 409,
+  REVIEW_HOLD_EXPIRED: 410,
+  HOLD_NOT_OWNED: 403,
+  ONE_BOOKING_PER_DAY: 409,
+  CABIN_CAPACITY_EXCEEDED: 409,
+  SPECIAL_REQUIREMENT_NOT_AVAILABLE_IN_CABIN: 400,
+  CANCELLATION_NOT_ALLOWED: 422,
   INTERNAL_ERROR: 500,
 };
 
@@ -70,6 +78,14 @@ const MESSAGES: Record<string, string> = {
   SLOT_IN_PAST: 'This slot has already started.',
   DAY_CLOSED: 'The office is closed on this date.',
   DUPLICATE_HOLIDAY: 'This date is already a holiday.',
+  SLOT_NOT_AVAILABLE: 'This slot is not available. Choose another slot.',
+  SLOT_NO_LONGER_AVAILABLE: 'This cabin slot was just taken. Choose another slot — your details are kept.',
+  REVIEW_HOLD_EXPIRED: 'Your 5-minute hold has ended. Hold the slot again to continue.',
+  HOLD_NOT_OWNED: 'This hold belongs to someone else.',
+  ONE_BOOKING_PER_DAY: 'You already have a booking on this date. One booking per day is allowed.',
+  CABIN_CAPACITY_EXCEEDED: 'Too many guests for this cabin.',
+  SPECIAL_REQUIREMENT_NOT_AVAILABLE_IN_CABIN: 'Presentation, display and video need the Presentation Screen, which only SURYA has.',
+  CANCELLATION_NOT_ALLOWED: 'This booking can no longer be cancelled because the meeting time has started.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 

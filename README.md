@@ -2,7 +2,7 @@
 
 Cabin booking platform for Shri Gurukeshav Projects' Growth Partners.
 
-**Status: Phase 4 — cabins, slots and availability** (on top of Phases 1–3). The server-side availability engine (IST), Admin cabin calendar with one-cell blocks, holidays and booking settings. Phase 3: Growth Partners register
+**Status: Phase 5 — booking engine** (on top of Phases 1–4): the 5-step booking flow with a 5-minute hold, multiple guests, special requirements, Booking References, one booking per day, withdraw, and a Redis + BullMQ worker (`npm run start:worker --workspace apps/api`) that expires holds and unanswered requests. Phase 4: The server-side availability engine (IST), Admin cabin calendar with one-cell blocks, holidays and booking settings. Phase 3: Growth Partners register
 with OTP, profile picture and at least 2 KYC documents; Admin reviews, views KYC (view-only, audited), activates
 (GP ID issued) or rejects with a reason; rejected partners can correct and resubmit. Files are stored privately and
 encrypted. No bookings, holds, partner booking screens, leadership, notification or other later-phase features exist yet.
