@@ -6,6 +6,7 @@ import { BookingsModule } from './bookings/bookings.module';
 import { WorkflowModule } from './workflow/workflow.module';
 import { OperationsModule } from './operations/operations.module';
 import { QrModule } from './qr/qr.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health/health.controller';
@@ -15,7 +16,7 @@ import { PartnersModule } from './partners/partners.module';
 import { StaffModule } from './staff/staff.module';
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, PlatformModule, FilesModule, MasterDataModule, AuthModule, StaffModule, PartnersModule, AvailabilityModule, BookingsModule, WorkflowModule, OperationsModule, QrModule],
+  imports: [ConfigModule, DatabaseModule, PlatformModule, FilesModule, MasterDataModule, AuthModule, StaffModule, PartnersModule, AvailabilityModule, BookingsModule, WorkflowModule, OperationsModule, QrModule, NotificationsModule],
   controllers: [HealthController],
 })
 export class AppModule {}

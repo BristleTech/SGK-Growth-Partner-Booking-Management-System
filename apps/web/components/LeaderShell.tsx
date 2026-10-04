@@ -3,6 +3,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '../lib/api';
+import { NotificationBell } from './Notifications';
 
 interface Staff { actorType: 'STAFF'; fullName: string; role: string; permissions: string[] }
 
@@ -27,6 +28,7 @@ export function LeaderShell({ children }: { children: (me: Staff) => ReactNode }
         <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={50} height={36} />
         <nav><Link href="/leader" className="on">Meeting requests</Link></nav>
         <span className="spacer" />
+        <NotificationBell allHref="/leader/notifications" panel />
         <span className="who">{me.fullName} · {me.role}</span>
         <button className="btn btn-sm" onClick={logout}>Log out</button>
       </header>

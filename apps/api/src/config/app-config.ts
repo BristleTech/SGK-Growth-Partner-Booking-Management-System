@@ -14,6 +14,8 @@ export interface AppConfig {
   qrSigningKeys: Map<number, Buffer>; // Phase 8: version → key (≥ 32 bytes each), from the environment only
   qrActiveVersion: number;
   publicWebUrl: string;               // base of the QR link (https in staging/production)
+  notifyDrivers: { SMS: 'none' | 'test'; WHATSAPP: 'none' | 'test'; EMAIL: 'none' | 'test' }; // Phase 9: no real providers
+  notifyTestOutboxFile: string | null;
 }
 
 function required(name: string): string {
@@ -46,6 +48,14 @@ export function loadConfig(): AppConfig {
   if (!qrSigningKeys.has(qrActiveVersion)) throw new Error('QR_SIGNING_ACTIVE_VERSION has no key in QR_SIGNING_KEYS');
   const publicWebUrl = required('PUBLIC_WEB_URL').replace(/\/+$/, '');
   if ((['production', 'staging'] as AppEnv[]).includes(appEnv) && !publicWebUrl.startsWith('https://')) throw new Error('PUBLIC_WEB_URL must use https in staging and production');
+  // Phase 9 (N1): external channels have no real provider; the test driver is for development and tests only.
+  const driver = (name: string): 'none' | 'test' => {
+    const v = (process.env[name] ?? 'none').trim();
+    if (v !== 'none' && v !== 'test') throw new Error(`${name} must be "none" or "test" in Phase 9`);
+    if (v === 'test' && (['production', 'staging'] as AppEnv[]).includes(appEnv)) throw new Error(`${name}=test is not allowed in ${appEnv}`);
+    return v;
+  };
+  const notifyDrivers = { SMS: driver('NOTIFY_SMS_DRIVER'), WHATSAPP: driver('NOTIFY_WHATSAPP_DRIVER'), EMAIL: driver('NOTIFY_EMAIL_DRIVER') };
   const otpHmacKey = required('OTP_HMAC_KEY');
   const sessionSigningKey = required('SESSION_SIGNING_KEY');
   if (otpHmacKey.length < 32 || sessionSigningKey.length < 32) throw new Error('OTP_HMAC_KEY and SESSION_SIGNING_KEY must be at least 32 characters');
@@ -62,6 +72,8 @@ export function loadConfig(): AppConfig {
     qrSigningKeys,
     qrActiveVersion,
     publicWebUrl,
+    notifyDrivers,
+    notifyTestOutboxFile: process.env.NOTIFY_TEST_OUTBOX_FILE || null,
   };
 }
 

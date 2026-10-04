@@ -7,8 +7,10 @@ import { DatabaseModule } from './database/database.module';
 import { startJobsRunner } from './jobs/jobs-runner';
 import { JobsModule } from './jobs/jobs.module';
 import { JobsService } from './jobs/jobs.service';
+import { NotificationsCoreModule } from './notifications/notifications.module';
+import { NotificationDispatcher } from './notifications/notification-dispatcher';
 
-@Module({ imports: [ConfigModule, DatabaseModule, PlatformModule, JobsModule] })
+@Module({ imports: [ConfigModule, DatabaseModule, PlatformModule, JobsModule, NotificationsCoreModule] })
 class WorkerModule {}
 
 /** Background worker process (TS §30): runs independently of any browser or API request. */
@@ -16,7 +18,7 @@ async function main(): Promise<void> {
   const redisUrl = process.env.REDIS_URL;
   if (!redisUrl) throw new Error('REDIS_URL is not set');
   const app = await NestFactory.createApplicationContext(WorkerModule);
-  const runner = await startJobsRunner(app.get(JobsService), redisUrl);
+  const runner = await startJobsRunner(app.get(JobsService), redisUrl, {}, app.get(NotificationDispatcher));
   const stop = async () => {
     await runner.close();
     await app.close();

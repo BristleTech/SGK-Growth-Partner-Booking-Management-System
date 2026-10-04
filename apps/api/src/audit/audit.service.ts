@@ -21,16 +21,27 @@ export interface AuditEvent {
   requestId?: string | null;
 }
 
+/** Phase 9: called right after a business audit record is written, on the SAME transaction (notification outbox). */
+export type AuditHook = (client: PoolClient, auditId: string, e: AuditEvent) => Promise<void>;
+
 /** The audit framework (Schema V1.2 §16). Records can only be added, never changed or deleted. */
 @Injectable()
 export class AuditService {
+  private hook: AuditHook | null = null;
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
-  async record(e: AuditEvent, client?: PoolClient): Promise<void> {
-    await (client ?? this.pool).query(
+  /** Registered once by the notifications module. */
+  setHook(hook: AuditHook): void {
+    this.hook = hook;
+  }
+
+  /** Writes the record and returns its id. Business actions pass their transaction's client, so anything the hook
+   *  writes commits or rolls back together with the action. */
+  async record(e: AuditEvent, client?: PoolClient): Promise<string> {
+    const { rows } = await (client ?? this.pool).query<{ id: string }>(
       `INSERT INTO platform.audit_events
          (category, actor_type, actor_id, actor_role, action, entity_type, entity_id, before_state, after_state, metadata, ip_address, user_agent, request_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
       [
         e.category, e.actorType, e.actorId ?? null, e.actorRole ?? null, e.action, e.entityType, e.entityId ?? null,
         e.before === undefined ? null : JSON.stringify(e.before),
@@ -38,5 +49,7 @@ export class AuditService {
         JSON.stringify(e.metadata ?? {}), e.ip ?? null, e.userAgent ?? null, e.requestId ?? null,
       ],
     );
+    if (this.hook && client && e.category === 'BUSINESS') await this.hook(client, String(rows[0].id), e);
+    return String(rows[0].id);
   }
 }

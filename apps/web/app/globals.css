@@ -316,3 +316,27 @@ tr.sel td { background: var(--brand-primary-soft); }
 .viewfinder .frame { position: relative; width: 230px; height: 230px; border: 2px solid rgba(255,255,255,.85); border-radius: 12px; box-shadow: 0 0 0 999px rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; }
 .viewfinder .frame span { width: 190px; height: 2px; background: var(--brand-accent); }
 .viewfinder .hint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #fff; font-size: 14px; }
+
+/* ---- Phase 9: notifications ---- */
+.bell { position: relative; width: 44px; height: 44px; border-radius: var(--radius-sm); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.admin-bar .bell { background: transparent; border: 1px solid rgba(255,255,255,.4); color: #fff; }
+.admin-bar .bell.on { background: rgba(255,255,255,.16); }
+.gp-bar .bell { background: #fff; border: 1px solid var(--border-default); color: var(--brand-primary); }
+.bell .dot { position: absolute; top: 7px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--brand-accent); box-shadow: 0 0 0 2px var(--brand-primary); }
+.bell-wrap { position: relative; }
+.bell-panel { position: absolute; right: 0; top: 52px; width: 420px; max-width: calc(100vw - 32px); background: #fff; color: var(--text-primary); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: 0 12px 32px rgba(26,36,16,.18); padding: 14px; display: grid; gap: 10px; z-index: 30; }
+.ntf { display: flex; gap: 14px; align-items: flex-start; width: 100%; text-align: left; padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-default); background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.ntf.unread { background: #FFF7E4; }
+.ntf .ic { width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; background: var(--brand-primary-soft); color: var(--brand-primary); }
+.ntf .tx { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.ntf .tx b { font-size: 15px; }
+.ntf .tx span { font-size: 14px; line-height: 1.45; color: var(--text-secondary); }
+.ntf .tx small { font-size: 12px; color: var(--text-muted); }
+.ntf .udot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand-accent); flex: none; margin-top: 6px; }
+.ntf-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-default); }
+.ntf-tabs button { background: none; border: 0; padding: 10px 14px; font: 600 15px inherit; color: var(--text-secondary); cursor: pointer; border-bottom: 2px solid transparent; }
+.ntf-tabs button[aria-selected="true"] { color: var(--brand-primary); border-bottom-color: var(--brand-primary); }
+.ntf-empty { padding: 40px 16px; display: grid; justify-items: center; gap: 8px; text-align: center; }
+.log-counts { display: flex; flex-wrap: wrap; gap: 10px; }
+.log-counts div { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: #fff; min-width: 120px; }
+.log-counts b { font-size: 22px; }

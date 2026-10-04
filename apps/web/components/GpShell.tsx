@@ -3,6 +3,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api } from '../lib/api';
+import { NotificationBell } from './Notifications';
 import { PartnerMe } from '../lib/me';
 
 /** V0.5 Growth Partner layout (Dashboard, My bookings, Profile). Booking is for ACTIVE partners only. */
@@ -31,6 +32,7 @@ export function GpShell({ children }: { children: (me: PartnerMe) => ReactNode }
         <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={55} height={40} />
         <nav>{nav.map(([href, l]) => <Link key={href} href={href} className={path.startsWith(href) ? 'on' : ''}>{l}</Link>)}</nav>
         <span className="spacer" />
+        <NotificationBell allHref="/notifications" panel={false} active={path.startsWith('/notifications')} />
         <span className="who">{me.fullName} · {me.gpId}</span>
         <button className="btn btn-outline btn-sm" onClick={logout}>Log out</button>
       </header>

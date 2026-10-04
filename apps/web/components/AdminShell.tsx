@@ -3,6 +3,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api } from '../lib/api';
+import { NotificationBell } from './Notifications';
 
 interface Staff { actorType: 'STAFF'; fullName: string; role: string; permissions: string[] }
 
@@ -54,8 +55,13 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
           {me.permissions.includes('settings.manage') && (
             <Link href="/admin/settings" className={path?.startsWith('/admin/settings') ? 'on' : ''}>Booking settings</Link>
           )}
+          {me.permissions.includes('audit.view') && (
+            <Link href="/admin/notifications" className={path?.startsWith('/admin/notifications') ? 'on' : ''}>Notification log</Link>
+          )}
         </nav>
         <span className="spacer" />
+        {/* N19: Reception has no notification bell in Phase 9 */}
+        {me.role !== 'RECEPTION' && <NotificationBell allHref="/admin/inbox" panel active={path?.startsWith('/admin/inbox')} />}
         <span className="who">{me.fullName}</span>
         <button className="btn btn-sm" onClick={logout}>Log out</button>
       </header>
