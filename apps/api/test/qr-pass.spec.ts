@@ -166,6 +166,8 @@ describe('Phase 8 — QR pass: tokens, issuing, revoking, validity, verification
     const early = await verify(app, s.RECEPTION, link);
     expect(early.status).toBe(410);
     expect(early.body.error).toMatchObject({ code: 'QR_EXPIRED', details: { referenceId: r.ref, meetingDate: '2027-01-25' } });
+    // the QR_EXPIRED contract is exact: only the fields the approved screen needs
+    expect(early.body.error.details).toEqual({ referenceId: r.ref, meetingDate: '2027-01-25', validUntil: new Date('2027-01-25T16:00:00+05:30').toISOString() });
     clock.t = new Date('2027-01-24T18:30:00Z'); // 00:00 IST on the meeting day
     expect((await verify(app, s.RECEPTION, link)).body.outcome).toBe('VALID');
     clock.setIst('2027-01-25 15:59');

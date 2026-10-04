@@ -74,7 +74,7 @@ export class QrPassService {
     const now = this.clock.now();
     if (now < b.valid_from || now >= b.valid_until) {
       return fail('QR_EXPIRED', 'OUTSIDE_MEETING_DAY', pass.id, b.id, {
-        referenceId: b.reference_id, meetingDate: b.date, validFrom: b.valid_from.toISOString(), validUntil: b.valid_until.toISOString(),
+        referenceId: b.reference_id, meetingDate: b.date, validUntil: b.valid_until.toISOString(),
       });
     }
     const guests = (await this.pool.query('SELECT name_as_entered FROM booking.booking_guests WHERE booking_id = $1 ORDER BY position', [b.id])).rows;
