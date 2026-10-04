@@ -12,7 +12,7 @@ import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { SettingsService } from '../settings/settings.service';
 import { bookingHistory, bookingView } from './booking-view';
-import { LEADER_ROLES, lockBooking, optionalNote, rejectionText, releaseAll } from './workflow-common';
+import { LEADER_ROLES, lockBooking, optionalNote, rejectionText, releaseAll, restoreOriginalIfReschedule } from './workflow-common';
 
 /**
  * Leadership (PRD §15–§17, §20; TS §11, §17): MD → MD only, CEO → CEO only, BDM → BDM only.
@@ -126,6 +126,7 @@ export class LeadershipService {
                 rejection_reason_code = $5, rejected_by_role = $6, version = version + 1, updated_at = now() WHERE id = $1`,
         [id, now, actor.staffId, reason.text, reason.code, role]);
       await releaseAll(client, id, 'REJECTED', now);
+      await restoreOriginalIfReschedule(client, id, this.audit, 'REJECTED');
       await client.query(`INSERT INTO booking.booking_decisions (booking_id, requested_role, decision, decision_by, decision_at, reason) VALUES ($1, $2, 'REJECTED', $3, $4, $5)`,
         [id, role, actor.staffId, now, reason.text]);
       await this.audit.record({ ...this.meta(actor, meta), action: 'LEADERSHIP_REJECTED', entityType: 'booking', entityId: id,

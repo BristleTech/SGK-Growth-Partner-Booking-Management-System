@@ -1,10 +1,10 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { AdminShell } from '../../../../components/AdminShell';
 import { BookingFacts } from '../../../../components/BookingFacts';
-import { RejectModal } from '../../../../components/RejectModal';
+import { CancelModal, RejectModal } from '../../../../components/RejectModal';
 import { api, ApiCallError } from '../../../../lib/api';
 import { DM_LABEL, LEADER_NAME, STATUS_LABEL, statusClass } from '../../../../lib/booking';
 import { clock12, longDate } from '../../../../lib/time';
@@ -16,12 +16,17 @@ interface Check { key: string; label: string; passed: boolean; detail: string }
 function Detail({ can }: { can: (p: string) => boolean }) {
   const { id } = useParams<{ id: string }>();
   const [b, setB] = useState<WorkflowBooking | null>(null);
-  const [modal, setModal] = useState<null | 'route' | 'confirm' | 'reject'>(null);
+  const [modal, setModal] = useState<null | 'route' | 'confirm' | 'reject' | 'cancel'>(null);
+  const done = useSearchParams().get('done');
   const [note, setNote] = useState('');
   const [checks, setChecks] = useState<Check[]>([]);
   const [verified, setVerified] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const DONE: Record<string, string> = {
+    edited: 'Booking updated.', moved: 'Booking moved. Same reference.', 'moved-leader': 'Booking moved. It has gone back to the leader for approval.',
+    rescheduled: 'Reschedule created. It follows the normal approval path; the original stays reserved until this is confirmed.',
+  };
+  const [toast, setToast] = useState<string | null>(done ? DONE[done] ?? null : null);
   const load = useCallback(() => api<WorkflowBooking>(`/admin/bookings/${id}`).then(setB).catch(() => setB(null)), [id]);
   useEffect(() => {
     load();
@@ -55,6 +60,12 @@ function Detail({ can }: { can: (p: string) => boolean }) {
   const canRoute = b.status === 'UNDER_REVIEW' && !direct && can('booking.route');
   const canConfirm = ((b.status === 'UNDER_REVIEW' && direct) || b.status === 'AWAITING_CONFIRMATION') && can('booking.confirm');
   const canReject = ['UNDER_REVIEW', 'AWAITING_CONFIRMATION'].includes(b.status) && can('booking.reject');
+  const started = new Date(`${b.date}T${b.slot.start}:00+05:30`).getTime() <= Date.now();
+  const open = ['UNDER_REVIEW', 'AWAITING_LEADERSHIP', 'NEW_SLOT_SUGGESTED', 'AWAITING_CONFIRMATION', 'CONFIRMED'].includes(b.status) && !started;
+  const canEdit = open && can('booking.modify');
+  const canMove = open && b.status !== 'NEW_SLOT_SUGGESTED' && !b.pendingReschedule && can('booking.modify');
+  const canResched = b.status === 'CONFIRMED' && !started && !b.pendingReschedule && can('booking.modify');
+  const canCancel = open && can('booking.cancel');
 
   return (
     <>
@@ -84,6 +95,25 @@ function Detail({ can }: { can: (p: string) => boolean }) {
             {direct && <p className="help">No specific person was requested, so SGK admin approves operationally. It is never sent to a leader.</p>}
             {!canRoute && !canConfirm && !canReject && !b.suggestedSlot && b.status !== 'AWAITING_LEADERSHIP' && <p className="help">No action needed.</p>}
           </section>
+          {(canEdit || canMove || canResched || canCancel) && (
+            <section className="panel">
+              <h2 className="section-title">Manage booking</h2>
+              {canEdit && <Link className="btn btn-outline btn-sm" href={`/admin/bookings/${id}/edit`}>Edit booking</Link>}
+              {canMove && <Link className="btn btn-outline btn-sm" href={`/admin/bookings/${id}/move`}>Change cabin/slot</Link>}
+              {canResched && <Link className="btn btn-outline btn-sm" href={`/admin/bookings/${id}/reschedule`}>Reschedule for the partner</Link>}
+              {canCancel && <button className="btn btn-ghost btn-sm" style={{ color: '#C40D0D' }} onClick={() => { setError(null); setModal('cancel'); }}>Cancel booking</button>}
+            </section>
+          )}
+          {(b.rescheduleOf || b.rescheduledTo || b.pendingReschedule || b.createdBySgk || b.cancelledBySgk) && (
+            <section className="panel">
+              <h2 className="section-title">Related</h2>
+              {b.createdBySgk && <span className="badge badge-neutral">Booked by SGK admin</span>}
+              {b.rescheduleOf && <p className="body-sm">Reschedule of <span style={{ fontFamily: 'var(--font-mono)' }}>{b.rescheduleOf.referenceId}</span> ({STATUS_LABEL[b.rescheduleOf.status]})</p>}
+              {b.pendingReschedule && <p className="body-sm">Reschedule requested → <span style={{ fontFamily: 'var(--font-mono)' }}>{b.pendingReschedule.referenceId}</span> ({STATUS_LABEL[b.pendingReschedule.status]})</p>}
+              {b.rescheduledTo && <p className="body-sm">Rescheduled to <span style={{ fontFamily: 'var(--font-mono)' }}>{b.rescheduledTo}</span></p>}
+              {b.cancelledBySgk && <p className="body-sm"><b>Cancelled by SGK:</b> {b.cancellationReason}</p>}
+            </section>
+          )}
         </div>
       </div>
 
@@ -125,6 +155,10 @@ function Detail({ can }: { can: (p: string) => boolean }) {
         </div>
       )}
 
+      {modal === 'cancel' && (
+        <CancelModal line={line} error={error} onCancel={() => setModal(null)}
+          onConfirm={(reasonCode, message) => run(() => api(`/admin/bookings/${id}/cancel`, { method: 'POST', body: { reasonCode, message } }), 'Booking cancelled. The cabin slot was released.')} />
+      )}
       {modal === 'reject' && (
         <RejectModal line={line} error={error} onCancel={() => setModal(null)}
           onConfirm={(reasonCode, message) => run(() => api(`/admin/bookings/${id}/reject`, { method: 'POST', body: { reasonCode, message } }), 'Request rejected. The cabin slot was released.')} />
@@ -135,5 +169,5 @@ function Detail({ can }: { can: (p: string) => boolean }) {
 }
 
 export default function Page() {
-  return <AdminShell need="booking.view.all">{(me) => <Detail can={(p) => me.permissions.includes(p)} />}</AdminShell>;
+  return <AdminShell need="booking.view.all">{(me) => <Suspense><Detail can={(p) => me.permissions.includes(p)} /></Suspense>}</AdminShell>;
 }

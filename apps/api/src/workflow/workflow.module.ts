@@ -9,5 +9,6 @@ import { AdminBookingsController, LeadershipController, PartnerAlternativeContro
   imports: [AvailabilityModule],
   controllers: [AdminBookingsController, LeadershipController, PartnerAlternativeController],
   providers: [AdminBookingsService, LeadershipService, AlternativeService],
+  exports: [AdminBookingsService],
 })
 export class WorkflowModule {}

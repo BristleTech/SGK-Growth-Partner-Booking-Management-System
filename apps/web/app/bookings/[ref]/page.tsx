@@ -69,6 +69,11 @@ function Detail() {
           </div>
         </section>
       )}
+      {b.cancelledBySgk && <div className="banner banner-error"><b>Cancelled by SGK.</b> {b.cancellationReason}. The slot has been released.</div>}
+      {b.pendingReschedule && <div className="banner banner-info">Reschedule requested → <b>{b.pendingReschedule.referenceId}</b>. This booking stays reserved until SGK confirms the new slot.</div>}
+      {b.rescheduledTo && <div className="banner banner-info">Rescheduled to <Link className="link" href={`/bookings/${b.rescheduledTo}`}>{b.rescheduledTo}</Link>.</div>}
+      {b.rescheduleOf && <div className="banner banner-info">Reschedule of <Link className="link" href={`/bookings/${b.rescheduleOf.referenceId}`}>{b.rescheduleOf.referenceId}</Link>.</div>}
+      {b.createdBySgk && <span className="badge badge-neutral">Booked by SGK</span>}
       {b.status === 'REJECTED' && <div className="banner banner-error"><b>Not approved.</b> Reason: {b.rejectionReason}. The slot has been released.</div>}
       {b.status === 'EXPIRED' && <div className="banner banner-info">This request expired before it was confirmed, or the suggested slot was not answered in time. The slot has been released.</div>}
       {b.status === 'DECLINED' && <div className="banner banner-info">You declined the suggested slot. Both slots have been released.</div>}
@@ -90,6 +95,7 @@ function Detail() {
         <ul className="history">{b.guests.map((g, i) => <li key={i}><b>{g.name}</b> · {g.mobileMasked}{g.email ? ` · ${g.email}` : ''}</li>)}</ul>
       </section>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        {b.canReschedule && <Link className="btn btn-primary btn-sm" href={`/book?reschedule=${b.referenceId}`}>Reschedule</Link>}
         {b.canCancel && <button className="btn btn-outline btn-sm" style={{ color: '#C40D0D', borderColor: '#C40D0D' }} onClick={() => setConfirm(true)}>{confirmed ? 'Cancel booking' : 'Withdraw request'}</button>}
         {CLOSED.includes(b.status) && <Link className="btn btn-primary btn-sm" href="/book">Book again</Link>}
       </div>

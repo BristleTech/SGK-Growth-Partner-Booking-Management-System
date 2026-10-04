@@ -46,6 +46,11 @@ const STATUS: Record<string, number> = {
   CONFIRMATION_CHECK_FAILED: 409,
   LEADERSHIP_APPROVAL_REQUIRED: 409,
   NOT_APPLICABLE_FOR_NONE: 409,
+  RESCHEDULE_NOT_ALLOWED: 409,
+  RESCHEDULE_ALREADY_PENDING: 409,
+  RESCHEDULE_ORIGINAL_NOT_CONFIRMED: 409,
+  VERSION_CONFLICT: 409,
+  MOVE_ACROSS_YEAR_NOT_SUPPORTED: 422,
   INTERNAL_ERROR: 500,
 };
 
@@ -96,6 +101,11 @@ const MESSAGES: Record<string, string> = {
   CONFIRMATION_CHECK_FAILED: 'Some checks failed. Resolve them before confirming.',
   LEADERSHIP_APPROVAL_REQUIRED: 'This request needs the leader’s approval before it can be confirmed.',
   NOT_APPLICABLE_FOR_NONE: 'No specific person was requested, so this request is not sent to a leader.',
+  RESCHEDULE_NOT_ALLOWED: 'Only a confirmed booking whose slot has not started can be rescheduled.',
+  RESCHEDULE_ALREADY_PENDING: 'This booking already has a reschedule waiting for confirmation.',
+  RESCHEDULE_ORIGINAL_NOT_CONFIRMED: 'The original booking is no longer confirmed and upcoming, so this reschedule cannot be confirmed.',
+  VERSION_CONFLICT: 'Someone else changed this booking. Reload it and try again.',
+  MOVE_ACROSS_YEAR_NOT_SUPPORTED: 'A booking cannot be moved into another calendar year. Use Reschedule instead.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 

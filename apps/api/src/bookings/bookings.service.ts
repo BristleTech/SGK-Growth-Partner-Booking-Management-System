@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
 import { AuditService } from '../audit/audit.service';
-import { RequestMeta } from '../auth/auth-context';
+import { RequestMeta, StaffContext } from '../auth/auth-context';
 import { AvailabilityService } from '../availability/availability.service';
 import { istInstant } from '../availability/business-time';
 import { CLOCK, Clock } from '../availability/clock';
@@ -12,6 +12,7 @@ import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { ensureActivePartner } from '../partners/active-partner';
 import { bookingView } from '../workflow/booking-view';
+import { cancelWithCascade } from '../workflow/workflow-common';
 import { CELL_LOCK_SQL, DECISION_MAKERS, PARTNER_CANCELLABLE, cellTakenInTx, loadBookingRules, partnerDayLockKey, partnerDayTakenInTx } from './booking-rules';
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
@@ -36,7 +37,7 @@ export class BookingsService {
   }
 
   /** Field checks that need no database lock (P5-1, P5-2, P5-4, C25, C27, C47). */
-  private async validate(body: Record<string, unknown>, partnerMobile: string) {
+  async validate(body: Record<string, unknown>, partnerMobile: string) {
     const errors: Record<string, string> = {};
     const purposes = await this.options('MEETING_PURPOSE');
     const specials = await this.options('SPECIAL_REQUIREMENT');
@@ -80,7 +81,12 @@ export class BookingsService {
     return { guests, purposeCode, purposeOther: purpose?.requires_text ? purposeOther : null, agenda, dm, reqs, note: note || null, specials };
   }
 
-  async submit(partnerId: string, body: Record<string, unknown>, meta: RequestMeta) {
+  /**
+   * Submission. Without `staff` the partner books for themself (Phase 5). With `staff` it is an Admin manual booking
+   * for an ACTIVE partner (P7-1, P7-3 = A): the same rules, the hold owned by that staff member, no overrides,
+   * starting Under review.
+   */
+  async submit(partnerId: string, body: Record<string, unknown>, meta: RequestMeta, staff?: StaffContext) {
     await ensureActivePartner(this.pool, partnerId);
     const partner = (await this.pool.query('SELECT mobile_e164 FROM partner.growth_partners WHERE id = $1', [partnerId])).rows[0];
     const v = await this.validate(body, partner.mobile_e164);
@@ -92,12 +98,13 @@ export class BookingsService {
          JOIN master.cabins c ON c.id = r.cabin_id JOIN master.slots s ON s.id = r.slot_id WHERE r.id = $1`, [body.holdId])).rows[0];
     if (pre) {
       if (await this.occupied.partnerDayTaken(partnerId, pre.date)) throw new ApiError('ONE_BOOKING_PER_DAY');
-      const grid = await this.availability.dayGrid(pre.date, partnerId);
+      const grid = await this.availability.dayGrid(pre.date, partnerId, staff ? { ignoreResourceId: body.holdId } : {});
       const cell = grid.grid.find((g) => g.cabin.code === pre.cabin)?.slots.find((x) => x.code === pre.slot);
       if (cell && cell.state === 'UNAVAILABLE') {
-        const own = (await this.pool.query('SELECT active, hold_expires_at, hold_owner_gp_id FROM booking.booking_resources WHERE id = $1', [body.holdId])).rows[0];
-        if (own.hold_owner_gp_id === partnerId && (!own.active || own.hold_expires_at <= now)) throw new ApiError('REVIEW_HOLD_EXPIRED');
-        if (own.hold_owner_gp_id !== partnerId) throw new ApiError('HOLD_NOT_OWNED');
+        const own = (await this.pool.query('SELECT active, hold_expires_at, hold_owner_gp_id, hold_owner_staff_id FROM booking.booking_resources WHERE id = $1', [body.holdId])).rows[0];
+        const mine = staff ? own.hold_owner_staff_id === staff.staffId : own.hold_owner_gp_id === partnerId;
+        if (mine && (!own.active || own.hold_expires_at <= now)) throw new ApiError('REVIEW_HOLD_EXPIRED');
+        if (!mine) throw new ApiError('HOLD_NOT_OWNED');
         throw new ApiError('SLOT_NO_LONGER_AVAILABLE');
       }
     }
@@ -106,21 +113,21 @@ export class BookingsService {
     try {
       await client.query('BEGIN');
       const hold = (await client.query(
-        `SELECT r.id, r.hold_owner_gp_id, r.active, r.hold_expires_at, r.booking_date::text AS date, r.cabin_id, r.slot_id,
+        `SELECT r.id, r.hold_owner_gp_id, r.hold_owner_staff_id, r.active, r.hold_expires_at, r.booking_date::text AS date, r.cabin_id, r.slot_id,
                 c.code AS cabin, c.capacity_total, c.has_presentation_screen, s.code AS slot, to_char(s.start_time, 'HH24:MI') AS start
            FROM booking.booking_resources r JOIN master.cabins c ON c.id = r.cabin_id JOIN master.slots s ON s.id = r.slot_id
           WHERE r.id = $1 AND r.resource_type = 'REVIEW_HOLD' FOR UPDATE OF r`,
         [body.holdId],
       )).rows[0];
       if (!hold) throw new ApiError('REVIEW_HOLD_EXPIRED');
-      if (hold.hold_owner_gp_id !== partnerId) throw new ApiError('HOLD_NOT_OWNED');
+      if (staff ? hold.hold_owner_staff_id !== staff.staffId : hold.hold_owner_gp_id !== partnerId) throw new ApiError('HOLD_NOT_OWNED');
       if (!hold.active || hold.hold_expires_at <= now) throw new ApiError('REVIEW_HOLD_EXPIRED');
 
       await client.query(CELL_LOCK_SQL, [cellKey(hold.date, hold.cabin, hold.slot)]);
       await client.query(CELL_LOCK_SQL, [partnerDayLockKey(partnerId, hold.date)]);
       // Re-checked under the lock, on this connection.
       if (await partnerDayTakenInTx(client, partnerId, hold.date)) throw new ApiError('ONE_BOOKING_PER_DAY');
-      if (await cellTakenInTx(client, hold.date, hold.cabin_id, hold.slot_id, now, partnerId)) throw new ApiError('SLOT_NO_LONGER_AVAILABLE');
+      if (await cellTakenInTx(client, hold.date, hold.cabin_id, hold.slot_id, now, partnerId, hold.id)) throw new ApiError('SLOT_NO_LONGER_AVAILABLE');
 
       // Head-count: Growth Partner (1) + guests ≤ cabin capacity; MD/CEO/BDM never counted (C25, C28, C30).
       if (1 + v.guests.length > hold.capacity_total) {
@@ -138,9 +145,9 @@ export class BookingsService {
         `INSERT INTO booking.bookings (booking_number, reference_id, reference_year, growth_partner_id, booking_date, cabin_id, slot_id,
            purpose_code, purpose_other_text, agenda, requested_decision_maker, special_instructions, status, leadership_decision,
            guest_count, created_by_type, created_by_id, submitted_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'UNDER_REVIEW', $13, $14, 'GROWTH_PARTNER', $4, $15) RETURNING id`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'UNDER_REVIEW', $13, $14, $16, $17, $15) RETURNING id`,
         [n, reference, year, partnerId, hold.date, hold.cabin_id, hold.slot_id, v.purposeCode, v.purposeOther, v.agenda, v.dm, v.note,
-         leadership, v.guests.length, now],
+         leadership, v.guests.length, now, staff ? 'ADMIN' : 'GROWTH_PARTNER', staff ? staff.staffId : partnerId],
       )).rows[0];
       await client.query(
         `INSERT INTO booking.booking_references (reference_id, booking_id, booking_number, reference_year) VALUES ($1, $2, $3, $4)`,
@@ -158,8 +165,10 @@ export class BookingsService {
         [hold.id, b.id],
       );
       await this.audit.record({
-        category: 'BUSINESS', actorType: 'GROWTH_PARTNER', actorId: partnerId, action: 'BOOKING_SUBMITTED', entityType: 'booking', entityId: b.id,
+        category: 'BUSINESS', ...(staff ? { actorType: 'STAFF' as const, actorId: staff.staffId, actorRole: staff.role } : { actorType: 'GROWTH_PARTNER' as const, actorId: partnerId }),
+        action: staff ? 'BOOKING_CREATED_MANUAL' : 'BOOKING_SUBMITTED', entityType: 'booking', entityId: b.id,
         after: { referenceId: reference, date: hold.date, cabinCode: hold.cabin, slotCode: hold.slot, status: 'UNDER_REVIEW', leadershipDecision: leadership, guestCount: v.guests.length },
+        metadata: staff ? { forPartnerId: partnerId } : undefined,
         ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
       }, client);
       await client.query('COMMIT');
@@ -174,7 +183,7 @@ export class BookingsService {
   }
 
   /** Reusable Guest records matched by +91 mobile (C14). A different name never overwrites the record (P5-5). */
-  private async linkGuests(client: PoolClient, bookingId: string, guests: GuestInput[], now: Date): Promise<void> {
+  async linkGuests(client: PoolClient, bookingId: string, guests: GuestInput[], now: Date): Promise<void> {
     for (const [i, g] of guests.entries()) {
       await client.query(
         `INSERT INTO guest.guests (mobile_e164, full_name, email, first_seen_at, last_seen_at) VALUES ($1, $2, $3, $4, $4)
@@ -205,7 +214,7 @@ export class BookingsService {
       `SELECT b.reference_id, b.status, b.booking_date::text AS date, c.code AS cabin_code, c.name AS cabin_name, s.code AS slot_code,
               to_char(s.start_time, 'HH24:MI') AS start, to_char(s.end_time, 'HH24:MI') AS "end", b.requested_decision_maker, b.guest_count,
               b.submitted_at, (SELECT name_as_entered FROM booking.booking_guests g WHERE g.booking_id = b.id ORDER BY position LIMIT 1) AS first_guest,
-              o.label AS purpose_label
+              o.label AS purpose_label, b.created_by_type
          FROM booking.bookings b JOIN master.cabins c ON c.id = b.cabin_id JOIN master.slots s ON s.id = b.slot_id
          LEFT JOIN master.reference_options o ON o.list_key = 'MEETING_PURPOSE' AND o.code = b.purpose_code
         WHERE b.growth_partner_id = $1 ORDER BY b.booking_date, s.start_time`,
@@ -218,6 +227,7 @@ export class BookingsService {
         slot: { code: r.slot_code, start: r.start, end: r.end }, decisionMaker: r.requested_decision_maker, guestCount: r.guest_count,
         firstGuestName: r.first_guest, purposeLabel: r.purpose_label, submittedAt: r.submitted_at.toISOString(),
         upcoming: this.slotStartsAt(r.date, r.start) > now,
+        createdBySgk: r.created_by_type === 'ADMIN',
       })),
     };
   }
@@ -268,6 +278,14 @@ export class BookingsService {
       rejectionReason: workflow.rejectionReason,
       rejectedBy: workflow.rejectedBy,
       declinedAt: workflow.declinedAt,
+      // Phase 7: reschedule links, who created / cancelled it, and whether it can be rescheduled now.
+      rescheduleOf: workflow.rescheduleOf,
+      rescheduledTo: workflow.rescheduledTo,
+      pendingReschedule: workflow.pendingReschedule,
+      createdBySgk: workflow.createdBySgk,
+      cancelledBySgk: workflow.cancelledBySgk,
+      cancellationReason: workflow.cancelledBySgk ? workflow.cancellationReason : null,
+      canReschedule: b.status === 'CONFIRMED' && !started && !workflow.pendingReschedule,
     };
   }
 
@@ -284,22 +302,11 @@ export class BookingsService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const upd = await client.query(
-        `UPDATE booking.bookings SET status = 'CANCELLED', cancelled_at = $3, cancelled_by_type = 'GROWTH_PARTNER', cancelled_by_id = $2,
-                version = version + 1, updated_at = now()
-          WHERE id = $1 AND status = $4 RETURNING id`,
-        [b.id, partnerId, this.clock.now(), b.status],
-      );
-      if (!upd.rows[0]) throw new ApiError('INVALID_STATE_TRANSITION');
-      await client.query(
-        `UPDATE booking.booking_resources SET active = false, released_at = $2, release_reason = 'CANCELLED' WHERE booking_id = $1 AND active`,
-        [b.id, this.clock.now()],
-      );
-      await this.audit.record({
-        category: 'BUSINESS', actorType: 'GROWTH_PARTNER', actorId: partnerId, action: 'BOOKING_CANCELLED', entityType: 'booking', entityId: b.id,
-        before: { status: b.status }, after: { status: 'CANCELLED' }, metadata: { referenceId: b.reference_id, withdrawn: b.status !== 'CONFIRMED' },
-        ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
-      }, client);
+      const locked = (await client.query('SELECT id, status, reference_id FROM booking.bookings WHERE id = $1 FOR UPDATE', [b.id])).rows[0];
+      if (locked.status !== b.status) throw new ApiError('INVALID_STATE_TRANSITION');
+      // P7-13 = A: a pending reschedule of this booking is cancelled with it; T19 for a reschedule booking.
+      await cancelWithCascade(client, locked, { type: 'GROWTH_PARTNER', id: partnerId }, this.clock.now(), { code: null, note: null }, this.audit,
+        { ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId });
       await client.query('COMMIT');
     } catch (e) {
       await client.query('ROLLBACK');

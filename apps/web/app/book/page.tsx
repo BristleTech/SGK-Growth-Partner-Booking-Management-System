@@ -1,6 +1,8 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
+import { BookingDetail } from '../../lib/bookings-api';
 import { GpShell } from '../../components/GpShell';
 import { api, ApiCallError } from '../../lib/api';
 import { DM_OPTIONS, LEADER_NAME, cabinKey, shortDate } from '../../lib/booking';
@@ -30,6 +32,8 @@ const emptyGuest = (): Guest => ({ name: '', mobile: '', email: '' });
  */
 function BookFlow({ me }: { me: PartnerMe }) {
   const router = useRouter();
+  const rescheduleRef = useSearchParams().get('reschedule');
+  const [orig, setOrig] = useState<BookingDetail | null>(null);
   const [step, setStep] = useState(1);
   const [month, setMonth] = useState(istToday().slice(0, 7));
   const [days, setDays] = useState<DayState[]>([]);
@@ -61,6 +65,17 @@ function BookFlow({ me }: { me: PartnerMe }) {
   useEffect(() => {
     api<DayState[]>(`/availability/calendar?month=${month}`).then(setDays).catch(() => setDays([]));
   }, [month]);
+  // P7-10b = B: a reschedule copies guests, purpose, agenda, decision maker and requirements; only date, cabin and slot change.
+  useEffect(() => {
+    if (!rescheduleRef) return;
+    api<BookingDetail>(`/bookings/${rescheduleRef}`).then((o) => {
+      setOrig(o);
+      setGuests(o.guests.map((g) => ({ name: g.name, mobile: '', email: g.email ?? '' })));
+      setPurposeCode(o.purpose.code); setPurposeOther(o.purpose.otherText ?? ''); setAgenda(o.agenda); setDm(o.decisionMaker);
+      setReqs(o.specialRequirements.map((r) => r.code)); setNote(o.specialInstructions ?? '');
+    }).catch(() => router.replace('/bookings'));
+  }, [rescheduleRef, router]);
+  const needsScreen = !!orig && specials.some((x) => x.requiresPresentationScreen && orig.specialRequirements.some((r) => r.code === x.code));
   const loadDay = useCallback(async (d: string) => setDay(await api<DayAvailability>(`/availability?date=${d}`)), []);
   useEffect(() => {
     if (date && step >= 2) loadDay(date).catch(() => setDay(null));
@@ -143,6 +158,7 @@ function BookFlow({ me }: { me: PartnerMe }) {
   }
 
   async function toReview() {
+    if (orig) return placeHold();
     const e = validateDetails();
     setErrors(e);
     if (Object.keys(e).length) return setMsg({ kind: 'error', text: 'Please complete the highlighted fields.' });
@@ -168,6 +184,11 @@ function BookFlow({ me }: { me: PartnerMe }) {
     setBusy(true);
     setMsg(null);
     try {
+      if (orig) {
+        const n = await api<{ referenceId: string }>(`/bookings/${orig.referenceId}/reschedule`, { method: 'POST', body: { holdId: hold.holdId } });
+        router.push(`/book/submitted?ref=${encodeURIComponent(n.referenceId)}&reschedule=1`);
+        return;
+      }
       const r = await api<{ referenceId: string }>('/bookings', {
         method: 'POST',
         body: {
@@ -245,9 +266,11 @@ function BookFlow({ me }: { me: PartnerMe }) {
                 <span className="help">You + up to {c.maxGuests} guests</span>
                 <ul>{c.facilities.map((f) => <li key={f}>{f}</li>)}</ul>
                 <span className={c.availableSlotCount ? 'badge badge-ok' : 'badge badge-neutral'}>{c.availableSlotCount ? `${c.availableSlotCount} slots free` : 'Fully booked'}</span>
-                <button className={`btn ${cabinCode === c.code ? 'btn-primary' : 'btn-outline'} btn-sm`} disabled={!c.availableSlotCount} onClick={() => pickCabin(c.code)}>
-                  {c.availableSlotCount ? `Select ${c.name}` : 'No slots on this date'}
-                </button>
+                {orig && (c.maxGuests < orig.guests.length || (needsScreen && !c.hasPresentationScreen))
+                  ? <span className="help">{c.maxGuests < orig.guests.length ? `Fits up to ${c.maxGuests} guests` : 'Needs the Presentation Screen (SURYA)'}</span>
+                  : <button className={`btn ${cabinCode === c.code ? 'btn-primary' : 'btn-outline'} btn-sm`} disabled={!c.availableSlotCount} onClick={() => pickCabin(c.code)}>
+                      {c.availableSlotCount ? `Select ${c.name}` : 'No slots on this date'}
+                    </button>}
               </div>
             </article>
           ))}
@@ -273,6 +296,23 @@ function BookFlow({ me }: { me: PartnerMe }) {
           {cabin.slots.filter((s) => s.start >= '13:00').map(row)}
         </div>
         <button className="link" onClick={() => goStep(2)}>Change cabin</button>
+      </section>
+    );
+  } else if (step === 4 && cabin && slot && orig) {
+    body = (
+      <section className="panel">
+        <h1 className="section-title">Meeting details (copied)</h1>
+        <p className="body-sm">A reschedule keeps your guests, purpose, agenda, decision maker and special instructions. Only the date, cabin and slot change.</p>
+        <dl className="kvs">
+          <div><dt>Guests</dt><dd>{orig.guests.map((g) => g.name).join(', ')}</dd></div>
+          <div><dt>Purpose</dt><dd>{orig.purpose.otherText ? `Other · ${orig.purpose.otherText}` : orig.purpose.label}</dd></div>
+          <div><dt>Decision maker</dt><dd>{DM_OPTIONS.find(([v]) => v === orig.decisionMaker)?.[1]}</dd></div>
+          <div><dt>Special instructions</dt><dd>{orig.specialRequirements.map((r) => r.label).join(', ') || 'None'}</dd></div>
+        </dl>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+          <button className="btn btn-ghost btn-sm" onClick={() => goStep(3)}>Back</button>
+          <button className="btn btn-primary btn-sm" disabled={busy} onClick={toReview}>Review reschedule</button>
+        </div>
       </section>
     );
   } else if (step === 4 && cabin && slot) {
@@ -344,7 +384,7 @@ function BookFlow({ me }: { me: PartnerMe }) {
     );
   } else if (step === 5 && cabin && slot && date) {
     const rr = (l: string, v: React.ReactNode, s: number) => (
-      <div className="review-row"><span className="label">{l}</span><div>{v}</div><button className="btn btn-ghost btn-sm" onClick={() => goStep(s)}>Edit</button></div>
+      <div className="review-row"><span className="label">{l}</span><div>{v}</div>{orig && s === 4 ? <span /> : <button className="btn btn-ghost btn-sm" onClick={() => goStep(s)}>Edit</button>}</div>
     );
     const secs = Math.max(0, Math.ceil(leftMs / 1000));
     body = (
@@ -358,14 +398,14 @@ function BookFlow({ me }: { me: PartnerMe }) {
         {rr('Date', longDate(date), 1)}
         {rr('Cabin', `${cabin.name} · ${cabin.descriptor}`, 2)}
         {rr('Slot', `${clock12(slot.start)}–${clock12(slot.end)} (${slot.code})`, 3)}
-        {rr('Guests', guests.map((g) => `${g.name} · +91 ${normaliseMobile(g.mobile)}`).join(', '), 4)}
+        {rr('Guests', orig ? orig.guests.map((g) => `${g.name} · ${g.mobileMasked}`).join(', ') : guests.map((g) => `${g.name} · +91 ${normaliseMobile(g.mobile)}`).join(', '), 4)}
         {rr('Purpose', purposeCode === 'OTHER' ? `Other · ${purposeOther}` : purposes.find((p) => p.code === purposeCode)?.label, 4)}
         {rr('Agenda', <span style={{ whiteSpace: 'pre-wrap' }}>{agenda}</span>, 4)}
         {rr('Decision maker', DM_OPTIONS.find(([v]) => v === dm)?.[1], 4)}
         {rr('Special instructions', [...specials.filter((s) => reqs.includes(s.code)).map((s) => s.label), note].filter(Boolean).join(' · ') || 'None', 4)}
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
           <button className="btn btn-ghost btn-sm" onClick={() => goStep(4)}>Back</button>
-          <button className="btn btn-primary btn-sm" disabled={busy || !hold || secs <= 0} onClick={submit}>Submit booking request</button>
+          <button className="btn btn-primary btn-sm" disabled={busy || !hold || secs <= 0} onClick={submit}>{orig ? 'Submit reschedule request' : 'Submit booking request'}</button>
         </div>
       </section>
     );
@@ -379,6 +419,7 @@ function BookFlow({ me }: { me: PartnerMe }) {
         </ol>
         <button className="btn btn-ghost btn-sm" onClick={cancelFlow}>Cancel</button>
       </div>
+      {orig && <div className="banner banner-info"><b>Rescheduling {orig.referenceId}.</b> Current booking: {orig.cabin.name} · {longDate(orig.date)} · {clock12(orig.slot.start)}–{clock12(orig.slot.end)}. It stays reserved until SGK confirms the new slot.</div>}
       {msg && <div className={`banner ${msg.kind === 'error' ? 'banner-error' : 'banner-info'}`} role="alert">{msg.text}</div>}
       <div className="flow">
         <div style={{ minWidth: 0 }}>{body}</div>
@@ -398,5 +439,5 @@ function BookFlow({ me }: { me: PartnerMe }) {
 }
 
 export default function Page() {
-  return <GpShell>{(me) => <BookFlow me={me} />}</GpShell>;
+  return <GpShell>{(me) => <Suspense><BookFlow me={me} /></Suspense>}</GpShell>;
 }

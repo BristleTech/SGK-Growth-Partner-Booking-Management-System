@@ -11,7 +11,7 @@ export function BookingRow({ b }: { b: BookingListItem }) {
       <span className="main">
         <b>{b.cabin.name} · {clock12(b.slot.start)}–{clock12(b.slot.end)}</b>
         <span className="help">{b.firstGuestName ? `With ${b.firstGuestName}${b.guestCount > 1 ? ` + ${b.guestCount - 1}` : ''}` : ''}{b.purposeLabel ? ` · ${b.purposeLabel}` : ''}</span>
-        <span className="help" style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}</span>
+        <span className="help" style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}{b.createdBySgk ? ' · Booked by SGK' : ''}</span>
       </span>
       <span className={statusClass(b.status)}>{STATUS_LABEL[b.status] ?? b.status}</span>
     </Link>

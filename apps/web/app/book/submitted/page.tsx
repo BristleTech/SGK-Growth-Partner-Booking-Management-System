@@ -10,7 +10,9 @@ import { clock12, longDate } from '../../../lib/time';
 
 /** V0.5 "Booking request submitted". */
 function Submitted() {
-  const ref = useSearchParams().get('ref') ?? '';
+  const params = useSearchParams();
+  const ref = params.get('ref') ?? '';
+  const resched = params.get('reschedule') === '1';
   const [b, setB] = useState<BookingDetail | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -20,7 +22,8 @@ function Submitted() {
   const leader = LEADER_NAME[b.decisionMaker];
   return (
     <section className="panel center-stack" style={{ maxWidth: 640, margin: '0 auto', width: '100%' }}>
-      <h1 className="h1">Booking request submitted</h1>
+      <h1 className="h1">{resched ? 'Reschedule requested' : 'Booking request submitted'}</h1>
+      {resched && b.rescheduleOf && <p className="body-sm">Your current booking {b.rescheduleOf.referenceId} stays reserved until SGK confirms the new slot.</p>}
       <span className="help">Booking Reference ID</span>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <span className="ref" id="ref-id">{b.referenceId}</span>

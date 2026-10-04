@@ -6,8 +6,10 @@ import { api } from '../../../lib/api';
 import { DM_LABEL, STATUS_LABEL, statusClass } from '../../../lib/booking';
 import { clock12, longDate } from '../../../lib/time';
 
-interface Row { id: string; referenceId: string; status: string; date: string; cabin: string; slot: { code: string; start: string; end: string }; partnerName: string; decisionMaker: string; guestCount: number }
-const TABS: Array<[string, string]> = [['review', 'Under review'], ['leadership', 'With leadership'], ['confirm', 'Awaiting confirmation'], ['confirmed', 'Confirmed'], ['closed', 'Closed']];
+interface Row { id: string; referenceId: string; status: string; date: string; cabin: string; slot: { code: string; start: string; end: string }; partnerName: string; decisionMaker: string; guestCount: number; createdByAdmin?: boolean; isReschedule?: boolean }
+// PRD §28 tabs, plus Declined and Rescheduled (P7-10 = A).
+const TABS: Array<[string, string]> = [['all', 'All'], ['review', 'Under review'], ['leadership', 'Awaiting leadership'], ['confirm', 'Awaiting confirmation'], ['confirmed', 'Confirmed'],
+  ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['rejected', 'Rejected'], ['expired', 'Expired'], ['noshow', 'No-show'], ['declined', 'Declined'], ['rescheduled', 'Rescheduled']];
 
 /** V0.5 Admin → Booking requests (P6-1: list only; no Phase 7 actions). */
 function Requests() {
@@ -23,7 +25,10 @@ function Requests() {
   const action = (s: string) => (s === 'UNDER_REVIEW' ? 'Review' : s === 'AWAITING_CONFIRMATION' ? 'Confirm' : 'View');
   return (
     <>
-      <h1 className="h1">Booking requests</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <h1 className="h1">Booking requests</h1>
+        <Link className="btn btn-primary btn-sm" href="/admin/bookings/new">New manual booking</Link>
+      </div>
       <div className="panel">
         <div className="tabs" role="tablist">
           {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l} ({data?.tabCounts[k] ?? 0})</button>)}
@@ -36,7 +41,7 @@ function Requests() {
               {data?.items.map((b) => (
                 <tr key={b.id}>
                   <td style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}</td>
-                  <td>{b.partnerName}<div className="help">{b.guestCount} guest{b.guestCount > 1 ? 's' : ''}</div></td>
+                  <td>{b.partnerName}<div className="help">{b.guestCount} guest{b.guestCount > 1 ? 's' : ''}{b.createdByAdmin ? ' · Booked by SGK' : ''}{b.isReschedule ? ' · Reschedule' : ''}</div></td>
                   <td>{longDate(b.date)}</td>
                   <td>{clock12(b.slot.start)}–{clock12(b.slot.end)}</td>
                   <td>{b.cabin}</td>

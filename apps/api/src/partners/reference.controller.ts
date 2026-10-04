@@ -23,7 +23,7 @@ export class ReferenceController {
   @Get('reference-options/:listKey')
   @UseGuards(AuthGuard)
   async options(@Param('listKey') listKey: string, @Auth() auth: AuthContext) {
-    const staffOnly = ['KYC_REJECTION_REASON', 'BLOCK_REASON', 'REJECTION_REASON'];
+    const staffOnly = ['KYC_REJECTION_REASON', 'BLOCK_REASON', 'REJECTION_REASON', 'CANCELLATION_REASON'];
     const shared = ['MEETING_PURPOSE', 'SPECIAL_REQUIREMENT'];
     if (![...staffOnly, ...shared].includes(listKey)) throw new ApiError('NOT_FOUND');
     if (staffOnly.includes(listKey) && auth.actorType !== 'STAFF') throw new ApiError('FORBIDDEN');

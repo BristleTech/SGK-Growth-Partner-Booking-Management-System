@@ -15,7 +15,7 @@ export class BookingResourcesOccupiedCells implements OccupiedCellsSource {
 
   async occupiedOn(date: string): Promise<Map<string, OccupiedCell>> {
     const { rows } = await this.pool.query(
-      `SELECT r.resource_type, c.code AS cabin, s.code AS slot, r.booking_id, b.reference_id, b.status,
+      `SELECT r.id AS resource_id, r.resource_type, c.code AS cabin, s.code AS slot, r.booking_id, b.reference_id, b.status,
               coalesce(b.growth_partner_id, r.hold_owner_gp_id) AS partner_id, p.full_name AS partner_name, r.hold_expires_at
          FROM booking.booking_resources r
          JOIN master.cabins c ON c.id = r.cabin_id
@@ -30,6 +30,7 @@ export class BookingResourcesOccupiedCells implements OccupiedCellsSource {
         cellKey(date, r.cabin, r.slot),
         {
           kind: r.resource_type === 'REVIEW_HOLD' ? ('HOLD' as const) : ('BOOKING' as const),
+          resourceId: r.resource_id,
           resourceType: r.resource_type,
           bookingId: r.booking_id,
           referenceId: r.reference_id,

@@ -7,6 +7,7 @@
  */
 export interface OccupiedCell {
   kind: 'HOLD' | 'BOOKING';
+  resourceId: string;
   resourceType: string;
   bookingId: string | null;
   referenceId: string | null;

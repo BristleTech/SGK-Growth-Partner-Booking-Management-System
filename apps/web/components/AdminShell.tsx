@@ -36,6 +36,9 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={50} height={36} />
         <nav>
+          {me.permissions.includes('guest.view.all') && (
+            <Link href="/admin/guests" className={path?.startsWith('/admin/guests') ? 'on' : ''}>Guests</Link>
+          )}
           {me.permissions.includes('partner.view') && (
             <Link href="/admin/partners" className={path?.startsWith('/admin/partners') ? 'on' : ''}>Growth Partners</Link>
           )}

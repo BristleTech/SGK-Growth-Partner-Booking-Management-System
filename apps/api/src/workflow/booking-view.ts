@@ -33,6 +33,11 @@ export async function bookingView(pool: Pool, bookingId: string, audience: Audie
   const pendingSuggestion = b.status === 'NEW_SLOT_SUGGESTED' && latestSuggestion && !latestSuggestion.partner_response ? latestSuggestion : null;
   const approval = [...decisions].reverse().find((d) => d.decision === 'APPROVED');
   const full = audience === 'ADMIN';
+  const parent = b.parent_booking_id ? (await pool.query('SELECT reference_id, status FROM booking.bookings WHERE id = $1', [b.parent_booking_id])).rows[0] : null;
+  const replacedBy = b.rescheduled_to_booking_id ? (await pool.query('SELECT reference_id FROM booking.bookings WHERE id = $1', [b.rescheduled_to_booking_id])).rows[0] : null;
+  const pendingChild = (await pool.query(
+    `SELECT reference_id, status FROM booking.bookings WHERE parent_booking_id = $1 AND status IN ('UNDER_REVIEW', 'AWAITING_LEADERSHIP', 'NEW_SLOT_SUGGESTED', 'AWAITING_CONFIRMATION')`,
+    [bookingId])).rows[0];
 
   return {
     id: audience === 'PARTNER' ? undefined : b.id,
@@ -43,6 +48,7 @@ export async function bookingView(pool: Pool, bookingId: string, audience: Audie
     slot: { code: b.slot_code, start: b.slot_start, end: b.slot_end },
     cabin: { code: b.cabin_code, name: b.cabin_name, descriptor: b.descriptor, capacityTotal: b.capacity_total, hasPresentationScreen: b.has_presentation_screen },
     partner: audience === 'PARTNER' ? undefined : {
+      id: audience === 'ADMIN' ? b.growth_partner_id : undefined,
       name: b.partner_name, gpId: b.gp_id, category: b.category_other ? `Others · ${b.category_other}` : b.category_label,
       mobile: full ? b.partner_mobile : maskMobile(b.partner_mobile), status: b.partner_status, kycStatus: b.kyc_status,
     },
@@ -80,6 +86,13 @@ export async function bookingView(pool: Pool, bookingId: string, audience: Audie
       partnerResponse: d.partner_response,
     })),
     cancelledAt: b.cancelled_at ? b.cancelled_at.toISOString() : null,
+    cancelledBySgk: b.status === 'CANCELLED' && b.cancelled_by_type === 'STAFF',
+    cancellationReason: b.status === 'CANCELLED' ? b.cancellation_note : null,
+    createdBySgk: b.created_by_type === 'ADMIN',
+    rescheduleOf: parent ? { referenceId: parent.reference_id, status: parent.status } : null,
+    rescheduledTo: replacedBy ? replacedBy.reference_id : null,
+    pendingReschedule: pendingChild ? { referenceId: pendingChild.reference_id, status: pendingChild.status } : null,
+    version: audience === 'ADMIN' ? b.version : undefined,
     expiredAt: b.expired_at ? b.expired_at.toISOString() : null,
     declinedAt: b.declined_at ? b.declined_at.toISOString() : null,
   };

@@ -40,17 +40,18 @@ import type { PoolClient } from 'pg';
  * so many simultaneous requests can never exhaust the pool while waiting for each other).
  */
 export async function cellTakenInTx(
-  client: PoolClient, date: string, cabinId: string, slotId: string, now: Date, allowOwnHoldOf?: string,
+  client: PoolClient, date: string, cabinId: string, slotId: string, now: Date, allowOwnHoldOf?: string, ignoreResourceId?: string,
 ): Promise<'BLOCKED' | 'OCCUPIED' | null> {
   const blk = await client.query(
     'SELECT 1 FROM booking.cabin_blocks WHERE booking_date = $1 AND cabin_id = $2 AND slot_id = $3 AND released_at IS NULL', [date, cabinId, slotId]);
   if (blk.rows[0]) return 'BLOCKED';
   const res = await client.query(
-    `SELECT resource_type, hold_owner_gp_id FROM booking.booking_resources
+    `SELECT id, resource_type, hold_owner_gp_id FROM booking.booking_resources
       WHERE booking_date = $1 AND cabin_id = $2 AND slot_id = $3 AND active AND (hold_expires_at IS NULL OR hold_expires_at > $4)`,
     [date, cabinId, slotId, now]);
   const r = res.rows[0];
   if (!r) return null;
+  if (ignoreResourceId && r.id === ignoreResourceId) return null;
   if (allowOwnHoldOf && r.resource_type === 'REVIEW_HOLD' && r.hold_owner_gp_id === allowOwnHoldOf) return null;
   return 'OCCUPIED';
 }

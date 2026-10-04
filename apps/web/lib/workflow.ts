@@ -4,7 +4,7 @@ export interface SuggestedSlot { date: string; cabin: { code: string; name: stri
 export interface WorkflowBooking {
   id: string; referenceId: string; status: string; leadershipDecision: string; date: string;
   slot: { code: string; start: string; end: string }; cabin: { code: string; name: string; descriptor: string; capacityTotal: number; hasPresentationScreen: boolean };
-  partner: { name: string; gpId: string; category: string; mobile: string; status: string; kycStatus: string };
+  partner: { id?: string; name: string; gpId: string; category: string; mobile: string; status: string; kycStatus: string };
   guests: Array<{ name: string; email: string | null; mobile?: string; mobileMasked: string; nameDiffersFromRecord?: boolean }>;
   guestCount: number; purpose: { code: string; label: string; otherText: string | null }; agenda: string; decisionMaker: string;
   specialRequirements: Array<{ code: string; label: string }>; specialInstructions: string | null; submittedAt: string; routedAt: string | null;
@@ -12,6 +12,8 @@ export interface WorkflowBooking {
   suggestedSlot: SuggestedSlot | null; decisions: Decision[];
   history?: Array<{ at: string; action: string; actorType: string; actorRole: string | null; metadata: Record<string, unknown> }>;
   canDecide?: boolean; readOnly?: boolean;
+  version?: number; createdBySgk?: boolean; cancelledBySgk?: boolean; cancellationReason?: string | null;
+  rescheduleOf?: { referenceId: string; status: string } | null; rescheduledTo?: string | null; pendingReschedule?: { referenceId: string; status: string } | null;
 }
 export interface Reason { code: string; label: string; requiresText: boolean }
 export const HISTORY_LABEL: Record<string, string> = {

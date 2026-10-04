@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import { CLOCK, Clock } from '../availability/clock';
 import { PG_POOL } from '../database/database.module';
 import { EXPIRES_AT_SLOT_START } from '../bookings/booking-rules';
+import { restoreOriginalIfReschedule } from '../workflow/workflow-common';
 
 /**
  * Background jobs (TS §30, Schema V1.2 §26). Safe to run repeatedly: each run only touches rows that still
@@ -49,6 +50,7 @@ export class JobsService {
             `UPDATE booking.booking_resources SET active = false, released_at = $2, release_reason = 'EXPIRED' WHERE booking_id = $1 AND active`,
             [b.id, now],
           );
+          await restoreOriginalIfReschedule(client, b.id, this.audit, 'EXPIRED');
           await this.audit.record({
             category: 'BUSINESS', actorType: 'SYSTEM_JOB', action: 'BOOKING_EXPIRED', entityType: 'booking', entityId: b.id,
             before: { status: b.status }, after: { status: 'EXPIRED' }, metadata: { referenceId: b.reference_id, rule: 'AT_SLOT_START' },
@@ -87,6 +89,7 @@ export class JobsService {
         if (b?.status === 'NEW_SLOT_SUGGESTED') {
           await client.query(`UPDATE booking.bookings SET status = 'EXPIRED', expired_at = $2, version = version + 1, updated_at = now() WHERE id = $1`, [r.booking_id, now]);
           await client.query(`UPDATE booking.booking_resources SET active = false, released_at = $2, release_reason = 'EXPIRED' WHERE booking_id = $1 AND active`, [r.booking_id, now]);
+          await restoreOriginalIfReschedule(client, r.booking_id, this.audit, 'EXPIRED');
           await client.query(`UPDATE booking.booking_decisions SET partner_response = 'NO_RESPONSE', partner_responded_at = $2 WHERE id = $1`, [r.id, now]);
           await this.audit.record({
             category: 'BUSINESS', actorType: 'SYSTEM_JOB', action: 'BOOKING_EXPIRED', entityType: 'booking', entityId: r.booking_id,

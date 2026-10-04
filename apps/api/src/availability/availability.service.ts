@@ -125,19 +125,20 @@ export class AvailabilityService {
    * HELD_BY_YOU and, if one-booking-per-day applies and they already have a booking that day, the date shows
    * ALREADY_BOOKED_BY_YOU with no bookable cells (C48, P5-3).
    */
-  async dayGrid(date: string, viewerPartnerId?: string) {
+  async dayGrid(date: string, viewerPartnerId?: string, opts: { ignoreResourceId?: string; excludeBookingId?: string } = {}) {
     if (!isValidDate(date)) throw new ApiError('INVALID_DATE');
     const now = this.now();
     const [s, cabins, slots, holiday] = await Promise.all([this.settings.booking(), this.cabins(), this.slots(), this.holidayOn(date)]);
     const closure = this.dayClosure(date, s, holiday, now);
     const blocked = new Set((closure ? [] : await this.activeBlocks(date)).map((b) => cellKey(date, b.cabinCode, b.slotCode)));
     const occupied = closure ? new Map() : await this.occupied.occupiedOn(date);
-    const dayTaken = !closure && viewerPartnerId ? await this.occupied.partnerDayTaken(viewerPartnerId, date) : false;
+    const dayTaken = !closure && viewerPartnerId ? await this.occupied.partnerDayTaken(viewerPartnerId, date, opts.excludeBookingId ?? null) : false;
     const grid = cabins.map((c) => {
       const cells = slots.map((sl) => {
         const k = cellKey(date, c.code, sl.code);
         const open = !closure && !dayTaken && this.slotOpenForBooking(date, sl, s, now) && !blocked.has(k);
-        const occ = occupied.get(k);
+        const found = occupied.get(k);
+        const occ = found && opts.ignoreResourceId && found.resourceId === opts.ignoreResourceId ? undefined : found;
         const mine = occ?.kind === 'HOLD' && viewerPartnerId && occ.partnerId === viewerPartnerId;
         const state: SlotState = open && !occ ? 'AVAILABLE' : open && mine ? 'HELD_BY_YOU' : 'UNAVAILABLE';
         return { code: sl.code, start: sl.start, end: sl.end, state };

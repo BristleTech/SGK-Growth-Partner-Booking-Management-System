@@ -6,7 +6,7 @@ import { CLOCK, Clock } from '../availability/clock';
 import { CELL_LOCK_SQL, partnerDayLockKey, partnerDayTakenInTx } from '../bookings/booking-rules';
 import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
-import { lockBooking, releaseAll } from './workflow-common';
+import { lockBooking, releaseAll, restoreOriginalIfReschedule } from './workflow-common';
 
 /** The partner's answer to a suggested GP cabin slot (PRD §20; T7 accept, T8 decline; C13, C48, C49, C50). */
 @Injectable()
@@ -58,10 +58,12 @@ export class AlternativeService {
       if (screen && !alt.has_presentation_screen) throw new ApiError('SPECIAL_REQUIREMENT_NOT_AVAILABLE_IN_CABIN');
       const now = this.clock.now();
 
-      await client.query(
-        `UPDATE booking.booking_resources SET active = false, released_at = $2, release_reason = 'ALTERNATIVE_ACCEPTED' WHERE booking_id = $1 AND active AND resource_type = 'PRIMARY'`,
-        [id, now]);
-      await client.query(`UPDATE booking.booking_resources SET resource_type = 'PRIMARY' WHERE id = $1`, [alt.id]);
+      // The booking's own reservation (PRIMARY, or RESCHEDULE_TARGET for a reschedule) is released and the suggested
+      // cell takes over that same role.
+      const main = (await client.query(
+        `UPDATE booking.booking_resources SET active = false, released_at = $2, release_reason = 'ALTERNATIVE_ACCEPTED'
+          WHERE booking_id = $1 AND active AND resource_type IN ('PRIMARY', 'RESCHEDULE_TARGET') RETURNING resource_type`, [id, now])).rows[0];
+      await client.query(`UPDATE booking.booking_resources SET resource_type = $2::booking.resource_type WHERE id = $1`, [alt.id, main?.resource_type ?? 'PRIMARY']);
 
       // C49: a suggested slot in another calendar year gets a new reference; the old one stays in the history.
       const newYear = Number(alt.date.slice(0, 4));
@@ -105,6 +107,7 @@ export class AlternativeService {
       const now = this.clock.now();
       await client.query(`UPDATE booking.bookings SET status = 'DECLINED', declined_at = $2, version = version + 1, updated_at = now() WHERE id = $1`, [id, now]);
       await releaseAll(client, id, 'DECLINED', now);
+      await restoreOriginalIfReschedule(client, id, this.audit, 'DECLINED');
       await client.query(`UPDATE booking.booking_decisions SET partner_response = 'DECLINED', partner_responded_at = $2 WHERE id = $1`, [d.id, now]);
       await this.audit.record({
         category: 'BUSINESS', actorType: 'GROWTH_PARTNER', actorId: partnerId, action: 'ALTERNATIVE_SLOT_DECLINED', entityType: 'booking', entityId: id,
