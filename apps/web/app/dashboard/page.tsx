@@ -26,7 +26,7 @@ function Dashboard({ name }: { name: string }) {
       </div>
       <section className="panel">
         <h2 className="section-title">Upcoming meeting</h2>
-        {upcoming[0] ? <BookingRow b={upcoming[0]} /> : <p className="help">No confirmed meetings yet. SGK confirms each request after review.</p>}
+        {upcoming[0] ? <><BookingRow b={upcoming[0]} /><div><Link className="btn btn-primary btn-sm" href={`/bookings/${upcoming[0].referenceId}/pass`}>Show QR pass</Link></div></> : <p className="help">No confirmed meetings yet. SGK confirms each request after review.</p>}
       </section>
       <section className="panel">
         <h2 className="section-title">Pending requests</h2>

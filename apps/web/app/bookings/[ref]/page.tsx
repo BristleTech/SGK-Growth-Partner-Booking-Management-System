@@ -95,6 +95,7 @@ function Detail() {
         <ul className="history">{b.guests.map((g, i) => <li key={i}><b>{g.name}</b> · {g.mobileMasked}{g.email ? ` · ${g.email}` : ''}</li>)}</ul>
       </section>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        {b.status === 'CONFIRMED' && <Link className="btn btn-primary btn-sm" href={`/bookings/${b.referenceId}/pass`}>Show QR pass</Link>}
         {b.canReschedule && <Link className="btn btn-primary btn-sm" href={`/book?reschedule=${b.referenceId}`}>Reschedule</Link>}
         {b.canCancel && <button className="btn btn-outline btn-sm" style={{ color: '#C40D0D', borderColor: '#C40D0D' }} onClick={() => setConfirm(true)}>{confirmed ? 'Cancel booking' : 'Withdraw request'}</button>}
         {CLOSED.includes(b.status) && <Link className="btn btn-primary btn-sm" href="/book">Book again</Link>}

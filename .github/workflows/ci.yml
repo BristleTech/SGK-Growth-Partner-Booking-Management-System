@@ -75,6 +75,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Generate per-run QR signing keys (never stored in the repository)
+        run: |
+          echo "QR_SIGNING_KEYS=1:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "QR_SIGNING_ACTIVE_VERSION=1" >> "$GITHUB_ENV"
+          echo "PUBLIC_WEB_URL=http://localhost:3000" >> "$GITHUB_ENV"
       - run: npm run db:migrate
       - run: npm run create-test-partner --workspace apps/api -- --mobile 9000000001 --name "E2E Partner" --active
       - run: npm run create-test-partner --workspace apps/api -- --mobile 9000000002 --name "E2E Partner B" --active

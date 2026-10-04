@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
 import { AuthCard } from '../../../components/AuthCard';
 import { OtpInput } from '../../../components/OtpInput';
+import { safeNext } from '../../../lib/safe-next';
 import { api, ApiCallError } from '../../../lib/api';
 
 /**
@@ -12,7 +13,9 @@ import { api, ApiCallError } from '../../../lib/api';
  */
 function SecondFactor() {
   const router = useRouter();
-  const setup = useSearchParams().get('setup') === '1';
+  const params = useSearchParams();
+  const setup = params.get('setup') === '1';
+  const next = safeNext(params.get('next'));
   const [qr, setQr] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -39,7 +42,7 @@ function SecondFactor() {
     setError(null);
     try {
       await api('/auth/staff/second-factor', { method: 'POST', body: { code } });
-      router.push('/account');
+      router.push(next ?? '/account');
     } catch (err) {
       setError(err instanceof ApiCallError ? err.message : 'Something went wrong. Try again.');
       setCode('');

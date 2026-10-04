@@ -35,6 +35,8 @@ export async function bookingView(pool: Pool, bookingId: string, audience: Audie
   const full = audience === 'ADMIN';
   const parent = b.parent_booking_id ? (await pool.query('SELECT reference_id, status FROM booking.bookings WHERE id = $1', [b.parent_booking_id])).rows[0] : null;
   const replacedBy = b.rescheduled_to_booking_id ? (await pool.query('SELECT reference_id FROM booking.bookings WHERE id = $1', [b.rescheduled_to_booking_id])).rows[0] : null;
+  const qr = (await pool.query(
+    `SELECT active, issued_at, revoked_at, revoke_reason FROM booking.qr_passes WHERE booking_id = $1 ORDER BY issued_at DESC LIMIT 1`, [bookingId])).rows[0];
   const pendingChild = (await pool.query(
     `SELECT reference_id, status FROM booking.bookings WHERE parent_booking_id = $1 AND status IN ('UNDER_REVIEW', 'AWAITING_LEADERSHIP', 'NEW_SLOT_SUGGESTED', 'AWAITING_CONFIRMATION')`,
     [bookingId])).rows[0];
@@ -93,6 +95,9 @@ export async function bookingView(pool: Pool, bookingId: string, audience: Audie
     rescheduledTo: replacedBy ? replacedBy.reference_id : null,
     pendingReschedule: pendingChild ? { referenceId: pendingChild.reference_id, status: pendingChild.status } : null,
     version: audience === 'ADMIN' ? b.version : undefined,
+    // Phase 8: pass status only — the token or link is never returned here.
+    hasQrPass: !!qr?.active,
+    qrPass: audience === 'ADMIN' && qr ? { active: qr.active, issuedAt: qr.issued_at.toISOString(), revokedAt: qr.revoked_at ? qr.revoked_at.toISOString() : null, revokeReason: qr.revoke_reason } : undefined,
     expiredAt: b.expired_at ? b.expired_at.toISOString() : null,
     declinedAt: b.declined_at ? b.declined_at.toISOString() : null,
   };

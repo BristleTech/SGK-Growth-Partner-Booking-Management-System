@@ -7,3 +7,7 @@ process.env.TOTP_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
 delete process.env.COOKIE_SECURE; // cookies are Secure by default
 process.env.FILE_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString('base64');
 process.env.FILE_STORAGE_DIR = require('node:path').join(require('node:os').tmpdir(), 'sgk-test-files');
+// QR signing keys are generated at random for every test run — no key is stored in the repository.
+process.env.QR_SIGNING_KEYS = process.env.QR_SIGNING_KEYS ?? `1:${require('node:crypto').randomBytes(32).toString('base64')},2:${require('node:crypto').randomBytes(32).toString('base64')}`;
+process.env.QR_SIGNING_ACTIVE_VERSION = '1';
+process.env.PUBLIC_WEB_URL = 'http://localhost:3000';

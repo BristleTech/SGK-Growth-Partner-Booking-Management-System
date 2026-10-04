@@ -10,6 +10,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "jsqr": "^1.4.0",
     "next": "^15.1.3",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
@@ -18,10 +19,12 @@
   "devDependencies": {
     "@playwright/test": "^1.49.1",
     "@types/node": "^22.10.2",
+    "@types/pngjs": "^6.0.5",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "otplib": "^12.0.1",
+    "pngjs": "^7.0.0",
     "typescript": "^5.7.2"
   }
 }

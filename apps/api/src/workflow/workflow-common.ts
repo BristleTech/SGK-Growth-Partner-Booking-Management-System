@@ -1,5 +1,6 @@
 import { PoolClient } from 'pg';
 import { ApiError } from '../errors/api-error';
+import { revokeActivePass } from '../qr/qr-lifecycle';
 
 /** Locks one booking row for the rest of the transaction and returns it (with its date as text). */
 export async function lockBooking(client: PoolClient, bookingId: string) {
@@ -93,6 +94,8 @@ export async function cancelWithCascade(
       [x.id, now, actor.type, actor.id, reason.code, reason.note, x.status]);
     if (!upd.rows[0]) throw new ApiError('INVALID_STATE_TRANSITION');
     await releaseAll(client, x.id, 'CANCELLED', now);
+    // Phase 8: a cancelled booking keeps no active QR pass (revoked in this same step).
+    await revokeActivePass(client, x.id, 'CANCELLED', { type: actor.type, id: actor.id, role: actor.role ?? null }, audit, now);
     await audit.record({ category: 'BUSINESS', ...who, ...meta, action: 'BOOKING_CANCELLED', entityType: 'booking', entityId: x.id,
       before: { status: x.status }, after: { status: 'CANCELLED' },
       metadata: { referenceId: x.reference_id, withdrawn: actor.type === 'GROWTH_PARTNER' && x.status !== 'CONFIRMED', byAdmin: actor.type === 'STAFF',

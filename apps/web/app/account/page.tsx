@@ -20,6 +20,7 @@ export default function Account() {
   useEffect(() => {
     api<Who>('/auth/me')
       .then(async (w) => {
+        if (w.actorType === 'STAFF' && w.role === 'RECEPTION') return router.replace('/scan');
         setWho(w);
         if (w.actorType === 'GROWTH_PARTNER') setMe(await api<PartnerMe>('/growth-partners/me'));
       })
@@ -44,6 +45,8 @@ export default function Account() {
   if (!who) return null;
 
   if (who.actorType === 'STAFF') {
+    // Phase 8 (Q4): Reception has only Scan QR pass.
+    if (who.role === 'RECEPTION') return null; // redirected to /scan by the effect above
     return (
       <AuthCard>
         <div className="head">
@@ -62,6 +65,7 @@ export default function Account() {
         ) : (
           <div className="banner banner-info">Your screens are not built yet. They arrive in the next phases.</div>
         )}
+        {who.permissions.includes('checkin.create') && <Link className="btn btn-outline" href="/scan">Scan QR pass</Link>}
         <button className="btn btn-outline" onClick={logout}>Log out</button>
       </AuthCard>
     );

@@ -51,6 +51,9 @@ const STATUS: Record<string, number> = {
   RESCHEDULE_ORIGINAL_NOT_CONFIRMED: 409,
   VERSION_CONFLICT: 409,
   MOVE_ACROSS_YEAR_NOT_SUPPORTED: 422,
+  QR_INVALID: 400,
+  QR_EXPIRED: 410,
+  QR_NOT_ISSUED: 409,
   INTERNAL_ERROR: 500,
 };
 
@@ -106,6 +109,9 @@ const MESSAGES: Record<string, string> = {
   RESCHEDULE_ORIGINAL_NOT_CONFIRMED: 'The original booking is no longer confirmed and upcoming, so this reschedule cannot be confirmed.',
   VERSION_CONFLICT: 'Someone else changed this booking. Reload it and try again.',
   MOVE_ACROSS_YEAR_NOT_SUPPORTED: 'A booking cannot be moved into another calendar year. Use Reschedule instead.',
+  QR_INVALID: 'This is not a valid SGK pass, or it was cancelled or replaced.',
+  QR_EXPIRED: 'This pass works only on the meeting day.',
+  QR_NOT_ISSUED: 'The booking is not confirmed, so it has no active pass.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 

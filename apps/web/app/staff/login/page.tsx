@@ -1,14 +1,22 @@
 'use client';
 import { FormEvent, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
+import { safeNext } from '../../../lib/safe-next';
 import { AuthCard } from '../../../components/AuthCard';
 import { api, ApiCallError } from '../../../lib/api';
 
 interface LoginResult { secondFactorRequired: boolean; enrolmentRequired?: boolean }
 
 /** Staff login (P2-6): a simple V0.5-style screen — email, password, Log in. */
-export default function StaffLogin() {
+export default function StaffLoginPage() {
+  return <Suspense><StaffLogin /></Suspense>;
+}
+
+function StaffLogin() {
   const router = useRouter();
+  const next = safeNext(useSearchParams().get('next'));
+  const q = next ? `next=${encodeURIComponent(next)}` : '';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -24,8 +32,8 @@ export default function StaffLogin() {
     setError(null);
     try {
       const r = await api<LoginResult>('/auth/staff/login', { method: 'POST', body: { email, password } });
-      if (r.secondFactorRequired) router.push(r.enrolmentRequired ? '/staff/second-factor?setup=1' : '/staff/second-factor');
-      else router.push('/account');
+      if (r.secondFactorRequired) router.push(r.enrolmentRequired ? `/staff/second-factor?setup=1${q ? `&${q}` : ''}` : `/staff/second-factor${q ? `?${q}` : ''}`);
+      else router.push(next ?? '/account');
     } catch (err) {
       setError(err instanceof ApiCallError ? err.message : 'Something went wrong. Try again.');
     } finally {

@@ -9,6 +9,8 @@ import { ApiError } from '../errors/api-error';
 import { bookingHistory, bookingView } from './booking-view';
 import { evaluateChecks } from './confirmation-checks';
 import { istInstant } from '../availability/business-time';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { issuePass, revokeActivePass } from '../qr/qr-lifecycle';
 import { lockBooking, optionalNote, rejectionText, releaseAll, restoreOriginalIfReschedule } from './workflow-common';
 
 /** V0.5 Admin tabs for the Booking Requests list (P6-1: list, detail, send, confirm, reject only). */
@@ -32,7 +34,12 @@ export const ADMIN_TABS: Record<string, string[]> = {
 
 @Injectable()
 export class AdminBookingsService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(CLOCK) private readonly clock: Clock, private readonly audit: AuditService) {}
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(CLOCK) private readonly clock: Clock,
+    private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
 
   private meta(actor: StaffContext, meta: RequestMeta) {
     return { category: 'BUSINESS' as const, actorType: 'STAFF' as const, actorId: actor.staffId, actorRole: actor.role, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId };
@@ -140,7 +147,11 @@ export class AdminBookingsService {
         [id, now, actor.staffId, JSON.stringify({ checks, verifiedBy: actor.staffId, at: now.toISOString() })]);
       await this.audit.record({ ...this.meta(actor, meta), action: 'BOOKING_CONFIRMED', entityType: 'booking', entityId: id,
         before: { status: b.status }, after: { status: 'CONFIRMED' }, metadata: { referenceId: b.reference_id, direct, checks: checks.map((c) => c.key) } }, client);
+      // Phase 8: a signed QR pass is issued in the same step as the confirmation (TS §25).
+      await issuePass(client, id, this.config.qrActiveVersion, { type: 'STAFF', id: actor.staffId, role: actor.role },
+        parent ? 'RESCHEDULE_CONFIRMATION' : direct ? 'DIRECT_CONFIRMATION' : 'CONFIRMATION', this.audit, now);
       if (parent) {
+        await revokeActivePass(client, parent.id, 'RESCHEDULED', { type: 'STAFF', id: actor.staffId, role: actor.role }, this.audit, now);
         // T18: the new booking becomes the reservation; the original becomes RESCHEDULED and its slot is released.
         await client.query(`UPDATE booking.booking_resources SET resource_type = 'PRIMARY' WHERE booking_id = $1 AND active AND resource_type = 'RESCHEDULE_TARGET'`, [id]);
         await client.query(

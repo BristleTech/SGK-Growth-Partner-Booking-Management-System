@@ -14,6 +14,7 @@ import { ApiError } from '../errors/api-error';
 import { SettingsService } from '../settings/settings.service';
 import { evaluateChecks } from '../workflow/confirmation-checks';
 import { PENDING, cancelWithCascade, lockBooking } from '../workflow/workflow-common';
+import { revokeActivePass, syncPassWindow } from '../qr/qr-lifecycle';
 
 const EDITABLE = [...PENDING, 'CONFIRMED'];
 const MOVABLE = ['UNDER_REVIEW', 'AWAITING_LEADERSHIP', 'AWAITING_CONFIRMATION', 'CONFIRMED'];
@@ -234,11 +235,14 @@ export class AdminOperationsService {
                 version = version + 1, updated_at = now() WHERE id = $1`,
         [id, date, cabin.id, slot.id, nextStatus, needsLeader]);
       if (needsLeader) {
+        // Q8: the pass is revoked now; a NEW pass is issued only when the booking is Confirmed again.
+        await revokeActivePass(client, id, 'SENT_BACK_TO_LEADERSHIP', { type: 'STAFF', id: actor.staffId, role: actor.role }, this.audit, now);
         // P7-8: a date or time change on an MD/CEO/BDM booking goes back to the SAME leader for approval.
         await client.query(`INSERT INTO booking.booking_decisions (booking_id, requested_role, decision, decision_at) VALUES ($1, $2, 'PENDING', $3)`,
           [id, b.requested_decision_maker, now]);
       }
       if (nextStatus === 'CONFIRMED') {
+        await syncPassWindow(client, id); // same pass; its meeting-day window follows the new date and slot
         const fresh = await lockBooking(client, id);
         const checks = await evaluateChecks(client, fresh, now);
         if (checks.some((c) => !c.passed)) throw new ApiError('CONFIRMATION_CHECK_FAILED', { checks });

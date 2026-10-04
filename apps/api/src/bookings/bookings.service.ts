@@ -286,6 +286,7 @@ export class BookingsService {
       cancelledBySgk: workflow.cancelledBySgk,
       cancellationReason: workflow.cancelledBySgk ? workflow.cancellationReason : null,
       canReschedule: b.status === 'CONFIRMED' && !started && !workflow.pendingReschedule,
+      hasQrPass: workflow.hasQrPass,
     };
   }
 

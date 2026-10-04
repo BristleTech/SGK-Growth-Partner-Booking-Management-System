@@ -2,7 +2,7 @@
 
 Cabin booking platform for Shri Gurukeshav Projects' Growth Partners.
 
-**Status: Phase 7 — Admin operations** (on top of Phases 1–6): Admin cancel with reasons, manual booking for active partners, Admin edits, direct cabin/slot moves, reschedule by partner or Admin (new linked booking; original stays held until SGK confirms), the read-only guest directory, and the PRD booking tabs. Phase 6: Admin Booking Requests (send to the leader, 8-point confirmation, reject), the MD / CEO / BDM inbox (approve, reject, suggest another slot with a 24-hour hold), partner accept / decline, "For information", and cross-year references. No QR or notifications yet. Phase 5: the 5-step booking flow with a 5-minute hold, multiple guests, special requirements, Booking References, one booking per day, withdraw, and a Redis + BullMQ worker (`npm run start:worker --workspace apps/api`) that expires holds and unanswered requests. Phase 4: The server-side availability engine (IST), Admin cabin calendar with one-cell blocks, holidays and booking settings. Phase 3: Growth Partners register
+**Status: Phase 8 — QR pass** (on top of Phases 1–7): a signed, opaque QR pass is issued when a booking is confirmed and revoked when it stops being Confirmed (enforced by PostgreSQL); partners view it on screen; Admin and Reception scan and verify it (verification only). Run `npm run qr:backfill --workspace apps/api` once after deploying Phase 8. Phase 7: Admin cancel with reasons, manual booking for active partners, Admin edits, direct cabin/slot moves, reschedule by partner or Admin (new linked booking; original stays held until SGK confirms), the read-only guest directory, and the PRD booking tabs. Phase 6: Admin Booking Requests (send to the leader, 8-point confirmation, reject), the MD / CEO / BDM inbox (approve, reject, suggest another slot with a 24-hour hold), partner accept / decline, "For information", and cross-year references. No QR or notifications yet. Phase 5: the 5-step booking flow with a 5-minute hold, multiple guests, special requirements, Booking References, one booking per day, withdraw, and a Redis + BullMQ worker (`npm run start:worker --workspace apps/api`) that expires holds and unanswered requests. Phase 4: The server-side availability engine (IST), Admin cabin calendar with one-cell blocks, holidays and booking settings. Phase 3: Growth Partners register
 with OTP, profile picture and at least 2 KYC documents; Admin reviews, views KYC (view-only, audited), activates
 (GP ID issued) or rejects with a reason; rejected partners can correct and resubmit. Files are stored privately and
 encrypted. No bookings, holds, partner booking screens, leadership, notification or other later-phase features exist yet.
@@ -44,3 +44,12 @@ npm run create-test-partner --workspace apps/api -- --mobile 9876543210 --name "
 
 Partner OTP codes are printed in the API log (test mode). Staff who need the authenticator app set it up
 on their first login at `/staff/login`. Browser tests: `npm run test:e2e --workspace apps/web` (servers running).
+
+
+## QR signing keys (Phase 8)
+
+- `QR_SIGNING_KEYS` holds one or more `version:base64key` pairs (each key ≥ 32 random bytes); `QR_SIGNING_ACTIVE_VERSION` picks the key used for new passes.
+  Keep them in the hosting provider's secret store — never in Git, source code, logs or tickets.
+- Rotation: add `2:<new key>` alongside `1:<old key>`, set `QR_SIGNING_ACTIVE_VERSION=2`, redeploy. Old passes keep verifying while key 1 is present;
+  remove key 1 only after every pass signed with it has passed its meeting day.
+- `PUBLIC_WEB_URL` is the base of the link inside each QR and must be `https://` in staging and production.
