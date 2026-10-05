@@ -3,9 +3,14 @@ import { Job, Queue, Worker } from 'bullmq';
 import { JobsService } from './jobs.service';
 import { NotificationDispatcher } from '../notifications/notification-dispatcher';
 import { JOBS, QUEUE_NAME, redisConnection } from './queue';
+import { Pool } from 'pg';
+import { reconcile, recordRun } from './job-runs';
 
 /** Schedules the repeating jobs and processes them. Used by the worker process (src/worker.ts) and tests. */
-export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts: { schedule?: boolean } = {}, notifications?: NotificationDispatcher) {
+/**
+ * Phase 11: with `pool`, every run is recorded in platform.job_runs (System health); the jobs themselves are unchanged.
+ */
+export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts: { schedule?: boolean } = {}, notifications?: NotificationDispatcher, pool?: Pool) {
   const connection = redisConnection(redisUrl);
   const queue = new Queue(QUEUE_NAME, { connection });
   const logger = new Logger('Worker');
@@ -17,11 +22,23 @@ export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts:
   const worker = new Worker(
     QUEUE_NAME,
     async (job: Job) => {
-      if (job.name === JOBS.reviewHoldExpiry.name) return jobs.expireReviewHolds();
-      if (job.name === JOBS.pendingBookingExpiry.name) return jobs.expirePendingBookings();
-      if (job.name === JOBS.suggestedSlotExpiry.name) return jobs.expireSuggestedSlots();
-      if (job.name === JOBS.notificationDispatch.name) return notifications ? notifications.run() : 0;
-      throw new Error(`Unknown job ${job.name}`);
+      const run = async (): Promise<unknown> => {
+        if (job.name === JOBS.reviewHoldExpiry.name) return jobs.expireReviewHolds();
+        if (job.name === JOBS.pendingBookingExpiry.name) return jobs.expirePendingBookings();
+        if (job.name === JOBS.suggestedSlotExpiry.name) return jobs.expireSuggestedSlots();
+        if (job.name === JOBS.notificationDispatch.name) return notifications ? notifications.run() : 0;
+        if (job.name === JOBS.reconciliation.name) return pool ? reconcile(pool, new Date()) : { rows: 0, findings: [] };
+        throw new Error(`Unknown job ${job.name}`);
+      };
+      if (!pool) return run();
+      return recordRun(pool, job.name, () => new Date(), run, async (r) => {
+        if (job.name === JOBS.reconciliation.name) return { findings: (r as { findings: unknown[] }).findings };
+        if (job.name === JOBS.notificationDispatch.name) {
+          const c = await queue.getJobCounts('waiting', 'delayed', 'failed').catch(() => null);
+          return c ? { queue: { waiting: c.waiting ?? 0, delayed: c.delayed ?? 0, failed: c.failed ?? 0 } } : {};
+        }
+        return {};
+      });
     },
     { connection, concurrency: 1 },
   );

@@ -38,7 +38,7 @@ let bookingId = '';
 
 test('a partner request appears in the Admin bell and opens the Admin booking; the CEO sees only their own request', async ({ browser }) => {
   const admin = await staffLogin(browser, process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test', process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1', ADMIN_SECRET);
-  await expect(admin.getByRole('heading', { name: /Signed in as/ })).toBeVisible();
+  await expect(admin.getByRole('heading', { name: /Signed in as|^Good (morning|afternoon|evening),/ })).toBeVisible(); // Phase 11: Admin lands on the Dashboard
   for (const [u, role] of [[CEO, 'CEO'], [REC, 'RECEPTION']] as const) {
     await admin.request.post('/api/v1/admin/staff', { headers: { 'X-CSRF-Token': await csrf(admin) }, data: { fullName: `E2E ${role}`, email: u.email, role, password: u.password } });
   }

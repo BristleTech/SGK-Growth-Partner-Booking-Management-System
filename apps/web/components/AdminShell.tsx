@@ -37,30 +37,19 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={50} height={36} />
         <nav>
-          {me.permissions.includes('guest.view.all') && (
-            <Link href="/admin/guests" className={path?.startsWith('/admin/guests') ? 'on' : ''}>Guests</Link>
-          )}
-          {me.permissions.includes('partner.view') && (
-            <Link href="/admin/partners" className={path?.startsWith('/admin/partners') ? 'on' : ''}>Growth Partners</Link>
-          )}
-          {me.permissions.includes('booking.view.all') && (
-            <Link href="/admin/bookings" className={path?.startsWith('/admin/bookings') ? 'on' : ''}>Booking requests</Link>
-          )}
-          {me.permissions.includes('booking.view.all') && (
-            <Link href="/admin/calendar" className={path?.startsWith('/admin/calendar') ? 'on' : ''}>Cabin calendar</Link>
-          )}
-          {me.permissions.includes('checkin.create') && (
-            <Link href="/reception" className={path?.startsWith('/reception') ? 'on' : ''}>Reception</Link>
-          )}
-          {me.permissions.includes('checkin.create') && (
-            <Link href="/scan" className={path?.startsWith('/scan') ? 'on' : ''}>Scan QR pass</Link>
-          )}
-          {me.permissions.includes('settings.manage') && (
-            <Link href="/admin/settings" className={path?.startsWith('/admin/settings') ? 'on' : ''}>Booking settings</Link>
-          )}
-          {me.permissions.includes('audit.view') && (
-            <Link href="/admin/notifications" className={path?.startsWith('/admin/notifications') ? 'on' : ''}>Notification log</Link>
-          )}
+          {/* P11-19: Admin menu order (Scan QR pass kept from Phase 8) */}
+          {me.permissions.includes('reports.view') && <Link href="/admin" className={path === '/admin' ? 'on' : ''}>Dashboard</Link>}
+          {me.permissions.includes('booking.view.all') && <Link href="/admin/bookings" className={path?.startsWith('/admin/bookings') ? 'on' : ''}>Booking requests</Link>}
+          {me.permissions.includes('booking.view.all') && <Link href="/admin/calendar" className={path?.startsWith('/admin/calendar') ? 'on' : ''}>Cabin calendar</Link>}
+          {me.permissions.includes('checkin.create') && <Link href="/reception" className={path?.startsWith('/reception') ? 'on' : ''}>Reception</Link>}
+          {me.permissions.includes('checkin.create') && <Link href="/scan" className={path?.startsWith('/scan') ? 'on' : ''}>Scan QR pass</Link>}
+          {me.permissions.includes('partner.view') && <Link href="/admin/partners" className={path?.startsWith('/admin/partners') ? 'on' : ''}>Growth Partners</Link>}
+          {me.permissions.includes('guest.view.all') && <Link href="/admin/guests" className={path?.startsWith('/admin/guests') ? 'on' : ''}>Guests</Link>}
+          {me.permissions.includes('settings.manage') && <Link href="/admin/settings" className={path?.startsWith('/admin/settings') ? 'on' : ''}>Booking settings</Link>}
+          {me.permissions.includes('audit.view') && <Link href="/admin/notifications" className={path?.startsWith('/admin/notifications') ? 'on' : ''}>Notification log</Link>}
+          {me.permissions.includes('reports.view') && <Link href="/admin/reports" className={path?.startsWith('/admin/reports') ? 'on' : ''}>Reports</Link>}
+          {me.permissions.includes('audit.view') && <Link href="/admin/audit" className={path?.startsWith('/admin/audit') ? 'on' : ''}>Audit log</Link>}
+          {me.permissions.includes('audit.view') && <Link href="/admin/system" className={path?.startsWith('/admin/system') ? 'on' : ''}>System health</Link>}
         </nav>
         <span className="spacer" />
         {/* N19: Reception has no notification bell in Phase 9 */}

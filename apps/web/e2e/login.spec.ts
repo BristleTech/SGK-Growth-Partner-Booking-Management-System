@@ -41,8 +41,8 @@ test('Admin logs in with password and authenticator app, then logs out', async (
   if (secret) writeFileSync(SECRET_FILE, secret.trim());
   await page.getByLabel('Digit 1').fill(authenticator.generate(secret!.trim()));
   await page.getByRole('button', { name: /log in/i }).click();
-  await expect(page.getByRole('heading', { name: /Signed in as/ })).toBeVisible();
-  await expect(page.getByText('Admin', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin$/); // Phase 11: Admin lands on the Dashboard
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening),/ })).toBeVisible();
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/staff\/login$/);
 });

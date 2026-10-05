@@ -24,7 +24,7 @@ async function staffLogin(browser: Browser, email: string, password: string, sec
   if (await setup.count()) writeFileSync(secretFile, ((await setup.textContent()) ?? '').trim());
   await page.getByLabel('Digit 1').fill(authenticator.generate(readFileSync(secretFile, 'utf8').trim()));
   await page.getByRole('button', { name: /log in/i }).click();
-  await expect(page.getByRole('heading', { name: /Signed in as/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Signed in as|^Good (morning|afternoon|evening),/ })).toBeVisible(); // Phase 11: Admin lands on the Dashboard
   return page;
 }
 

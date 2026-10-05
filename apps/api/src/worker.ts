@@ -3,7 +3,7 @@ import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PlatformModule } from './audit/audit.module';
 import { ConfigModule } from './config/config.module';
-import { DatabaseModule } from './database/database.module';
+import { DatabaseModule, PG_POOL } from './database/database.module';
 import { startJobsRunner } from './jobs/jobs-runner';
 import { JobsModule } from './jobs/jobs.module';
 import { JobsService } from './jobs/jobs.service';
@@ -18,7 +18,7 @@ async function main(): Promise<void> {
   const redisUrl = process.env.REDIS_URL;
   if (!redisUrl) throw new Error('REDIS_URL is not set');
   const app = await NestFactory.createApplicationContext(WorkerModule);
-  const runner = await startJobsRunner(app.get(JobsService), redisUrl, {}, app.get(NotificationDispatcher));
+  const runner = await startJobsRunner(app.get(JobsService), redisUrl, {}, app.get(NotificationDispatcher), app.get(PG_POOL));
   const stop = async () => {
     await runner.close();
     await app.close();

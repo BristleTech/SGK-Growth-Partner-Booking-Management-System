@@ -5,6 +5,7 @@ export const JOBS = {
   pendingBookingExpiry: { name: 'pending-booking-expiry', everyMs: 60_000 },
   suggestedSlotExpiry: { name: 'alternative-slot-hold-expiry', everyMs: 60_000 },
   notificationDispatch: { name: 'notification-dispatch', everyMs: 15_000 }, // also performs notification-retry (TS §30)
+  reconciliation: { name: 'stale-resource-reconciliation', everyMs: 3_600_000 }, // Phase 11: detect-only
 } as const;
 
 export function redisConnection(url: string) {

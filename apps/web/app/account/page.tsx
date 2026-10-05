@@ -21,6 +21,7 @@ export default function Account() {
     api<Who>('/auth/me')
       .then(async (w) => {
         if (w.actorType === 'STAFF' && w.role === 'RECEPTION') return router.replace('/reception'); // R24
+        if (w.actorType === 'STAFF' && w.role === 'ADMIN') return router.replace('/admin'); // Phase 11: Admin lands on the Dashboard
         setWho(w);
         if (w.actorType === 'GROWTH_PARTNER') setMe(await api<PartnerMe>('/growth-partners/me'));
       })
@@ -46,7 +47,7 @@ export default function Account() {
 
   if (who.actorType === 'STAFF') {
     // Phase 8 (Q4): Reception has only Scan QR pass.
-    if (who.role === 'RECEPTION') return null; // redirected to /reception by the effect above (R24)
+    if (who.role === 'RECEPTION' || who.role === 'ADMIN') return null; // redirected by the effect above (R24; Phase 11 Dashboard)
     return (
       <AuthCard>
         <div className="head">
