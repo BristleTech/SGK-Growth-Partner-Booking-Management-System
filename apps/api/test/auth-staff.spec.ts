@@ -25,7 +25,7 @@ describe('Phase 2 — staff login and authenticator second factor', () => {
     expect(res.status).toBe(200);
     expect(res.body.secondFactorRequired).toBe(false);
     const me = await http().get('/api/v1/auth/me').set('Cookie', cookieHeader(absorb({}, res)));
-    expect(me.body).toMatchObject({ actorType: 'STAFF', role: 'RECEPTION', permissions: ['checkin.create'] });
+    expect(me.body).toMatchObject({ actorType: 'STAFF', role: 'RECEPTION', permissions: ['booking.no_show', 'checkin.create', 'meeting.complete'] }); // R2 (Phase 10)
   });
 
   it.each(['ADMIN', 'MD', 'CEO', 'BDM'])('requires the authenticator app for %s (C11)', async (role) => {

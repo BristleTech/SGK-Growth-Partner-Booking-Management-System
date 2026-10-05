@@ -37,6 +37,16 @@ export async function bookingView(pool: Pool, bookingId: string, audience: Audie
   const replacedBy = b.rescheduled_to_booking_id ? (await pool.query('SELECT reference_id FROM booking.bookings WHERE id = $1', [b.rescheduled_to_booking_id])).rows[0] : null;
   const qr = (await pool.query(
     `SELECT active, issued_at, revoked_at, revoke_reason FROM booking.qr_passes WHERE booking_id = $1 ORDER BY issued_at DESC LIMIT 1`, [bookingId])).rows[0];
+  // Phase 10: the check-in record and outcome — Admin only (R15); never partners or leaders.
+  const checkIn = full ? (await pool.query(
+    `SELECT c.checked_in_at, c.guests_present, c.verification_method, c.reception_notes, u.full_name AS by_name FROM booking.check_ins c
+       JOIN identity.staff_users u ON u.id = c.checked_in_by WHERE c.booking_id = $1`, [bookingId])).rows[0] : null;
+  const outcome = full ? (await pool.query(
+    `SELECT o.label AS outcome, mo.outcome_code, mo.notes, mo.follow_up_required, mo.follow_up_date::text AS fu_date, f.label AS owner, mo.created_at, u.full_name AS by_name
+       FROM booking.meeting_outcomes mo JOIN master.reference_options o ON o.list_key = 'MEETING_OUTCOME' AND o.code = mo.outcome_code
+       LEFT JOIN master.reference_options f ON f.list_key = 'FOLLOW_UP_OWNER' AND f.code = mo.follow_up_owner_code
+       JOIN identity.staff_users u ON u.id = mo.created_by WHERE mo.booking_id = $1`, [bookingId])).rows[0] : null;
+  const noShowBy = full && b.no_show_by ? (await pool.query('SELECT full_name FROM identity.staff_users WHERE id = $1', [b.no_show_by])).rows[0]?.full_name : null;
   const pendingChild = (await pool.query(
     `SELECT reference_id, status FROM booking.bookings WHERE parent_booking_id = $1 AND status IN ('UNDER_REVIEW', 'AWAITING_LEADERSHIP', 'NEW_SLOT_SUGGESTED', 'AWAITING_CONFIRMATION')`,
     [bookingId])).rows[0];
@@ -97,6 +107,13 @@ export async function bookingView(pool: Pool, bookingId: string, audience: Audie
     version: audience === 'ADMIN' ? b.version : undefined,
     // Phase 8: pass status only — the token or link is never returned here.
     hasQrPass: !!qr?.active,
+    checkedInAt: b.checked_in_at ? b.checked_in_at.toISOString() : null,
+    completedAt: b.completed_at ? b.completed_at.toISOString() : null,
+    noShowAt: b.no_show_at ? b.no_show_at.toISOString() : null,
+    checkIn: checkIn ? { at: checkIn.checked_in_at.toISOString(), by: checkIn.by_name, guestsPresent: checkIn.guests_present, method: checkIn.verification_method, notes: checkIn.reception_notes } : undefined,
+    outcome: outcome ? { code: outcome.outcome_code, label: outcome.outcome, notes: outcome.notes, followUp: outcome.follow_up_required ? { date: outcome.fu_date, owner: outcome.owner } : null,
+      at: outcome.created_at.toISOString(), by: outcome.by_name } : undefined,
+    noShowBy: noShowBy ?? undefined,
     qrPass: audience === 'ADMIN' && qr ? { active: qr.active, issuedAt: qr.issued_at.toISOString(), revokedAt: qr.revoked_at ? qr.revoked_at.toISOString() : null, revokeReason: qr.revoke_reason } : undefined,
     expiredAt: b.expired_at ? b.expired_at.toISOString() : null,
     declinedAt: b.declined_at ? b.declined_at.toISOString() : null,

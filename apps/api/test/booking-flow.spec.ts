@@ -159,7 +159,16 @@ describe('Phase 5 — review hold, submission, guests, special requirements, one
     const nov = await api(app, p.jar).get('/api/v1/availability/calendar?month=2026-11');
     expect(nov.body.find((d: { date: string }) => d.date === '2026-11-03').state).toBe('ALREADY_BOOKED_BY_YOU');
     expect((await api(app, p.jar).post('/api/v1/booking-holds', { date: '2026-11-04', cabinCode: 'CAB-NANDI', slotCode: 'SGK-05' })).status).toBe(201);
-    await pool.query(`UPDATE booking.bookings SET status = 'COMPLETED' WHERE reference_id = $1`, [first.booking.body.referenceId]);
+    // Simulate a completed meeting. Phase 10 requires COMPLETED to carry its check-in and outcome records (database rule).
+    const c = await pool.connect();
+    await c.query('BEGIN');
+    const bk = (await c.query(`UPDATE booking.bookings SET status = 'COMPLETED', checked_in_at = now(), completed_at = now() WHERE reference_id = $1 RETURNING id, cabin_id`, [first.booking.body.referenceId])).rows[0];
+    const staffId = (await c.query('SELECT id FROM identity.staff_users LIMIT 1')).rows[0].id;
+    await c.query(`INSERT INTO booking.check_ins (booking_id, checked_in_at, checked_in_by, cabin_confirmed_id, guests_present, photo_id_verified, cabin_ready, verification_method)
+                   VALUES ($1, now(), $2, $3, 1, true, true, 'MANUAL_SEARCH')`, [bk.id, staffId, bk.cabin_id]);
+    await c.query(`INSERT INTO booking.meeting_outcomes (booking_id, outcome_code, created_by) VALUES ($1, 'DEAL_PROGRESSED', $2)`, [bk.id, staffId]);
+    await c.query('COMMIT');
+    c.release();
     expect((await api(app, p.jar).post('/api/v1/booking-holds', { date: '2026-11-03', cabinCode: 'CAB-NANDI', slotCode: 'SGK-06' })).body.error.code).toBe('ONE_BOOKING_PER_DAY');
     await pool.query(`UPDATE platform.system_settings SET value = 'false' WHERE key = 'one_booking_per_gp_per_day'`);
     expect((await api(app, p.jar).post('/api/v1/booking-holds', { date: '2026-11-03', cabinCode: 'CAB-NANDI', slotCode: 'SGK-06' })).status).toBe(201);

@@ -5,6 +5,8 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { AdminShell } from '../../../../components/AdminShell';
 import { BookingFacts } from '../../../../components/BookingFacts';
 import { CancelModal, RejectModal } from '../../../../components/RejectModal';
+import { CheckInModal, CompleteModal, HandoverModal, NoShowModal } from '../../../../components/ReceptionModals';
+import { RView, receptionView } from '../../../../lib/reception';
 import { api, ApiCallError } from '../../../../lib/api';
 import { DM_LABEL, LEADER_NAME, STATUS_LABEL, statusClass } from '../../../../lib/booking';
 import { clock12, longDate } from '../../../../lib/time';
@@ -18,6 +20,9 @@ function Detail({ can }: { can: (p: string) => boolean }) {
   const [b, setB] = useState<WorkflowBooking | null>(null);
   const [modal, setModal] = useState<null | 'route' | 'confirm' | 'reject' | 'cancel'>(null);
   const done = useSearchParams().get('done');
+  const [rv, setRv] = useState<RView | null>(null);
+  const [hv, setHv] = useState<RView | null>(null);
+  const [rmodal, setRmodal] = useState<null | 'checkin' | 'handover' | 'noshow' | 'complete'>(null);
   const [note, setNote] = useState('');
   const [checks, setChecks] = useState<Check[]>([]);
   const [verified, setVerified] = useState(false);
@@ -27,7 +32,14 @@ function Detail({ can }: { can: (p: string) => boolean }) {
     rescheduled: 'Reschedule created. It follows the normal approval path; the original stays reserved until this is confirmed.',
   };
   const [toast, setToast] = useState<string | null>(done ? DONE[done] ?? null : null);
-  const load = useCallback(() => api<WorkflowBooking>(`/admin/bookings/${id}`).then(setB).catch(() => setB(null)), [id]);
+  const load = useCallback(() => {
+    api<WorkflowBooking>(`/admin/bookings/${id}`).then((x) => {
+      setB(x);
+      // Reception actions use the same Reception endpoints and timing rules (Admin has checkin.create).
+      if (['CONFIRMED', 'CHECKED_IN'].includes(x.status) && can('checkin.create')) receptionView(id).then(setRv).catch(() => setRv(null));
+      else setRv(null);
+    }).catch(() => setB(null));
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     load();
   }, [load]);
@@ -104,6 +116,24 @@ function Detail({ can }: { can: (p: string) => boolean }) {
               {canCancel && <button className="btn btn-ghost btn-sm" style={{ color: '#C40D0D' }} onClick={() => { setError(null); setModal('cancel'); }}>Cancel booking</button>}
             </section>
           )}
+          {(b.status === 'CONFIRMED' || b.status === 'CHECKED_IN') && rv && (rv.actions.includes('CHECK_IN') || rv.actions.includes('NO_SHOW') || rv.actions.includes('COMPLETE')) && (
+            <section className="panel">
+              <h2 className="section-title">Reception</h2>
+              {rv.actions.includes('CHECK_IN') && can('checkin.create') && <button className="btn btn-primary btn-sm" onClick={() => setRmodal('checkin')}>Check in</button>}
+              {rv.actions.includes('NO_SHOW') && can('booking.no_show') && <button className="btn btn-outline btn-sm" onClick={() => setRmodal('noshow')}>Mark no-show</button>}
+              {rv.actions.includes('COMPLETE') && can('meeting.complete') && <button className="btn btn-primary btn-sm" onClick={() => setRmodal('complete')}>Mark completed</button>}
+            </section>
+          )}
+          {(b.checkIn || b.outcome || b.noShowAt) && (
+            <section className="panel">
+              <h2 className="section-title">Meeting</h2>
+              <dl className="kvs">
+                {b.checkIn && <div><dt>Checked in</dt><dd>{new Date(b.checkIn.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} by {b.checkIn.by} · {b.checkIn.guestsPresent} guest{b.checkIn.guestsPresent > 1 ? 's' : ''} · {b.checkIn.method === 'QR_SCAN' ? 'QR scan' : 'Search'}{b.checkIn.notes ? ` · “${b.checkIn.notes}”` : ''}</dd></div>}
+                {b.noShowAt && <div><dt>No-show</dt><dd>Marked {new Date(b.noShowAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{b.noShowBy ? ` by ${b.noShowBy}` : ''}</dd></div>}
+                {b.outcome && <div><dt>Outcome</dt><dd><b>{b.outcome.label}</b>{b.outcome.notes ? ` · ${b.outcome.notes}` : ''}{b.outcome.followUp ? <><br /><span className="help">Follow-up {longDate(b.outcome.followUp.date)} · {b.outcome.followUp.owner}</span></> : null}</dd></div>}
+              </dl>
+            </section>
+          )}
           {(b.rescheduleOf || b.rescheduledTo || b.pendingReschedule || b.createdBySgk || b.cancelledBySgk) && (
             <section className="panel">
               <h2 className="section-title">Related</h2>
@@ -155,6 +185,10 @@ function Detail({ can }: { can: (p: string) => boolean }) {
         </div>
       )}
 
+      {rmodal === 'checkin' && <CheckInModal id={id} onClose={() => setRmodal(null)} onDone={(x) => { setHv(x); setRmodal('handover'); load(); }} />}
+      {rmodal === 'handover' && hv && <HandoverModal v={hv} onClose={() => setRmodal(null)} />}
+      {rmodal === 'noshow' && rv && <NoShowModal v={rv} onClose={() => setRmodal(null)} onDone={() => { setRmodal(null); load(); }} />}
+      {rmodal === 'complete' && rv && <CompleteModal v={rv} onClose={() => setRmodal(null)} onDone={() => { setRmodal(null); load(); }} />}
       {modal === 'cancel' && (
         <CancelModal line={line} error={error} onCancel={() => setModal(null)}
           onConfirm={(reasonCode, message) => run(() => api(`/admin/bookings/${id}/cancel`, { method: 'POST', body: { reasonCode, message } }), 'Booking cancelled. The cabin slot was released.')} />

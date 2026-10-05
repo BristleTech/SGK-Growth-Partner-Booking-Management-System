@@ -69,6 +69,10 @@ function Detail() {
           </div>
         </section>
       )}
+      {/* R23: approved partner wording; no outcome and no QR pass in these states */}
+      {b.status === 'CHECKED_IN' && <div className="banner banner-info"><b>You’re checked in.</b> Cabin {b.cabin.name} is yours until {clock12(b.slot.end)}. We’ll remind you 10 minutes before the end.</div>}
+      {b.status === 'COMPLETED' && <div className="banner" style={{ background: '#EEF5E3', color: '#3B7A14' }}><b>Meeting completed.</b> Thank you for visiting SGK.</div>}
+      {b.status === 'NO_SHOW' && <div className="banner" style={{ background: '#FDF3D3', color: '#8A5E00' }}><b>Marked as no-show.</b> We missed you for {b.cabin.name.charAt(0) + b.cabin.name.slice(1).toLowerCase()}, {longDate(b.date)}, {clock12(b.slot.start)}–{clock12(b.slot.end)}. Book a new slot any time.</div>}
       {b.cancelledBySgk && <div className="banner banner-error"><b>Cancelled by SGK.</b> {b.cancellationReason}. The slot has been released.</div>}
       {b.pendingReschedule && <div className="banner banner-info">Reschedule requested → <b>{b.pendingReschedule.referenceId}</b>. This booking stays reserved until SGK confirms the new slot.</div>}
       {b.rescheduledTo && <div className="banner banner-info">Rescheduled to <Link className="link" href={`/bookings/${b.rescheduledTo}`}>{b.rescheduledTo}</Link>.</div>}

@@ -6,6 +6,7 @@ import { addDays, clock12, istToday, longDate } from '../../../lib/time';
 
 interface Settings {
   bookingWindowDays: number; minimumNoticeMinutes: number; workingDays: string[]; officeHours: { open: string; close: string };
+  reception?: { lateArrivalGraceMinutes: number; graceOptions: number[]; noShowMode: string };
   lastBookableDate: string; noticeOptions: Array<{ minutes: number; label: string }>; officeHoursOptions: { open: string[]; close: string[] };
   slotTemplate: { cabins: Array<{ code: string; name: string; capacityTotal: number; hasPresentationScreen: boolean }>; slots: Array<{ code: string; start: string; end: string }>; nonBookable: Array<{ label: string; start: string; end: string }> };
 }
@@ -15,7 +16,7 @@ const DAYS: Array<[string, string]> = [['MON', 'Mon'], ['TUE', 'Tue'], ['WED', '
 /** V0.5 Admin → Booking settings, limited to P4-5 = A: window, notice, office hours, working days, holidays. */
 function SettingsScreen() {
   const [s, setS] = useState<Settings | null>(null);
-  const [form, setForm] = useState<Pick<Settings, 'bookingWindowDays' | 'minimumNoticeMinutes' | 'workingDays' | 'officeHours'> | null>(null);
+  const [form, setForm] = useState<(Pick<Settings, 'bookingWindowDays' | 'minimumNoticeMinutes' | 'workingDays' | 'officeHours'> & { lateArrivalGraceMinutes?: number }) | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [hol, setHol] = useState({ date: '', name: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -24,7 +25,8 @@ function SettingsScreen() {
   const load = useCallback(async () => {
     const x = await api<Settings>('/admin/settings');
     setS(x);
-    setForm({ bookingWindowDays: x.bookingWindowDays, minimumNoticeMinutes: x.minimumNoticeMinutes, workingDays: x.workingDays, officeHours: x.officeHours });
+    setForm({ bookingWindowDays: x.bookingWindowDays, minimumNoticeMinutes: x.minimumNoticeMinutes, workingDays: x.workingDays, officeHours: x.officeHours,
+      lateArrivalGraceMinutes: x.reception?.lateArrivalGraceMinutes });
     setHolidays(await api<Holiday[]>('/admin/holidays'));
   }, []);
   useEffect(() => {
@@ -148,6 +150,30 @@ function SettingsScreen() {
           </div>
           {err('date')}{err('name')}{err('holiday')}
         </section>
+        {s.reception && (
+          <>
+            {/* V0.5 sections: grace period (D12, Admin-editable) and no-show rule (D13: manual in this phase) */}
+            <section className="panel">
+              <h2 className="section-title">Grace period</h2>
+              <p className="body-sm">How late a partner can arrive before reception may mark a no-show.</p>
+              <div className="field" style={{ maxWidth: 260 }}>
+                <label className="label" htmlFor="grace">Minutes</label>
+                <select id="grace" className="input" value={form.lateArrivalGraceMinutes ?? 15} onChange={(e) => setForm({ ...form, lateArrivalGraceMinutes: Number(e.target.value) })}>
+                  {s.reception.graceOptions.map((m) => <option key={m} value={m}>{m} minutes</option>)}
+                </select>
+                {err('lateArrivalGraceMinutes')}
+              </div>
+            </section>
+            <section className="panel">
+              <h2 className="section-title">No-show rule</h2>
+              <p className="body-sm">What happens when a confirmed partner doesn’t arrive.</p>
+              <div className="field" style={{ maxWidth: 420 }}>
+                <label className="label" htmlFor="noshow">Rule</label>
+                <select id="noshow" className="input" value="MANUAL" disabled><option value="MANUAL">Reception marks it after the grace period</option></select>
+              </div>
+            </section>
+          </>
+        )}
         <section className="panel">
           <h2 className="section-title">Cabins and slot template (locked)</h2>
           <p className="body-sm">

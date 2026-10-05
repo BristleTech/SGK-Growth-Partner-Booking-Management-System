@@ -4,14 +4,14 @@ import request from 'supertest';
 import { cookieHeader, createPartner, createStaff, createTestApp, loginPartner, loginStaff, uniqueMobile } from './helpers';
 import { testPool } from './test-db';
 
-/** Schema V1.2 §14.2 as approved. Unassigned for now: booking.override, meeting.complete, booking.no_show (C17), Reception booking.create (C04). */
+/** Schema V1.2 §14.2 as approved. Unassigned: booking.override, Reception booking.create (C04). meeting.complete and booking.no_show granted to Admin and Reception in Phase 10 (C17, R2). */
 const EXPECTED: Record<string, string[]> = {
   ADMIN: [
-    'audit.view', 'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.reject', 'booking.route',
-    'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'partner.activate', 'partner.reject',
-    'partner.view', 'reports.view', 'settings.manage', 'staff.manage',
+    'audit.view', 'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',
+    'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
+    'partner.view', 'reports.view', 'settings.manage', 'staff.manage', // + booking.no_show, meeting.complete: R2 (Phase 10)
   ],
-  RECEPTION: ['checkin.create'],
+  RECEPTION: ['booking.no_show', 'checkin.create', 'meeting.complete'], // R2 (Phase 10)
   MD: ['booking.view.routed', 'leadership.md.decide'],
   CEO: ['booking.view.routed', 'leadership.ceo.decide'],
   BDM: ['booking.view.routed', 'leadership.bdm.decide'],

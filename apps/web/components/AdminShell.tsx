@@ -50,6 +50,9 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
             <Link href="/admin/calendar" className={path?.startsWith('/admin/calendar') ? 'on' : ''}>Cabin calendar</Link>
           )}
           {me.permissions.includes('checkin.create') && (
+            <Link href="/reception" className={path?.startsWith('/reception') ? 'on' : ''}>Reception</Link>
+          )}
+          {me.permissions.includes('checkin.create') && (
             <Link href="/scan" className={path?.startsWith('/scan') ? 'on' : ''}>Scan QR pass</Link>
           )}
           {me.permissions.includes('settings.manage') && (

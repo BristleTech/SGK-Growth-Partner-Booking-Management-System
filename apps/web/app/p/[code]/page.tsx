@@ -4,6 +4,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ScanOutcome, ScanResult } from '../../../components/ScanResult';
 import { api, ApiCallError } from '../../../lib/api';
 import { verifyPass } from '../../../lib/scan';
+import { rememberScan } from '../../../lib/reception';
 
 interface Me { actorType: string; fullName?: string; role?: string; permissions?: string[] }
 
@@ -25,7 +26,9 @@ export default function PassLink() {
       const m = await api<Me>('/auth/me');
       if (m.actorType !== 'STAFF' || !m.permissions?.includes('checkin.create')) return setMe('none');
       setMe(m);
-      setResult(await verifyPass(code));
+      const r = await verifyPass(code);
+      if (r.kind === 'VALID') rememberScan(r.booking.referenceId, code);
+      setResult(r);
     } catch (e) {
       if (e instanceof ApiCallError && e.status !== 401 && e.status !== 403) setError(e.message);
       setMe('none');

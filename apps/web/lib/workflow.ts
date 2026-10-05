@@ -13,6 +13,9 @@ export interface WorkflowBooking {
   history?: Array<{ at: string; action: string; actorType: string; actorRole: string | null; metadata: Record<string, unknown> }>;
   canDecide?: boolean; readOnly?: boolean;
   version?: number; createdBySgk?: boolean; cancelledBySgk?: boolean; cancellationReason?: string | null;
+  checkIn?: { at: string; by: string; guestsPresent: number; method: string; notes: string | null };
+  outcome?: { code: string; label: string; notes: string | null; followUp: { date: string; owner: string } | null; at: string; by: string };
+  noShowAt?: string | null; noShowBy?: string; completedAt?: string | null;
   rescheduleOf?: { referenceId: string; status: string } | null; rescheduledTo?: string | null; pendingReschedule?: { referenceId: string; status: string } | null;
 }
 export interface Reason { code: string; label: string; requiresText: boolean }

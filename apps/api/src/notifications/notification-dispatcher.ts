@@ -104,10 +104,13 @@ export class NotificationDispatcher {
 
   private async stillRelevant(bookingId: string, rel: Record<string, any>): Promise<boolean> {
     const b = (await this.pool.query(
-      `SELECT b.status, b.booking_date::text AS date, s.code AS slot_code, b.confirmed_at FROM booking.bookings b JOIN master.slots s ON s.id = b.slot_id WHERE b.id = $1`, [bookingId])).rows[0];
+      `SELECT b.status, b.booking_date::text AS date, s.code AS slot_code, b.confirmed_at, b.checked_in_at FROM booking.bookings b JOIN master.slots s ON s.id = b.slot_id WHERE b.id = $1`, [bookingId])).rows[0];
     if (!b) return false;
     if (rel.kind === 'MEETING_REMINDER') {
       return b.status === 'CONFIRMED' && b.date === rel.date && b.slot_code === rel.slotCode && (b.confirmed_at ? new Date(b.confirmed_at).toISOString() : 'na') === rel.confirmedAt;
+    }
+    if (rel.kind === 'SLOT_ENDING_10_MIN') {
+      return b.status === 'CHECKED_IN' && !!b.checked_in_at && new Date(b.checked_in_at).toISOString() === rel.checkedInAt;
     }
     if (rel.kind === 'ALTERNATIVE_SLOT_EXPIRING') {
       const d = (await this.pool.query(

@@ -18,6 +18,8 @@ export const NOTICE_OPTIONS = [
   { minutes: 1440, label: '24 hours before' },
 ];
 export const OPEN_OPTIONS = ['09:00', '09:30', '10:00'];
+/** V0.5 grace choices (D12, R10). */
+export const GRACE_OPTIONS = [10, 15, 20, 30];
 export const CLOSE_OPTIONS = ['19:00', '19:30', '20:00'];
 
 /**
@@ -42,12 +44,19 @@ export class BookingSettingsService {
       noticeOptions: NOTICE_OPTIONS,
       officeHoursOptions: { open: OPEN_OPTIONS, close: CLOSE_OPTIONS },
       weekdays: WEEKDAYS,
+      reception: { lateArrivalGraceMinutes: await this.graceMinutes(), graceOptions: GRACE_OPTIONS, noShowMode: 'MANUAL' },
       slotTemplate: { cabins: (await this.availability.cabins()).map((c) => ({ code: c.code, name: c.name, capacityTotal: c.capacityTotal, hasPresentationScreen: c.hasPresentationScreen })), slots: await this.availability.slots(), nonBookable: await this.availability.nonBookable() },
     };
   }
 
+  private async graceMinutes(): Promise<number> {
+    return Number((await this.pool.query(`SELECT value FROM platform.system_settings WHERE key = 'late_arrival_grace_minutes'`)).rows[0]?.value ?? 15);
+  }
+
   async update(body: Record<string, unknown>, actor: StaffContext, meta: RequestMeta) {
     const before = await this.settings.booking();
+    const graceBefore = await this.graceMinutes();
+    let graceNext = graceBefore;
     const next: BookingSettings = { ...before };
     const errors: Record<string, string> = {};
     if (body.bookingWindowDays !== undefined) {
@@ -72,8 +81,15 @@ export class BookingSettingsService {
         errors.officeHours = 'Choose opening and closing times from the list';
       } else next.officeHours = { open: o.open as string, close: o.close as string };
     }
+    if (body.lateArrivalGraceMinutes !== undefined) {
+      const n = Number(body.lateArrivalGraceMinutes);
+      if (!GRACE_OPTIONS.includes(n)) errors.lateArrivalGraceMinutes = 'Choose one of the listed options';
+      else graceNext = n;
+    }
+    if (body.noShowMode !== undefined && body.noShowMode !== 'MANUAL') errors.noShowMode = 'No-show is manual in this phase';
     if (Object.keys(errors).length) throw new ApiError('VALIDATION_FAILED', { fields: errors });
     const map: Array<[string, unknown, unknown]> = [
+      ['late_arrival_grace_minutes', graceBefore, graceNext],
       ['booking_window_days', before.bookingWindowDays, next.bookingWindowDays],
       ['minimum_notice_minutes', before.minimumNoticeMinutes, next.minimumNoticeMinutes],
       ['working_days', before.workingDays, next.workingDays],

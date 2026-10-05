@@ -24,7 +24,7 @@ export class NotificationService {
   private async booking(client: PoolClient, id: string) {
     const { rows } = await client.query(
       `SELECT b.id, b.reference_id, b.status, b.booking_date::text AS date, b.requested_decision_maker AS dm, b.growth_partner_id, b.confirmed_at,
-              b.parent_booking_id, c.name AS cabin, s.code AS slot_code, to_char(s.start_time, 'HH24:MI') AS start, to_char(s.end_time, 'HH24:MI') AS "end",
+              b.parent_booking_id, b.checked_in_at, c.name AS cabin, s.code AS slot_code, to_char(s.start_time, 'HH24:MI') AS start, to_char(s.end_time, 'HH24:MI') AS "end",
               p.full_name AS partner_name, p.is_active_partner
          FROM booking.bookings b JOIN master.cabins c ON c.id = b.cabin_id JOIN master.slots s ON s.id = b.slot_id
          JOIN (SELECT id, full_name, status = 'ACTIVE' AS is_active_partner FROM partner.growth_partners) p ON p.id = b.growth_partner_id
@@ -150,6 +150,15 @@ export class NotificationService {
           if (m.byAdmin) specs.push({ ...base, event: 'BOOKING_CANCELLED_BY_SGK', recipients: [partner], vars: { ...v, reason: m.note ?? '' } });
           else specs.push({ ...base, event: 'BOOKING_CANCELLED', recipients: [partner, ...(await this.admins(client))], vars: v });
           break;
+        case 'BOOKING_CHECKED_IN':
+          await this.scheduleEndAlert(client, b); // no CHECKED_IN message (R18)
+          break;
+        case 'BOOKING_NO_SHOW':
+          specs.push({ ...base, event: 'NO_SHOW', recipients: [partner], vars: v });
+          break;
+        case 'MEETING_COMPLETED':
+          specs.push({ ...base, event: 'MEETING_COMPLETED', recipients: [partner], vars: v });
+          break;
         case 'BOOKING_MODIFIED':
           specs.push({ ...base, event: 'BOOKING_UPDATED_BY_SGK', recipients: [partner], vars: v });
           break;
@@ -174,6 +183,16 @@ export class NotificationService {
     await this.write(client, { event: 'MEETING_REMINDER', bookingId: b.id, partnerId: b.growth_partner_id, recipients: [{ audience: 'PARTNER', type: 'GROWTH_PARTNER', id: b.growth_partner_id }],
       vars: this.bookingVars(b) }, `booking:${b.id}:MEETING_REMINDER:${b.date}:${b.slot_code}:${confirmedAt}`, at,
       { kind: 'MEETING_REMINDER', date: b.date, slotCode: b.slot_code, confirmedAt });
+  }
+
+  /** R16/R17: partner alert at slot end − 10 min, only when checked in before that point. */
+  private async scheduleEndAlert(client: PoolClient, b: Record<string, any>): Promise<void> {
+    const at = new Date(istInstant(b.date, b.end).getTime() - 10 * 60_000);
+    if (at.getTime() <= this.clock.now().getTime() || !b.checked_in_at) return;
+    const checkedInAt = new Date(b.checked_in_at).toISOString();
+    await this.write(client, { event: 'SLOT_ENDING_10_MIN', bookingId: b.id, partnerId: b.growth_partner_id,
+      recipients: [{ audience: 'PARTNER', type: 'GROWTH_PARTNER', id: b.growth_partner_id }], vars: this.bookingVars(b) },
+      `booking:${b.id}:SLOT_ENDING_10_MIN:${checkedInAt}`, at, { kind: 'SLOT_ENDING_10_MIN', checkedInAt });
   }
 
   private async scheduleExpiryWarning(client: PoolClient, b: Record<string, any>, sg: Record<string, any>, vars: Vars): Promise<void> {

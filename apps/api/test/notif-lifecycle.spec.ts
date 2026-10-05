@@ -239,7 +239,9 @@ describe('Phase 9 — outbox lifecycle: rollback, dedupe, SKIPPED, retries, sche
 
   it('templates: allow-listed variables only; external drafts inactive and not production-approved (the database refuses activating them); read-only API', async () => {
     const t = (await A(app, s.admin).get('/api/v1/admin/notification-templates')).body;
-    expect(t.length).toBe(126);
+    const PHASE_10 = ['NO_SHOW', 'MEETING_COMPLETED', 'SLOT_ENDING_10_MIN']; // added by migration 0039 (Phase 10)
+    expect(t.filter((x: { event: string }) => !PHASE_10.includes(x.event)).length).toBe(126);
+    expect(t.filter((x: { event: string }) => PHASE_10.includes(x.event)).length).toBe(12);
     for (const x of t) for (const v of templateVariables(`${x.title} ${x.subject ?? ''} ${x.body}`)) expect(ALLOWED_VARS).toContain(v);
     expect(t.filter((x: { channel: string }) => x.channel !== 'IN_APP').every((x: { active: boolean; approvedForProduction: boolean }) => !x.active && !x.approvedForProduction)).toBe(true);
     await expect(pool.query(`UPDATE platform.notification_templates SET is_active = true WHERE channel = 'SMS'`)).rejects.toThrow(/tpl_external_inactive_in_phase9/);

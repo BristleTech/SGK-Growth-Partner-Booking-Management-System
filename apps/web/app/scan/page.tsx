@@ -5,6 +5,7 @@ import { AdminShell } from '../../components/AdminShell';
 import { ScanOutcome, ScanResult } from '../../components/ScanResult';
 import { ApiCallError } from '../../lib/api';
 import { verifyPass } from '../../lib/scan';
+import { rememberScan } from '../../lib/reception';
 
 /** Approved Phase 8 design: Staff · Scan QR pass (Admin and Reception, checkin.create). Verification only. */
 function Scan({ staffName }: { staffName: string }) {
@@ -30,7 +31,9 @@ function Scan({ staffName }: { staffName: string }) {
     busy.current = true;
     setMsg(null);
     try {
-      setResult(await verifyPass(payload));
+      const r = await verifyPass(payload);
+      if (r.kind === 'VALID') rememberScan(r.booking.referenceId, payload); // check-in after this scan records QR_SCAN
+      setResult(r);
       stop();
     } catch (e) {
       setMsg(e instanceof ApiCallError ? e.message : 'Something went wrong. Try again.');

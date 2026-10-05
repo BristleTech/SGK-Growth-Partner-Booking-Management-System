@@ -340,3 +340,19 @@ tr.sel td { background: var(--brand-primary-soft); }
 .log-counts { display: flex; flex-wrap: wrap; gap: 10px; }
 .log-counts div { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: #fff; min-width: 120px; }
 .log-counts b { font-size: 22px; }
+
+/* ---- Phase 10: Reception ---- */
+.lanes { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.lanes > section { flex: 1 1 320px; min-width: 0; display: grid; gap: 12px; }
+.lane-title { margin: 0; font-size: 16px; font-weight: 700; display: flex; gap: 8px; align-items: center; }
+.lane-title span { font-size: 13px; padding: 2px 8px; border-radius: 999px; background: var(--bg-secondary); color: var(--text-secondary); font-weight: 600; }
+.rc { background: #fff; border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: 14px; display: grid; gap: 10px; }
+.rc .top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.rc .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.rc .left { font-size: 14px; color: var(--text-secondary); }
+.rc .left.alert { color: #8A5E00; font-weight: 600; }
+.rc .left.over { color: #C40D0D; font-weight: 600; }
+.handover { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: #FFF7E4; }
+.handover .cn { display: block; font-family: 'Marcellus', Georgia, serif; font-size: 22px; line-height: 26px; letter-spacing: .06em; color: var(--brand-primary); }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
+.check input { width: 20px; height: 20px; margin-top: 2px; }
