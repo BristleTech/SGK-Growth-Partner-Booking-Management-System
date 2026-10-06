@@ -38,8 +38,15 @@ jobs:
       - run: npm run build
 
   e2e:
+    # Phase 12 (T8 = C): 3 browsers x 4 approved viewports = 12 jobs, each with its own fresh database.
+    name: e2e (${{ matrix.browser }} ${{ matrix.viewport }})
     runs-on: ubuntu-latest
     needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox]
+        viewport: [1366x768, 1440x900, 834x1112, 390x844]
     services:
       postgres:
         image: postgres:16
@@ -87,7 +94,16 @@ jobs:
       - run: npm run create-first-admin --workspace apps/api -- --name "E2E Admin" --email e2e.admin@sgk.test
       - run: npm run build
       - run: (cd apps/api && node dist/src/main.js &) && (cd apps/api && node dist/src/worker.js &) && (cd apps/web && npx next start -p 3000 &) && sleep 8
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
         working-directory: apps/web
-      - run: npx playwright test --project=desktop
+      - run: npx playwright test --project=${{ matrix.browser }}-${{ matrix.viewport }}
         working-directory: apps/web
+      - name: Keep the report, screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ matrix.browser }}-${{ matrix.viewport }}
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 14
