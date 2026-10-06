@@ -7,7 +7,16 @@ const nextConfig = {
   // Phase 8: pages that carry or show a QR pass never send their address to other sites (no referrer leakage).
   async headers() {
     const noReferrer = [{ key: 'Referrer-Policy', value: 'no-referrer' }];
+    // Phase 12 (TS §37 "secure HTTP headers"): baseline headers on every page; the QR pages below keep no-referrer.
+    const baseline = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), payment=()' },
+      ...(process.env.COOKIE_SECURE === 'true' ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
+    ];
     return [
+      { source: '/((?!api/).*)', headers: baseline }, // API responses carry their own headers (the KYC viewer frames same-site)
       { source: '/p/:code*', headers: noReferrer },
       { source: '/scan', headers: noReferrer },
       { source: '/bookings/:ref/pass', headers: noReferrer },

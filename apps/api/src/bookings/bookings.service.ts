@@ -30,17 +30,18 @@ export class BookingsService {
     private readonly audit: AuditService,
   ) {}
 
-  private async options(listKey: string) {
-    const { rows } = await this.pool.query(
+  private async options(listKey: string, q: Pool | PoolClient = this.pool) {
+    const { rows } = await q.query(
       `SELECT code, label, requires_text, requires_presentation_screen FROM master.reference_options WHERE list_key = $1 AND is_active`, [listKey]);
     return new Map(rows.map((r) => [r.code as string, r]));
   }
 
   /** Field checks that need no database lock (P5-1, P5-2, P5-4, C25, C27, C47). */
-  async validate(body: Record<string, unknown>, partnerMobile: string) {
+  /** `q`: pass the caller's transaction client when called inside a transaction (Phase 12, D-05: no second pool connection). */
+  async validate(body: Record<string, unknown>, partnerMobile: string, q: Pool | PoolClient = this.pool) {
     const errors: Record<string, string> = {};
-    const purposes = await this.options('MEETING_PURPOSE');
-    const specials = await this.options('SPECIAL_REQUIREMENT');
+    const purposes = await this.options('MEETING_PURPOSE', q);
+    const specials = await this.options('SPECIAL_REQUIREMENT', q);
 
     const rawGuests = Array.isArray(body.guests) ? body.guests : [];
     const guests: GuestInput[] = [];

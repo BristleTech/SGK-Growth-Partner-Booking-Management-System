@@ -102,7 +102,7 @@ export class AdminOperationsService {
         specialRequirements: body.specialRequirements ?? before.specialRequirements,
         specialInstructions: 'specialInstructions' in body ? body.specialInstructions : before.specialInstructions,
       };
-      const v = await this.bookings.validate(merged, partner.mobile_e164);
+      const v = await this.bookings.validate(merged, partner.mobile_e164, client); // inside the transaction: same connection (D-05)
       // Head-count and Surya-only rule against the booking's cabin, and a suggested cabin if one is held.
       const cabins = (await client.query(
         `SELECT DISTINCT c.capacity_total, c.has_presentation_screen FROM booking.booking_resources r JOIN master.cabins c ON c.id = r.cabin_id WHERE r.booking_id = $1 AND r.active`, [id])).rows;
