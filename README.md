@@ -1,3 +1,6 @@
+# SGK-Growth-Partner-Booking-Management-System
+SGK Growth Partner onboarding, booking and management platform
+
 # SGK Growth Partner Booking Management System
 
 Cabin booking platform for Shri Gurukeshav Projects' Growth Partners.
