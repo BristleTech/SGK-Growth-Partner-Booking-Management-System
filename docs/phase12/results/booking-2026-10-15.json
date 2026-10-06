@@ -1,0 +1,1 @@
+{"scenario":"booking","base":"http://localhost:4000","workers":20,"seconds":1,"at":"2026-10-06T10:29:56.265Z","results":[{"name":"hold (simultaneous)","requests":20,"rps":20,"errors":0,"p50":305,"p95":374,"max":374},{"name":"submit (simultaneous)","requests":20,"rps":20,"errors":0,"p50":634,"p95":760,"max":760}],"bookingsCreated":20,"date":"2026-10-15"}
