@@ -109,7 +109,7 @@ describe('Phase 12 — security', () => {
 
   it('no secrets or keys committed to the repository', () => {
     const root = join(__dirname, '../../..');
-    const out = execSync(`git -C "${root}" grep -nIE "(BEGIN (RSA|EC|OPENSSH) PRIVATE KEY|AKIA[0-9A-Z]{16}|xox[baprs]-|ghp_[A-Za-z0-9]{30,}|sk_live_|QR_SIGNING_KEYS=1:[A-Za-z0-9+/]{20})" -- . ':!*.md' || true`).toString();
+    const out = execSync(`git -C "${root}" grep -nIE "(BEGIN (RSA|EC|OPENSSH) PRIVATE KEY|AKIA[0-9A-Z]{16}|xox[baprs]-|ghp_[A-Za-z0-9]{30,}|sk_live_|QR_SIGNING_KEYS=1:[A-Za-z0-9+/]{20})" -- . ':!*.md' ':!apps/api/test/security.spec.ts' || true`).toString(); // this file holds the search patterns themselves
     expect(out.trim()).toBe('');
   });
 

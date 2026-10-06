@@ -3,11 +3,28 @@ import { ApiError } from '../errors/api-error';
 import { revokeActivePass } from '../qr/qr-lifecycle';
 
 /** Locks one booking row for the rest of the transaction and returns it (with its date as text). */
+/**
+ * Phase 12 (D-07): lock a booking row together with its reschedule ancestors, ALWAYS ORIGINAL FIRST.
+ * Cancelling an original locks original → reschedule; confirming or closing a reschedule also touches its original.
+ * Locking the ancestors first everywhere gives one lock order, so these can no longer deadlock.
+ * Returns the locked row (id, status, reference_id) or undefined.
+ */
+export async function lockBookingRow(client: PoolClient, bookingId: string): Promise<{ id: string; status: string; reference_id: string } | undefined> {
+  const chain: string[] = [];
+  let cur: string | null = (await client.query('SELECT parent_booking_id FROM booking.bookings WHERE id = $1', [bookingId])).rows[0]?.parent_booking_id ?? null;
+  while (cur && chain.length < 20) {
+    chain.unshift(cur);
+    cur = (await client.query('SELECT parent_booking_id FROM booking.bookings WHERE id = $1', [cur])).rows[0]?.parent_booking_id ?? null;
+  }
+  for (const a of chain) await client.query('SELECT id FROM booking.bookings WHERE id = $1 FOR UPDATE', [a]);
+  return (await client.query('SELECT id, status, reference_id FROM booking.bookings WHERE id = $1 FOR UPDATE', [bookingId])).rows[0];
+}
+
 export async function lockBooking(client: PoolClient, bookingId: string) {
   // Lock the booking row on its own first. Locking inside a join (FOR UPDATE OF b) re-checks the join against the
   // OLD cabin/slot rows when another transaction changed them meanwhile, and would wrongly find nothing.
-  const locked = await client.query('SELECT id FROM booking.bookings WHERE id = $1 FOR UPDATE', [bookingId]);
-  if (!locked.rows[0]) throw new ApiError('NOT_FOUND');
+  const locked = await lockBookingRow(client, bookingId);
+  if (!locked) throw new ApiError('NOT_FOUND');
   const { rows } = await client.query(
     `SELECT b.*, b.booking_date::text AS date_text, c.code AS cabin_code, c.capacity_total, c.has_presentation_screen,
             s.code AS slot_code, to_char(s.start_time, 'HH24:MI') AS slot_start

@@ -112,6 +112,31 @@ describe('Phase 12 — stress concurrency', () => {
     expect(Number((await pool.query(`SELECT count(*) FROM booking.bookings WHERE parent_booking_id = $1`, [o.id])).rows[0].count)).toBe(1);
   });
 
+  it('D-07: confirm-reschedule vs cancel-original, 20 rounds: never a deadlock or 500, always a consistent result', async () => {
+    const cabins = ['CAB-LOTUS', 'CAB-NANDI', 'CAB-VAJRA', 'CAB-AAKASH', 'CAB-SURYA'];
+    const slots = ['SGK-01', 'SGK-02', 'SGK-03', 'SGK-04'];
+    const statuses: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const cab = cabins[i % 5];
+      const sl = slots[Math.floor(i / 5)];
+      const o = await confirmed(app, pool, s, { date: '2026-12-21', cabinCode: cab, slotCode: sl, dm: 'NONE' });
+      const h = await api(app, o.p.jar).post('/api/v1/booking-holds', { date: '2026-12-22', cabinCode: cab, slotCode: sl });
+      const child = await api(app, o.p.jar).post(`/api/v1/bookings/${o.ref}/reschedule`, { holdId: h.body.holdId });
+      const cid = (await pool.query('SELECT id FROM booking.bookings WHERE reference_id = $1', [child.body.referenceId])).rows[0].id;
+      const [conf, canc] = await Promise.all([
+        A(app, s.admin).post(`/api/v1/admin/bookings/${cid}/confirm`, { verified: true }),
+        api(app, o.p.jar).post(`/api/v1/bookings/${o.ref}/cancel`),
+      ]);
+      expect([i, conf.status < 500, canc.status < 500]).toEqual([i, true, true]);
+      const st = (await pool.query('SELECT (SELECT status FROM booking.bookings WHERE id = $1) AS o, (SELECT status FROM booking.bookings WHERE id = $2) AS c', [o.id, cid])).rows[0];
+      // either the reschedule was confirmed first (original RESCHEDULED, then the cancel is refused)
+      // or the original was cancelled first (both cancelled, then the confirm is refused)
+      expect([['RESCHEDULED', 'CONFIRMED'], ['CANCELLED', 'CANCELLED']]).toContainEqual([st.o, st.c]);
+      statuses.push(`${st.o}/${st.c}`);
+    }
+    expect(statuses).toHaveLength(20);
+  });
+
   it('5 dispatchers clear 2,000 due notifications: each sent once, none failed', async () => {
     const src = (await pool.query(`SELECT * FROM platform.notifications WHERE channel = 'IN_APP' LIMIT 1`)).rows[0];
     await pool.query(

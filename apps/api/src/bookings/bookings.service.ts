@@ -11,6 +11,7 @@ import { maskMobile, normaliseIndianMobile } from '../common/mobile';
 import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { ensureActivePartner } from '../partners/active-partner';
+import { lockBookingRow } from '../workflow/workflow-common';
 import { bookingView } from '../workflow/booking-view';
 import { cancelWithCascade } from '../workflow/workflow-common';
 import { CELL_LOCK_SQL, DECISION_MAKERS, PARTNER_CANCELLABLE, cellTakenInTx, loadBookingRules, partnerDayLockKey, partnerDayTakenInTx } from './booking-rules';
@@ -304,7 +305,7 @@ export class BookingsService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const locked = (await client.query('SELECT id, status, reference_id FROM booking.bookings WHERE id = $1 FOR UPDATE', [b.id])).rows[0];
+      const locked = (await lockBookingRow(client, b.id))!; // D-07: original before reschedule, one lock order
       if (locked.status !== b.status) throw new ApiError('INVALID_STATE_TRANSITION');
       // P7-13 = A: a pending reschedule of this booking is cancelled with it; T19 for a reschedule booking.
       await cancelWithCascade(client, locked, { type: 'GROWTH_PARTNER', id: partnerId }, this.clock.now(), { code: null, note: null }, this.audit,

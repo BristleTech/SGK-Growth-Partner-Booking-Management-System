@@ -4,7 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import { CLOCK, Clock } from '../availability/clock';
 import { PG_POOL } from '../database/database.module';
 import { EXPIRES_AT_SLOT_START } from '../bookings/booking-rules';
-import { restoreOriginalIfReschedule } from '../workflow/workflow-common';
+import { lockBookingRow, restoreOriginalIfReschedule } from '../workflow/workflow-common';
 
 /**
  * Background jobs (TS §30, Schema V1.2 §26). Safe to run repeatedly: each run only touches rows that still
@@ -41,6 +41,7 @@ export class JobsService {
       const client = await this.pool.connect();
       try {
         await client.query('BEGIN');
+        await lockBookingRow(client, b.id); // D-07: original before reschedule, one lock order
         const upd = await client.query(
           `UPDATE booking.bookings SET status = 'EXPIRED', expired_at = $2, version = version + 1, updated_at = now() WHERE id = $1 AND status = $3 RETURNING id`,
           [b.id, now, b.status],
@@ -85,7 +86,7 @@ export class JobsService {
       const client = await this.pool.connect();
       try {
         await client.query('BEGIN');
-        const b = (await client.query(`SELECT reference_id, status FROM booking.bookings WHERE id = $1 FOR UPDATE`, [r.booking_id])).rows[0];
+        const b = await lockBookingRow(client, r.booking_id); // D-07: original before reschedule, one lock order
         if (b?.status === 'NEW_SLOT_SUGGESTED') {
           await client.query(`UPDATE booking.bookings SET status = 'EXPIRED', expired_at = $2, version = version + 1, updated_at = now() WHERE id = $1`, [r.booking_id, now]);
           await client.query(`UPDATE booking.booking_resources SET active = false, released_at = $2, release_reason = 'EXPIRED' WHERE booking_id = $1 AND active`, [r.booking_id, now]);

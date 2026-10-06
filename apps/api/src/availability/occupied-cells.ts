@@ -22,6 +22,10 @@ export interface OccupiedCellsSource {
   occupiedOn(date: string): Promise<Map<string, OccupiedCell>>;
   /** True when one-booking-per-day applies and the partner already has a booking that day. */
   partnerDayTaken(partnerId: string, date: string, excludeBookingId?: string | null): Promise<boolean>;
+  /** Optional batch form of occupiedOn for a date range (Phase 12, D-06: same rows, one query). */
+  occupiedBetween?(from: string, to: string): Promise<Map<string, OccupiedCell>>;
+  /** Optional batch form of partnerDayTaken for a date range: the dates the partner already has taken. */
+  partnerDaysTaken?(partnerId: string, from: string, to: string): Promise<Set<string>>;
 }
 
 export const OCCUPIED_CELLS = Symbol('OCCUPIED_CELLS');
