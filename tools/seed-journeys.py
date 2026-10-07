@@ -89,11 +89,18 @@ def bk(p,date,cab,slot,dm): ref=book(P[p],date,cab,slot,dm,str(next(g))); return
 conf=lambda i: admin.req('POST',f'/admin/bookings/{i}/confirm',{'verified':True})
 ok={'photoIdVerified':True,'cabinReady':True,'method':'MANUAL_SEARCH','guestsPresent':1}
 # today (meeting day): A, B completed; C stays confirmed
-rA,iA=bk('A',T,'CAB-LOTUS','SGK-06','NONE'); rB,iB=bk('B',T,'CAB-NANDI','SGK-06','NONE'); rC,iC=bk('C',T,'CAB-VAJRA','SGK-07','NONE')
-for i in (iA,iB,iC): conf(i)
-REC.req('POST',f'/reception/bookings/{iA}/check-in',ok); REC.req('POST',f'/reception/bookings/{iB}/check-in',ok)
-REC.req('POST',f'/reception/bookings/{iA}/complete',{'outcomeCode':'POSITIVE_NEXT_STEP','followUpRequired':True,'followUpDate':D3,'followUpOwnerCode':'RELATIONSHIP_MANAGER'})
-REC.req('POST',f'/reception/bookings/{iB}/complete',{'outcomeCode':'OTHER','notes':'Smoke private note'})
+# Today's meetings (check-in and completion need the meeting day). Slots 5 pm (SGK-06) and 6 pm (SGK-07) must still be
+# bookable; later in the day this part is skipped (correct behaviour: a started slot cannot be booked).
+ist_now=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5,minutes=30)))
+rA=rB=rC=None
+if datetime.date.today().weekday()!=6 and ist_now.hour<17:
+    rA,iA=bk('A',T,'CAB-LOTUS','SGK-06','NONE'); rB,iB=bk('B',T,'CAB-NANDI','SGK-06','NONE'); rC,iC=bk('C',T,'CAB-VAJRA','SGK-07','NONE')
+    for i in (iA,iB,iC): conf(i)
+    REC.req('POST',f'/reception/bookings/{iA}/check-in',ok); REC.req('POST',f'/reception/bookings/{iB}/check-in',ok)
+    REC.req('POST',f'/reception/bookings/{iA}/complete',{'outcomeCode':'POSITIVE_NEXT_STEP','followUpRequired':True,'followUpDate':D3,'followUpOwnerCode':'RELATIONSHIP_MANAGER'})
+    REC.req('POST',f'/reception/bookings/{iB}/complete',{'outcomeCode':'OTHER','notes':'Smoke private note'})
+else:
+    print('Skipping today\'s check-in/completion journeys: today\'s 5 pm and 6 pm slots are no longer bookable.')
 # day 1
 r1,i1=bk('A',D1,'CAB-AAKASH','SGK-02','CEO'); admin.req('POST',f'/admin/bookings/{i1}/route',{}); L['CEO'].req('POST',f'/leadership/requests/{i1}/approve',{}); conf(i1)
 r2,i2=bk('B',D1,'CAB-LOTUS','SGK-03','MD'); admin.req('POST',f'/admin/bookings/{i2}/route',{}); L['MD'].req('POST',f'/leadership/requests/{i2}/reject',{'reasonCode':'SCHEDULE_CONFLICT'})
@@ -110,4 +117,4 @@ ic=idref(admin,ch['referenceId']); conf(ic)
 admin.req('POST','/admin/cabin-blocks',{'date':D4,'cabinCode':'CAB-SURYA','slotCode':'SGK-07','reasonCode':'MAINTENANCE'})
 admin.req('POST','/admin/holidays',{'date':D5,'name':'Smoke holiday'})
 
-print('Seeded:', json.dumps({'today': T, 'refs': [rA, rB, rC, r1, r2, r3, r4, r5, r6, r7, ch['referenceId']]}))
+print('Seeded:', json.dumps({'today': T, 'refs': [x for x in [rA, rB, rC, r1, r2, r3, r4, r5, r6, r7, ch['referenceId']] if x]}))
