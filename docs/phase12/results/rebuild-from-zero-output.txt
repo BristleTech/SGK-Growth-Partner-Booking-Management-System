@@ -1,0 +1,35 @@
+NOTICE:  database "sgk_rebuild" does not exist, skipping
+tables before: 0
+applied 0041_reporting_indexes.sql
+applied 0042_job_runs.sql
+migrations recorded: 42
+seed: cabins=5 slots=7 cells/day=35
+First Admin created (570cf6a1-e344-43ed-a39d-d4e4254f8dbf). Sign in at /staff/login and set up the authenticator app.
+database already up to date
+re-running migrations: no change
+PASS  DI-01      0  duplicate active cabin-slot resources
+PASS  DI-02      0  open bookings for inactive Growth Partners
+PASS  DI-03      0  bookings without required guest data
+PASS  DI-04      0  invalid decision-maker routes
+PASS  DI-05      0  BDM requests decided by MD or CEO
+PASS  DI-06      0  unauthorised leadership decisions (decider role ≠ requested role)
+PASS  DI-07      0  Admin confirmations before required leadership approval
+PASS  DI-08      0  active bookings on blocked cabin-slots
+PASS  DI-09      0  malformed Booking Reference IDs
+PASS  DI-10      0  malformed GP IDs (or Active partner without one)
+PASS  DI-11      0  confirmed bookings without auditable confirmation
+PASS  DI-12      0  resources not released after cancellation / expiry / closure
+PASS  DI-13      0  head-count over cabin capacity
+PASS  DI-18      0  Rescheduled bookings without a confirmed successor
+PASS  DI-20      0  more than one booking per partner per day
+PASS  QR-1       0  active QR pass on a booking that is not Confirmed
+PASS  QR-2       0  bookings with more than one active QR pass
+PASS  NTF-1      0  duplicate notification keys
+PASS  NTF-2      0  external notifications not SKIPPED (Phase 9: no providers)
+PASS  NTF-3      0  notifications with a provider message id
+PASS  RCP-1      0  CHECKED_IN / COMPLETED without a check-in record
+PASS  RCP-2      0  COMPLETED without an outcome
+PASS  RCP-3      0  NO_SHOW without who / when
+PASS  SEED-1     0  master data not exactly 5 cabins × 7 slots (35 per day)
+integrity on rebuilt database: all rules 0
+migration files: 42 checked, all byte-identical (0001-0039 vs b2b56e5, 0040-0042 vs 7b72de3)
