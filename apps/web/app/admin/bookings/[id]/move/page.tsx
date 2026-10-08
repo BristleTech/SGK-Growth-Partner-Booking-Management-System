@@ -8,6 +8,7 @@ import { DM_LABEL, LEADER_NAME, STATUS_LABEL } from '../../../../../lib/booking'
 import { shortDay } from '../../../../../lib/ops';
 import { clock12, longDate } from '../../../../../lib/time';
 import { WorkflowBooking } from '../../../../../lib/workflow';
+import { TableScroll } from '../../../../../components/TableScroll';
 
 interface Opt { date: string; cabinCode: string; cabinName: string; slotCode: string; start: string; end: string }
 const CABINS: Array<[string, string]> = [['CAB-LOTUS', 'Lotus'], ['CAB-NANDI', 'Nandi'], ['CAB-VAJRA', 'Vajra'], ['CAB-AAKASH', 'Aakash'], ['CAB-SURYA', 'Surya']];
@@ -81,7 +82,7 @@ function Move() {
             <span className="label">Date</span>
             <div className="chips">{dates.map((d) => <button type="button" key={d.date} className={`chip${date === d.date ? ' on' : ''}`} aria-pressed={date === d.date} onClick={() => choose(d.date)}>{shortDay(d.date)}<small>{d.date === b.date ? 'Current date' : `${d.count} free`}</small></button>)}</div>
             <span className="label">{date ? shortDay(date) : ''} · fits 1 + {b.guestCount} guests · shown only where the booking’s rules pass</span>
-            <div className="table-wrap">
+            <TableScroll label="Choose the new cabin and slot">
               <div className="movegrid">
                 <div />
                 {CABINS.map(([c, n]) => <div key={c} className="h">{n}{c === 'CAB-SURYA' ? ' · screen' : ''}</div>)}
@@ -98,7 +99,7 @@ function Move() {
                   </div>
                 ))}
               </div>
-            </div>
+            </TableScroll>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }} className="help"><span>Available = selectable</span><span>Dashed = unavailable</span><span>Blue = current cell</span></div>
           </section>
         </div>

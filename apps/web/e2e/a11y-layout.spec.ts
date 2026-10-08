@@ -85,6 +85,19 @@ test('Admin screens', async ({ browser }) => {
   const a = await staff(browser, process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test', process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1', ADMIN_SECRET);
   for (const u of ['/admin', '/admin/bookings', '/admin/calendar', '/admin/partners', '/admin/guests', '/admin/settings', '/admin/inbox', '/admin/notifications',
     '/admin/reports', '/admin/audit', '/admin/system', '/admin/bookings/new', '/reception', '/scan']) { await a.goto(u); await check(a, `admin ${u}`); }
+  // D-13: the Cabin calendar has its page heading (visually hidden, approved prototype wording)
+  await a.goto('/admin/calendar');
+  await expect(a.getByRole('heading', { level: 1 })).toHaveText(/^Cabin calendar · /);
+  // D-14: the bookings table's scroll area is a named Tab stop; where it scrolls, the arrow keys scroll it
+  await a.goto('/admin/bookings');
+  const region = a.getByRole('region', { name: 'Booking requests' });
+  await expect(region).toHaveAttribute('tabindex', '0');
+  await region.focus();
+  await expect(region).toBeFocused();
+  if (await region.evaluate((el) => el.scrollWidth > el.clientWidth)) {
+    await a.keyboard.press('ArrowRight');
+    await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  }
   // accounts for the Reception and leader checks below
   await a.request.post('/api/v1/admin/staff', { headers: { 'X-CSRF-Token': await csrf(a) }, data: { fullName: 'E2E Reception 12', email: REC.email, role: 'RECEPTION', password: REC.password } });
   if (!existsSync(MD.secret)) await a.request.post('/api/v1/admin/staff', { headers: { 'X-CSRF-Token': await csrf(a) }, data: { fullName: 'E2E MD', email: MD.email, role: 'MD', password: MD.password } });
@@ -103,15 +116,32 @@ test('keyboard only: a partner signs in using only the keyboard; focus is always
   await page.keyboard.press('Tab');
   let found = false;
   for (let i = 0; i < 15 && !found; i++) {
-    found = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('autocomplete') === 'tel' || (document.activeElement as HTMLInputElement | null)?.type === 'tel');
+    // the focused element is the field labelled "Mobile number" (autocomplete is tel-national, numeric keypad)
+    found = await page.evaluate(() => ((document.activeElement as HTMLInputElement | null)?.labels?.[0]?.textContent ?? '').startsWith('Mobile number'));
     if (!found) await page.keyboard.press('Tab');
   }
   expect(found, 'the mobile-number field is reachable with Tab').toBe(true);
-  const outline = await page.evaluate(() => { const s = getComputedStyle(document.activeElement as Element); return `${s.outlineStyle}|${s.outlineWidth}|${s.boxShadow}`; });
+  // the focus ring is on the focused field itself or, for fields with a prefix (+91), on its .input-group wrapper
+  const outline = await page.evaluate(() => {
+    const el = document.activeElement as Element;
+    const ring = (e: Element) => { const s = getComputedStyle(e); return `${s.outlineStyle}|${s.outlineWidth}|${s.boxShadow}`; };
+    const own = ring(el);
+    const wrap = el.closest('.input-group');
+    return own !== 'none|0px|none' || !wrap ? own : ring(wrap);
+  });
   expect(outline, 'the focused field shows a visible focus indicator').not.toBe('none|0px|none');
   await page.keyboard.type(mobile);
   const code = await newOtpAfter(page, mobile, () => page.keyboard.press('Enter'));
-  await expect(page.getByLabel('Digit 1')).toBeFocused();
+  // the code screen (approved design) does not auto-focus; a keyboard user Tabs to the first code box
+  await expect(page.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
+  let onDigit1 = false;
+  for (let i = 0; i < 15 && !onDigit1; i++) {
+    await page.keyboard.press('Tab');
+    onDigit1 = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Digit 1');
+  }
+  expect(onDigit1, 'the first code box is reachable with Tab').toBe(true);
+  expect(await page.evaluate(() => { const s = getComputedStyle(document.activeElement as Element); return `${s.outlineStyle}|${s.outlineWidth}|${s.boxShadow}`; }),
+    'the focused code box shows a visible focus indicator').not.toBe('none|0px|none');
   await page.keyboard.type(code!);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminShell } from '../../../components/AdminShell';
 import { api } from '../../../lib/api';
+import { TableScroll } from '../../../components/TableScroll';
 
 interface Row { id: string; createdAt: string; event: string; channel: string; status: string; skipReason: string | null; attempts: number; failureReason: string | null; recipient: { type: string; name: string | null }; referenceId: string | null }
 interface Detail {
@@ -53,7 +54,7 @@ function Log() {
               <select id="fc" className="input" value={f.channel} onChange={(e) => set('channel', e.target.value)}><option value="">All channels</option>{Object.entries(CH).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
             <div className="field" style={{ flex: 1, minWidth: 220 }}><label className="label" htmlFor="fq">Booking Reference or recipient</label><input id="fq" className="input" value={f.q} onChange={(e) => set('q', e.target.value)} /></div>
           </div>
-          <div className="table-wrap">
+          <TableScroll label="Notification log">
             <table className="list" style={{ minWidth: 860 }}>
               <thead><tr><th>Created</th><th>Event</th><th>Recipient</th><th>Channel</th><th>Status</th><th>Attempts</th><th>Booking</th><th /></tr></thead>
               <tbody>
@@ -72,7 +73,7 @@ function Log() {
                 {!data.items.length && <tr><td colSpan={8} className="center" style={{ padding: 24 }}>No notifications match.</td></tr>}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <span className="help">Showing {data.total ? (page - 1) * data.pageSize + 1 : 0}–{to} of {data.total.toLocaleString('en-IN')} · newest first</span>
             <div style={{ display: 'flex', gap: 8 }}>

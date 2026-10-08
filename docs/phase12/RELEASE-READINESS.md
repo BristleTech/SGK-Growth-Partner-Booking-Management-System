@@ -35,8 +35,8 @@ confirm-vs-cancel deadlock · D-08 S2 sessions ended after 15 minutes · plus 3 
 
 1. **Browser matrix + accessibility in GitHub CI** — push `phase12/release-testing` (not `main`). Phase 7–11 browser tests
    have never run; failures are expected and will be fixed within Phase 12 scope. Sign-in root cause fixed (test
-   infrastructure); D-10 and D-12 fixed, D-11 fixed except QR-revocation reason wording (unresolved), D-09 logged,
-   new D-13/D-14 (accessibility) and D-15 (suspected) logged: see `E2E-FINDINGS.md`.
+   infrastructure); D-10, D-12, D-13, D-14 fixed; D-15 closed as a test race; D-11 fixed except QR-revocation reason
+   wording (unresolved); D-09 logged. Local Chromium 4 viewports: 35/35 each, 0 axe serious/critical: see `E2E-FINDINGS.md`.
 2. **Rate limiting** — founder decision B: hosting edge (reverse proxy / WAF), Phase 14; required before production security sign-off.
 3. **4 moderate dependency issues** — NestJS 10 → 11+ major upgrade: founder decision (not release-blocking under criterion 9).
 4. **Load results are sandbox-indicative** — Phase 13 staging load/soak tests are binding.

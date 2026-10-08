@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AdminShell } from '../../../components/AdminShell';
 import { api, ApiCallError } from '../../../lib/api';
 import { addDays, clock12, istToday, longDate } from '../../../lib/time';
+import { TableScroll } from '../../../components/TableScroll';
 
 interface Block { id: string; reasonCode: string; reasonLabel: string; note: string | null; createdByName: string; createdAt: string }
 interface Cell { cabinCode: string; state: 'AVAILABLE' | 'BLOCKED' | 'PAST' | 'ON_HOLD' | 'PENDING' | 'CONFIRMED' | 'BOOKED'; block: Block | null; booking: { referenceId: string | null; partnerName: string | null; suggestedSlot?: boolean } | null }
@@ -60,6 +61,8 @@ function Calendar({ canBlock }: { canBlock: boolean }) {
 
   return (
     <>
+      {/* Phase 12 (D-13): the page heading, visually hidden as in the approved prototype ("Cabin calendar · <date>") */}
+      <h1 className="sr-only">Cabin calendar · {longDate(date)}</h1>
       <div className="calnav">
         <button className="iconbtn" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}>‹</button>
         <div className="title"><b>{longDate(date)}</b><span className="help">{sub}</span></div>
@@ -88,7 +91,7 @@ function Calendar({ canBlock }: { canBlock: boolean }) {
             </div>
           </section>
           <section className="panel">
-            <div className="table-wrap">
+            <TableScroll label={`Cabin calendar · ${longDate(date)}`}>
               <table className="matrix">
                 <thead>
                   <tr><th className="slot">Slot</th>{day.cabins.map((c) => <th key={c.code}>{c.name}{c.hasPresentationScreen ? ' · screen' : ''}</th>)}</tr>
@@ -131,7 +134,7 @@ function Calendar({ canBlock }: { canBlock: boolean }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
             <div className="legend">
               <span><i className="swatch" style={{ background: '#fff', borderColor: '#9BC36A' }} />Available</span>
               <span><i className="swatch" style={{ background: '#E8EEDD', borderColor: '#304C0F' }} />On hold</span>

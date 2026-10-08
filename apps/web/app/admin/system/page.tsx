@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { AdminShell } from '../../../components/AdminShell';
 import { api } from '../../../lib/api';
 import { longDate } from '../../../lib/time';
+import { TableScroll } from '../../../components/TableScroll';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ST: Record<string, [string, string]> = { OK: ['OK', 'badge-ok'], LATE: ['Late', 'badge-pending'], FAILING: ['Failing', 'badge-bad'] };
@@ -31,13 +32,13 @@ function Health() {
       {bad.length > 0 && <div className="banner banner-error"><b>{bad.length} job{bad.length > 1 ? 's' : ''} need{bad.length > 1 ? '' : 's'} attention.</b> {bad.map((j: any) => `${j.label} is ${ST[j.status][0].toLowerCase()}`).join('; ')}.</div>}
       <section className="panel">
         <h2 className="section-title">Background jobs</h2>
-        <div className="table-wrap"><table className="list" style={{ minWidth: 880 }}>
+        <TableScroll label="Background jobs"><table className="list" style={{ minWidth: 880 }}>
           <thead><tr><th>Job</th><th>Expected</th><th>Last run</th><th>Last success</th><th>Runs · 24 h</th><th>Failures · 24 h</th><th>Status</th></tr></thead>
           <tbody>{h.jobs.map((j: any) => (
             <tr key={j.job} className={j.status !== 'OK' ? 'sel' : ''}><td><b>{j.label}</b></td><td>{every(j.everyMs)}</td><td style={{ fontFamily: 'var(--font-mono)' }}>{t(j.lastRun)}</td>
               <td style={{ fontFamily: 'var(--font-mono)' }}>{t(j.lastSuccess)}</td><td>{j.runs24h.toLocaleString('en-IN')}</td><td>{j.failures24h}</td><td><span className={`badge ${ST[j.status][1]}`}>{ST[j.status][0]}</span></td></tr>
           ))}</tbody>
-        </table></div>
+        </table></TableScroll>
       </section>
       <div className="lanes">
         <section className="panel">

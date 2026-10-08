@@ -40,9 +40,9 @@ bookable today (runs were after office hours IST).
 | D-10 | S2 accessibility | **Fixed** | `/book` date calendar: `role="grid"` held buttons directly (axe `aria-required-children`, critical). Now grid > row (7 column headers) > rows of gridcells, each holding the date button; same 7-column layout, cells and gaps. Tab still reaches every bookable date; arrow keys also move between bookable dates (←/→ day, ↑/↓ week); Enter chooses. axe: 0 serious/critical on `/book` at all four viewports; regression test `a11y-layout.spec.ts` "/book date calendar". |
 | D-11 | S3 | **Fixed (2 of 3 parts); QR-revocation reason UNRESOLVED** | Admin booking History said "Cancelled by the partner" for an SGK Admin cancellation, and showed raw codes for events without a History label. Approved source: prototype Admin cancel = "Cancelled · <reason>" (actor shown beside it), partner cancel = "Cancelled by the partner". Fixed: staff cancellation reads "Cancelled"; events without a History label use the approved P11-16 plain-English labels (e.g. "Manual booking created", "QR pass issued", "QR pass revoked"). **Unresolved (founder: do not invent labels):** the QR-revocation reason is still shown as a code (`· CANCELLED`, `CHECKED_IN`, `NO_SHOW`, `RESCHEDULED`, `REPLACED`, `SENT_BACK_TO_LEADERSHIP`) — no approved wording exists. Regression test: `admin-ops.spec.ts` first test. |
 | D-12 | S3 accessibility | **Fixed** | `/profile` (Growth Partner) had no H1. The partner's name is now the page's single H1 — same text, same look (bold 20px; screenshots before/after identical at 1366x768 and 390x844 apart from the registration timestamp). Regression: a11y sweep (one H1 on `/profile`) + check that the H1 is the partner's name. |
-| D-13 | S3 accessibility | **Logged — not fixed (new, awaiting approval)** | `/admin/calendar` has no H1 (all four viewports). Found once the Admin screen sweep could run; it stops the rest of the Admin, Reception and leader accessibility sweep. |
-| D-14 | S2 accessibility | **Logged — not fixed (new, awaiting approval)** | `/admin/bookings` at 390x844: the scrollable table wrapper (`.table-wrap`) cannot be reached by keyboard (axe `scrollable-region-focusable`, serious). Other viewports: 0 findings. |
-| D-15 | suspected | **Logged — needs investigation** | Reception booking view at 390x844: after "Check in" the check-in dialog ("Photo ID verified") did not appear within 86 s (`reception.spec.ts:104`). Not yet confirmed as an application defect; desktop check-in is not reached by this test (see section 3). |
+| D-13 | S3 accessibility | **Fixed** | `/admin/calendar` had no H1. Now a visually hidden H1 "Cabin calendar · <long date>" — the approved prototype's exact heading (`<h1 class="pr-sr">Cabin calendar · …</h1>`, V0.5 closure: "The cabin calendar now has its page heading"). No visible change. Regression: Admin sweep one-H1 check + H1 text check. |
+| D-14 | S2 accessibility | **Fixed** | Horizontally scrollable areas were not keyboard-reachable at 390x844 (axe `scrollable-region-focusable`): `/admin/bookings` table, and — the same defect once the sweep could continue — the `/admin/reports` "Daily bookings" chart. Every Admin table wrapper is now a named, focusable region (`components/TableScroll.tsx`, named with the existing page/section heading — no new wording); the chart keeps its existing name and is focusable. Layout and scrolling unchanged. Regression: Admin sweep (axe) + keyboard check that the bookings table region is a Tab stop and scrolls with the arrow keys where it overflows. |
+| D-15 | — | **Closed: test race, not an application defect** | Reproduced with tracing at 390x844 and 1366x768: right after "Open booking" (client-side navigation) the URL was still `/reception` and the only "Check in" match was the board card's button, so the test could click the board's button; the board then unmounted and its dialog with it. Not disabled or covered; no console errors (only blocked web fonts in the sandbox); with the corrected sequence `POST …/check-in` returns 200 and the dialog renders full-screen inside the viewport at both sizes. Fixed in the test only (`reception.spec.ts`: wait for the booking view before Check in). |
 
 ## 3. Test corrections (approved) and open test decisions
 
@@ -57,20 +57,40 @@ registration.spec Age field (`/^Age\*?$/`, not the consent text).
 Reception board, that its menu is exactly "Reception" and "Scan QR pass" (no Admin screens), and then verifies the pass
 from Scan QR pass as before. The Phase 8 "Scan QR pass" landing is not restored.
 
-**Open test-side items (not changed):** `reception.spec.ts:104` clicks `getByRole('link', { name: 'Scan QR pass' })`, which
-now matches both the menu link and a board button (fails at 1366/1440/834). `reception.spec.ts:52` skips because it
-could not create a booking for partner C today (data dependency on earlier tests) — to be reviewed.
+**Fixed test-side items (this round):**
+- `reception.spec.ts:104`: "Scan QR pass" is clicked in the menu (`.admin-bar nav`) — the board also has a Scan QR pass button.
+- `reception.spec.ts:52` no longer skips: partner C already had a booking today, created by `leadership.spec.ts` (the CEO
+  "suggest another slot" test picks the first offered option, which is today while today still has open slots, and partner
+  C accepts it), so the one-booking-per-day rule left C nothing to book. `reception.spec.ts` now uses two partners no other
+  spec uses (D 9000000004, E 9000000005; created in CI like A–C). The rule is unchanged. The tests still skip, with a
+  reason, only when no slot is bookable today at all (Sunday, holiday, after the last slot).
+- `reporting.spec.ts`: `getByLabel('Cabin', { exact: true })` — the new region name "Slot utilisation (all cabins)" (D-14)
+  also contains "cabin".
+- `a11y-layout.spec.ts` keyboard-only test (written in Phase 12, first run now): finds the mobile field by its label (it is
+  `tel-national`, not `tel`); checks the focus ring where the design draws it (the `.input-group` wrapper around the +91
+  field); the approved code screen does not auto-focus, so the test Tabs to "Digit 1" and checks its focus ring.
+  Auto-focus on the first code box is an optional enhancement for the founder, not a defect.
 
-## 4. Local results (Chromium, fresh database per run) — after D-10, D-11, D-12 and the Reception test update
+## 4. Local results (Chromium, fresh database per run) — final run of this round
 
-| Project | Passed | Failed | Not run | Failures |
+| Project | Passed | Failed | Skipped | axe serious/critical (26 screens) |
 |---|---|---|---|---|
-| chromium-1366x768 | 30 | 2 | 3 | D-13 `/admin/calendar` H1 · `reception.spec:104` link locator |
-| chromium-1440x900 | 30 | 2 | 3 | same |
-| chromium-834x1112 | 30 | 2 | 3 | same |
-| chromium-390x844 | 30 | 2 | 3 | D-14 `/admin/bookings` (axe) · `reception.spec:104` (D-15, dialog) |
+| chromium-1366x768 | 35 | 0 | 0 | 0 |
+| chromium-1440x900 | 35 | 0 | 0 | 0 |
+| chromium-834x1112 | 35 | 0 | 0 | 0 |
+| chromium-390x844 | 35 | 0 | 0 | 0 |
 
-Passing at all four: D-10 calendar test, partner screen sweep incl. `/profile` (D-12), Reception QR-pass test (R24),
-QR phone-link test. axe serious/critical = 0 on `/login`, `/register`, `/staff/login`, `/dashboard`, `/book`, `/bookings`,
-`/notifications`, `/profile`, `/admin`, and `/admin/bookings` (except D-14 at 390x844). Not run: a11y Reception/leader
-and keyboard tests (after the Admin sweep failure) and `reception.spec:52` (skips, see section 3).
+Screens scanned at each viewport: `/login`, `/register`, `/staff/login`; partner `/dashboard`, `/book`, `/bookings`,
+`/notifications`, `/profile`; Admin `/admin`, bookings, new booking, calendar, partners, guests, settings, inbox,
+notification log, reports, audit, system, `/reception`, `/scan`; Reception `/reception`, `/scan`; leader `/leader`,
+`/leader/notifications`. Firefox and WebKit run only in GitHub CI (they cannot be downloaded in this sandbox).
+
+## 5. Still open
+
+- D-09 (OTP paste / SMS autofill) — logged only, awaiting a real-device test and approval.
+- D-11 remainder — QR-revocation reason codes (`CANCELLED`, `CHECKED_IN`, `NO_SHOW`, `RESCHEDULED`, `REPLACED`,
+  `SENT_BACK_TO_LEADERSHIP`) still shown as codes; no approved wording exists, none invented.
+- Firefox and WebKit (8 of the 12 CI jobs) are untested locally.
+- `reception.spec.ts` needs a slot still bookable today (IST): on Sundays, holidays or after the last slot it skips by
+  design, with its reason shown.
+

@@ -385,3 +385,6 @@ details.how p { margin: 6px 0 0; line-height: 1.5; }
 .kvt { width: 100%; border-collapse: collapse; font-size: 14px; }
 .kvt td, .kvt th { padding: 7px 10px; border-bottom: 1px solid var(--border-default); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .kvt th { font-size: 12px; color: var(--text-muted); }
+
+/* Phase 12: visually hidden, still read by screen readers (used for page headings the design does not show) */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

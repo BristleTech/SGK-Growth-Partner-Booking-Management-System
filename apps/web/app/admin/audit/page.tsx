@@ -5,6 +5,7 @@ import { AdminShell } from '../../../components/AdminShell';
 import { api, ApiCallError } from '../../../lib/api';
 import { ACTION_LABEL, actionText } from '../../../lib/audit-labels';
 import { istToday } from '../../../lib/time';
+import { TableScroll } from '../../../components/TableScroll';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Row { id: string; occurredAt: string; category: string; action: string; actor: { type: string; name?: string | null; role?: string; gpId?: string | null }; entity: { type: string; id: string | null; referenceId: string | null }; ip: string | null }
@@ -59,7 +60,7 @@ function Audit() {
       </section>
       <div className="guest-split">
         <section className="panel">
-          <div className="table-wrap">
+          <TableScroll label="Audit log">
             <table className="list" style={{ minWidth: 860 }}>
               <thead><tr><th>Time (IST)</th><th>Category</th><th>Action</th><th>Who</th><th>Entity</th><th>IP</th><th /></tr></thead>
               <tbody>
@@ -77,7 +78,7 @@ function Audit() {
                 {res && !res.items.length && <tr><td colSpan={7} className="center" style={{ padding: 24 }}>No audit records match.</td></tr>}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
           {res && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <span className="help">Showing {res.total ? (page - 1) * res.pageSize + 1 : 0}–{to} of {res.total.toLocaleString('en-IN')} · 50 per page · newest first</span>

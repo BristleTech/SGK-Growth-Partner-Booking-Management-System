@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { AdminShell } from '../../../components/AdminShell';
 import { api } from '../../../lib/api';
 import { KYC_STATUS, PARTNER_STATUS, fmtDate, statusBadge } from '../../../lib/labels';
+import { TableScroll } from '../../../components/TableScroll';
 
 interface Row {
   id: string; gpId: string | null; fullName: string; mobile: string; categoryLabel: string; categoryOther: string | null;
@@ -51,7 +52,7 @@ function PartnersList() {
             {cats.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
         </div>
-        <div className="table-wrap">
+        <TableScroll label="Growth Partners">
           <table className="list">
             <thead>
               <tr><th>Name</th><th>Mobile</th><th>Category</th><th>GP ID</th><th>KYC</th><th>Registered</th><th>Status</th><th /></tr>
@@ -74,7 +75,7 @@ function PartnersList() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </div>
     </>
   );

@@ -38,7 +38,7 @@ test('Reports: presets, cabin filter, Actual vs Reserved, definitions; no export
     await expect(a.getByRole('heading', { name: h, exact: true })).toBeVisible();
   }
   await expect(a.getByText('Do not compare one with the other.').first()).toBeVisible();
-  await a.getByLabel('Cabin').selectOption('CAB-LOTUS');
+  await a.getByLabel('Cabin', { exact: true }).selectOption('CAB-LOTUS');
   await expect(a.locator('table', { hasText: 'Available cabin-slots' }).locator('tbody tr')).toHaveCount(1);
   await expect(a.getByRole('button', { name: /export|download|csv/i })).toHaveCount(0);
   await expect(a.getByRole('link', { name: /export|download|csv/i })).toHaveCount(0);
