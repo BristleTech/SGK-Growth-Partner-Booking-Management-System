@@ -1,14 +1,13 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { Browser, Page, expect, test } from '@playwright/test';
-import { authenticator } from 'otplib';
+import { newOtpAfter, partnerOtpLogin, staffSecondFactor } from './support/auth';
 
 /**
  * Phase 12 — accessibility and layout on every primary screen, at the project's viewport (TS §43; T3).
  * Each screen: exactly one H1, no horizontal page overflow, and zero axe-core findings of impact "serious" or
  * "critical" (WCAG 2.0/2.1 A and AA rules). Findings are attached to the report for review.
  */
-const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
 const MD = { email: 'e2e.md@sgk.test', password: 'E2E-md-password-123', secret: '/tmp/e2e-md-totp-secret.txt' };
 const RUN = String(Date.now());
@@ -27,13 +26,7 @@ async function check(page: Page, label: string) {
 }
 async function partner(browser: Browser, mobile: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
-  await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(mobile);
-  await page.getByRole('button', { name: 'Send OTP' }).click();
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${mobile} `))?.split(' ')[1])).toBeTruthy();
-  await page.getByLabel('Digit 1').fill(code!);
-  await page.getByRole('button', { name: 'Log in' }).click();
+  await partnerOtpLogin(page, mobile);
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
   return page;
 }
@@ -43,13 +36,7 @@ async function staff(browser: Browser, email: string, password: string, secretFi
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  if (secretFile) {
-    await page.waitForTimeout(500);
-    const setup = page.locator('.secret');
-    if (await setup.count()) writeFileSync(secretFile, ((await setup.textContent()) ?? '').trim());
-    await page.getByLabel('Digit 1').fill(authenticator.generate(readFileSync(secretFile, 'utf8').trim()));
-    await page.getByRole('button', { name: /log in/i }).click();
-  }
+  if (secretFile) await staffSecondFactor(page, secretFile);
   await page.waitForLoadState('networkidle');
   return page;
 }
@@ -94,9 +81,7 @@ test('keyboard only: a partner signs in using only the keyboard; focus is always
   const outline = await page.evaluate(() => { const s = getComputedStyle(document.activeElement as Element); return `${s.outlineStyle}|${s.outlineWidth}|${s.boxShadow}`; });
   expect(outline, 'the focused field shows a visible focus indicator').not.toBe('none|0px|none');
   await page.keyboard.type(mobile);
-  await page.keyboard.press('Enter');
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${mobile} `))?.split(' ')[1])).toBeTruthy();
+  const code = await newOtpAfter(page, mobile, () => page.keyboard.press('Enter'));
   await expect(page.getByLabel('Digit 1')).toBeFocused();
   await page.keyboard.type(code!);
   await page.keyboard.press('Enter');

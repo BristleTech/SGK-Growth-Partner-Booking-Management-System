@@ -1,13 +1,12 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { Browser, Page, expect, test } from '@playwright/test';
-import { authenticator } from 'otplib';
+import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
 
 /**
  * Phase 12 — frozen V0.5 journeys not yet covered in the browser (TS §42): MD approval and BDM approval.
  * (CEO approval, No specific person, alternative slot accept/decline are in leadership.spec.ts. Expire,
  * 10-minute alert and No-show depend on the clock and are proven by the API tests with a controlled clock.)
  */
-const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
 const PARTNER = process.env.E2E_PARTNER_A_MOBILE ?? '9000000001';
 const LEADERS = {
@@ -22,11 +21,7 @@ async function staffLogin(browser: Browser, email: string, password: string, sec
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForTimeout(500);
-  const setup = page.locator('.secret');
-  if (await setup.count()) writeFileSync(secretFile, ((await setup.textContent()) ?? '').trim());
-  await page.getByLabel('Digit 1').fill(authenticator.generate(readFileSync(secretFile, 'utf8').trim()));
-  await page.getByRole('button', { name: /log in/i }).click();
+  await staffSecondFactor(page, secretFile);
   await expect(page.getByRole('heading', { name: /Signed in as|^Good (morning|afternoon|evening),/ })).toBeVisible();
   return page;
 }
@@ -34,10 +29,8 @@ async function partnerPage(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/login');
   await page.getByLabel('Mobile number').fill(PARTNER);
-  await page.getByRole('button', { name: 'Send OTP' }).click();
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${PARTNER} `))?.split(' ')[1])).toBeTruthy();
-  await page.getByLabel('Digit 1').fill(code!);
+  const code = await newOtpAfter(page, PARTNER, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
   return page;

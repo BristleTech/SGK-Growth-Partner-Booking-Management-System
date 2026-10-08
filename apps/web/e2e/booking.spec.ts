@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { Browser, Page, expect, test } from '@playwright/test';
+import { enterCode, newOtpAfter } from './support/auth';
 
 /** Phase 5: the 5-step booking flow, the submitted page, withdraw, and two browsers racing for one slot. */
-const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 const A = process.env.E2E_PARTNER_MOBILE ?? '9000000001';
 const B = process.env.E2E_PARTNER_B_MOBILE ?? '9000000002';
 
@@ -10,11 +9,9 @@ async function partnerLogin(browser: Browser, mobile: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/login');
   await page.getByLabel('Mobile number').fill(mobile);
-  await page.getByRole('button', { name: 'Send OTP' }).click();
+  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
   await expect(page.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${mobile} `))?.split(' ')[1])).toBeTruthy();
-  await page.getByLabel('Digit 1').fill(code!);
+  await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.getByRole('link', { name: 'Go to dashboard' }).click();
   return page;

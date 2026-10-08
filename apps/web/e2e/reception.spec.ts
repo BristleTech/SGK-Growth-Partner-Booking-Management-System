@@ -1,12 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, Page, expect, test } from '@playwright/test';
-import { authenticator } from 'otplib';
+import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
 
 /**
  * Phase 10 journeys (GitHub CI, real time). Needs a slot still bookable TODAY (IST); otherwise the journey is skipped
  * with a reason (Sundays, holidays, or after the last slot of the day).
  */
-const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
 const RUN = String(Date.now());
 const REC = { email: `e2e.rec10.${RUN}@sgk.test`, password: `E2E-rec10-${RUN}-pw` };
@@ -17,10 +15,8 @@ async function partnerLogin(browser: Browser, mobile: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/login');
   await page.getByLabel('Mobile number').fill(mobile);
-  await page.getByRole('button', { name: 'Send OTP' }).click();
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${mobile} `))?.split(' ')[1])).toBeTruthy();
-  await page.getByLabel('Digit 1').fill(code!);
+  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
   return page;
@@ -31,11 +27,7 @@ async function adminLogin(browser: Browser): Promise<Page> {
   await page.getByLabel('Email').fill(process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test');
   await page.getByLabel('Password').fill(process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForTimeout(500);
-  const setup = page.locator('.secret');
-  if (await setup.count()) writeFileSync(ADMIN_SECRET, ((await setup.textContent()) ?? '').trim());
-  await page.getByLabel('Digit 1').fill(authenticator.generate(readFileSync(ADMIN_SECRET, 'utf8').trim()));
-  await page.getByRole('button', { name: /log in/i }).click();
+  await staffSecondFactor(page, ADMIN_SECRET);
   await expect(page.getByRole('heading', { name: /Signed in as|^Good (morning|afternoon|evening),/ })).toBeVisible(); // Phase 11: Admin lands on the Dashboard
   return page;
 }

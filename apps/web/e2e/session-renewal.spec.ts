@@ -1,20 +1,17 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { enterCode, newOtpAfter } from './support/auth';
 
 /**
  * Phase 12 — D-08: the 15-minute access token must be renewed silently while the session (30 days for partners,
  * 12 hours for staff) is still valid. Removing the access cookie reproduces what the browser does when it expires.
  */
-const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 
 test('after the access token expires, pages and actions keep working without signing in again', async ({ page, context }) => {
   const mobile = process.env.E2E_PARTNER_B_MOBILE ?? '9000000002';
   await page.goto('/login');
   await page.getByLabel('Mobile number').fill(mobile);
-  await page.getByRole('button', { name: 'Send OTP' }).click();
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${mobile} `))?.split(' ')[1])).toBeTruthy();
-  await page.getByLabel('Digit 1').fill(code!);
+  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
 

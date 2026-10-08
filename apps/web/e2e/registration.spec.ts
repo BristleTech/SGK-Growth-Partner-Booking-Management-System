@@ -1,16 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { authenticator } from 'otplib';
+import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
 
 /** Phase 3 journey: register → pending → Admin activates → partner sees Active with a GP ID. Runs after login.spec.ts. */
-const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 const SECRET_FILE = '/tmp/e2e-admin-totp-secret.txt';
 const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 2)]);
-
-const codeFor = (mobile: string) =>
-  readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${mobile} `))?.split(' ')[1];
 
 test.describe.configure({ mode: 'serial' });
 
@@ -27,11 +22,9 @@ test('a new Growth Partner registers, is activated by Admin and sees their GP ID
   await page.getByLabel('Aadhaar document').setInputFiles({ name: 'aadhaar.pdf', mimeType: 'application/pdf', buffer: PDF });
   await page.getByLabel('PAN document').setInputFiles({ name: 'pan.jpg', mimeType: 'image/jpeg', buffer: JPEG });
   await page.getByRole('checkbox').check();
-  await page.getByRole('button', { name: 'Send OTP' }).click();
+  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
   await expect(page.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
-  let code: string | undefined;
-  await expect.poll(() => (code = codeFor(mobile))).toBeTruthy();
-  await page.getByLabel('Digit 1').fill(code!);
+  await enterCode(page, code);
   await page.getByRole('button', { name: /Verify/ }).click();
   await expect(page.getByRole('heading', { name: /Your registration is with SGK/ })).toBeVisible();
 
@@ -40,8 +33,7 @@ test('a new Growth Partner registers, is activated by Admin and sees their GP ID
   await admin.getByLabel('Email').fill(process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test');
   await admin.getByLabel('Password').fill(process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1');
   await admin.getByRole('button', { name: 'Log in' }).click();
-  await admin.getByLabel('Digit 1').fill(authenticator.generate(readFileSync(SECRET_FILE, 'utf8').trim()));
-  await admin.getByRole('button', { name: /log in/i }).click();
+  await staffSecondFactor(admin, SECRET_FILE);
   await admin.getByRole('link', { name: 'Growth Partners' }).click();
   await admin.getByPlaceholder('Search name, mobile or GP ID').fill('E2E Registrant');
   await admin.getByRole('link', { name: 'Review' }).first().click();
