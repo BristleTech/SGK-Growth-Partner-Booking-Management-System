@@ -77,6 +77,8 @@ test('/book date calendar: grid > row > gridcell structure; arrow keys move betw
 test('Growth Partner screens', async ({ browser }) => {
   const p = await partner(browser, process.env.E2E_PARTNER_B_MOBILE ?? '9000000002');
   for (const u of ['/dashboard', '/book', '/bookings', '/notifications', '/profile']) { await p.goto(u); await check(p, u); }
+  // D-12: on /profile the single H1 is the partner's name
+  await expect(p.getByRole('heading', { level: 1 })).toHaveText('E2E Partner B');
 });
 
 test('Admin screens', async ({ browser }) => {

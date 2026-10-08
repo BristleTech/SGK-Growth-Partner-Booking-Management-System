@@ -49,7 +49,8 @@ export default function Profile() {
           // eslint-disable-next-line @next/next/no-img-element
           <img className="avatar lg" src={me.profileImageUrl} alt="" />
         )}
-        <b style={{ fontSize: 20 }}>{me.fullName}</b>
+        {/* Phase 12 (D-12): the partner's name is the page's single H1 — same text and look as before (bold, 20px). */}
+        <h1 style={{ fontSize: 20, fontWeight: 700, lineHeight: 'inherit', margin: 0 }}>{me.fullName}</h1>
         <span className="badge badge-neutral">{me.categoryOther ? `Others · ${me.categoryOther}` : me.categoryLabel}</span>
         {me.gpId && <span className="idchip">{me.gpId}</span>}
         <span className={statusBadge(me.status)}>{PARTNER_STATUS[me.status]}</span>

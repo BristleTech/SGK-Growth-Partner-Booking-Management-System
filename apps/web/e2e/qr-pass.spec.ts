@@ -65,14 +65,18 @@ test('Admin confirms → the partner opens Show QR pass; the on-screen QR decode
   expect([201, 409]).toContain(r.status());
 });
 
-test('Reception sees only Scan QR pass; typing the code shows the approved result', async ({ browser }) => {
+test('Reception lands on the Reception board (R24) with only Reception and Scan QR pass; typing the code shows the approved result', async ({ browser }) => {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/staff/login');
   await page.getByLabel('Email').fill(RECEPTION_EMAIL);
   await page.getByLabel('Password').fill(RECEPTION_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
+  // Phase 10 (R24): Reception lands on the Reception board; its menu is exactly Reception + Scan QR pass (no Admin screens)
+  await expect(page).toHaveURL(/\/reception$/);
+  await expect(page.getByRole('heading', { name: 'Reception', level: 1 })).toBeVisible();
+  await expect(page.locator('.admin-bar nav a')).toHaveText(['Reception', 'Scan QR pass']);
+  await page.locator('.admin-bar nav').getByRole('link', { name: 'Scan QR pass' }).click();
   await expect(page.getByRole('heading', { name: 'Scan QR pass' }).first()).toBeVisible();
-  await expect(page.locator('.admin-bar nav a')).toHaveCount(1);
   await page.getByLabel('Enter or paste the pass code').fill(link);
   await page.getByRole('button', { name: 'Verify pass' }).click();
   await expect(page.getByText('Not valid today')).toBeVisible(); // future meeting day
