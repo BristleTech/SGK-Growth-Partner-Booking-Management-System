@@ -56,5 +56,11 @@ describe('Phase 12 — D-06: month calendar = per-day states', () => {
     }
     // the data set really exercises every date state
     expect([...seen].sort()).toEqual(['ALREADY_BOOKED_BY_YOU', 'AVAILABLE', 'FULLY_BOOKED', 'HOLIDAY', 'NON_WORKING', 'OUTSIDE_WINDOW']);
-  });
+  },
+  // Explicit timeout for THIS test only (the global Jest default of 5 s is unchanged). Measured: 2.1–2.6 s alone and
+  // 2.9 s inside the full suite (2 CPUs), 3.1 s on a 1-CPU sandbox; > 5 s on the GitHub CI runner. About 70 % is the
+  // setup that fills one day: 35 different partners (the one-booking-per-partner-per-day rule requires that), each
+  // signing in and booking through the real API. The code under test is fast (8 month calculations ≈ 40 ms;
+  // 488 single-day comparisons ≈ 400 ms). 30 s ≈ 10× the worst measured time, yet still fails a genuine hang quickly.
+  30_000);
 });
