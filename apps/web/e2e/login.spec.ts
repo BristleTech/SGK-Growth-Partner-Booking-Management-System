@@ -15,7 +15,7 @@ test('Growth Partner logs in with an OTP and logs out', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
   await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: /Signed in as/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible(); // approved partner landing (V0.5)
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login$/);
 });

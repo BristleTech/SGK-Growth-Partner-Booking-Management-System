@@ -94,6 +94,7 @@ test('the Admin notification log shows Sent in-app rows and Skipped · Channel i
   await expect(panel.getByText('No delivery attempted.')).toBeVisible();
   await expect(panel).not.toContainText('+91');
   const rec = await staffLogin(browser, REC.email, REC.password);
-  await expect(rec.getByRole('heading', { name: 'Scan QR pass' }).first()).toBeVisible();
+  await expect(rec).toHaveURL(/\/reception$/); // R24 (Phase 10): Reception lands on the Reception board
+  await expect(rec.getByRole('heading', { name: 'Reception', level: 1 })).toBeVisible();
   await expect(rec.getByRole('button', { name: /Notifications/ })).toHaveCount(0);
 });

@@ -54,6 +54,13 @@ test('Admin creates a manual booking for an active partner, confirms it, then ca
   await admin.getByLabel('Office closure').check();
   await admin.getByRole('dialog').getByRole('button', { name: 'Cancel booking' }).click();
   await expect(admin.getByText(/Cancelled by SGK/)).toBeVisible();
+  // D-11: History attributes the cancellation to SGK (not the partner) and shows plain-English labels, not action codes
+  const history = admin.locator('section', { has: admin.getByRole('heading', { name: 'History' }) });
+  await expect(history).toContainText('Manual booking created');
+  await expect(history).toContainText('QR pass issued');
+  await expect(history).toContainText('Cancelled');
+  await expect(history).not.toContainText('Cancelled by the partner');
+  await expect(history).not.toContainText(/BOOKING_CREATED_MANUAL|QR_PASS_ISSUED|QR_PASS_REVOKED/);
 });
 
 test('a partner reschedules a confirmed booking; the original stays reserved until SGK confirms', async ({ browser }) => {

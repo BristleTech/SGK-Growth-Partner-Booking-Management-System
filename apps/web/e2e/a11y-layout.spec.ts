@@ -47,6 +47,33 @@ test('public screens: login, OTP entry, registration, staff login', async ({ pag
   for (const u of ['/login', '/register', '/staff/login']) { await page.goto(u); await check(page, u); }
 });
 
+test('/book date calendar: grid > row > gridcell structure; arrow keys move between bookable dates (D-10)', async ({ browser }) => {
+  const p = await partner(browser, process.env.E2E_PARTNER_B_MOBILE ?? '9000000002');
+  await p.goto('/book');
+  const grid = p.getByRole('grid', { name: 'Choose a date' });
+  await expect(grid.getByRole('columnheader')).toHaveCount(7);
+  await expect(grid.getByRole('row').first().getByRole('columnheader')).toHaveCount(7);
+  const rows = await grid.getByRole('row').count();
+  for (let r = 1; r < rows; r++) { // every week row holds gridcells only (≤ 7) and every date button sits inside one
+    const cells = grid.getByRole('row').nth(r).getByRole('gridcell');
+    expect(await cells.count()).toBeGreaterThan(0);
+    expect(await cells.count()).toBeLessThanOrEqual(7);
+  }
+  expect(await grid.locator('button').count()).toBe(await grid.getByRole('gridcell').locator('button').count());
+  const bookable = grid.locator('button.day:not([disabled])');
+  const first = await bookable.nth(0).getAttribute('data-date');
+  const second = await bookable.nth(1).getAttribute('data-date');
+  await bookable.nth(0).focus();
+  await p.keyboard.press('ArrowRight');
+  await expect(p.locator(':focus')).toHaveAttribute('data-date', second!);
+  await p.keyboard.press('ArrowLeft');
+  await expect(p.locator(':focus')).toHaveAttribute('data-date', first!);
+  await p.keyboard.press('Tab'); // Tab still moves through the dates as before
+  await expect(p.locator(':focus')).toHaveAttribute('data-date', second!);
+  await p.keyboard.press('Enter'); // choosing a date by keyboard opens the cabin step
+  await expect(p.getByRole('heading', { name: /^Choose your cabin/ })).toBeVisible();
+});
+
 test('Growth Partner screens', async ({ browser }) => {
   const p = await partner(browser, process.env.E2E_PARTNER_B_MOBILE ?? '9000000002');
   for (const u of ['/dashboard', '/book', '/bookings', '/notifications', '/profile']) { await p.goto(u); await check(p, u); }

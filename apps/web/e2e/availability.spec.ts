@@ -23,11 +23,11 @@ test('Admin blocks and unblocks a cabin slot; partners see it as Unavailable mea
   await staffSecondFactor(page, SECRET_FILE);
   await page.goto('/admin/calendar');
   await page.getByLabel('Go to date').fill(date);
-  await page.getByRole('button', { name: /^Lotus 11:00 AM: available/ }).click();
+  await page.getByRole('button', { name: /^LOTUS 11:00 AM: available/ }).click();
   await page.getByLabel('Other').check();
   await page.getByLabel(/Explain the reason/).fill('E2E check');
   await page.getByRole('button', { name: 'Block slot' }).click();
-  await expect(page.getByRole('button', { name: /^Lotus 11:00 AM: blocked, Other/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^LOTUS 11:00 AM: blocked, Other/ })).toBeVisible();
 
   const partner = await (await browser.newContext()).newPage();
   await partner.goto('/login');
@@ -40,9 +40,9 @@ test('Admin blocks and unblocks a cabin slot; partners see it as Unavailable mea
   const before = await (await partner.request.get(`/api/v1/availability/${date}/CAB-LOTUS`)).json();
   expect(before.cabin.slots.find((s: { code: string }) => s.code === 'SGK-02').state).toBe('UNAVAILABLE');
 
-  await page.getByRole('button', { name: /^Lotus 11:00 AM: blocked/ }).click();
+  await page.getByRole('button', { name: /^LOTUS 11:00 AM: blocked/ }).click();
   await page.getByRole('button', { name: 'Unblock' }).click();
-  await expect(page.getByRole('button', { name: /^Lotus 11:00 AM: available/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^LOTUS 11:00 AM: available/ })).toBeVisible();
   const after = await (await partner.request.get(`/api/v1/availability/${date}/CAB-LOTUS`)).json();
   expect(after.cabin.slots.find((s: { code: string }) => s.code === 'SGK-02').state).toBe('AVAILABLE');
 });

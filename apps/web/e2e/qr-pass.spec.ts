@@ -54,7 +54,7 @@ test('Admin confirms → the partner opens Show QR pass; the on-screen QR decode
   await partner.goto(`/bookings/${ref}`);
   await partner.getByRole('link', { name: 'Show QR pass' }).click();
   await expect(partner.getByRole('heading', { name: 'Show at SGK reception' })).toBeVisible();
-  await expect(partner.getByText(ref)).toBeVisible();
+  await expect(partner.getByText(ref, { exact: true })).toBeVisible(); // the reference itself (the back link also contains it)
   link = (await (await partner.request.get(`/api/v1/bookings/${ref}/qr-pass`)).json()).link;
   const png = PNG.sync.read(await partner.locator('.qr-box').screenshot());
   expect(jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data).toBe(link);

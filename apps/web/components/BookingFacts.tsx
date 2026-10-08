@@ -1,6 +1,6 @@
 import { DM_LABEL } from '../lib/booking';
 import { clock12, longDate } from '../lib/time';
-import { HISTORY_LABEL, WorkflowBooking } from '../lib/workflow';
+import { WorkflowBooking, historyText } from '../lib/workflow';
 
 /** Shared read-only facts for Admin and leadership booking screens. */
 export function BookingFacts({ b, showFullMobiles }: { b: WorkflowBooking; showFullMobiles?: boolean }) {
@@ -35,7 +35,7 @@ export function BookingFacts({ b, showFullMobiles }: { b: WorkflowBooking; showF
           <ul className="history">
             {b.history.map((h, i) => (
               <li key={i}><time>{new Date(h.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} · {h.actorType === 'STAFF' ? h.actorRole : h.actorType === 'SYSTEM_JOB' ? 'System' : 'Growth Partner'}</time>
-                {HISTORY_LABEL[h.action] ?? h.action}{typeof h.metadata?.reason === 'string' ? ` · ${h.metadata.reason}` : ''}{typeof h.metadata?.note === 'string' ? ` · “${h.metadata.note}”` : ''}</li>
+                {historyText(h)}{typeof h.metadata?.reason === 'string' ? ` · ${h.metadata.reason}` : ''}{typeof h.metadata?.note === 'string' ? ` · “${h.metadata.note}”` : ''}</li>
             ))}
           </ul>
         </section>

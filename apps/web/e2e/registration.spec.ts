@@ -15,7 +15,7 @@ test('a new Growth Partner registers, is activated by Admin and sees their GP ID
   await page.getByLabel('Full name').fill('E2E Registrant');
   await page.getByLabel('Mobile number').fill(mobile);
   await page.getByLabel('Email').fill(`e2e.${mobile}@example.test`);
-  await page.getByLabel('Age').fill('39');
+  await page.getByLabel(/^Age\*?$/).fill('39'); // not the consent text ("…manage my bookings…")
   await page.getByLabel('Gender').selectOption('FEMALE');
   await page.getByLabel('Category').selectOption({ label: 'Architect' });
   await page.getByLabel('Profile picture').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG });
