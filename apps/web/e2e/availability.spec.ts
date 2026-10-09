@@ -21,8 +21,19 @@ test('Admin blocks and unblocks a cabin slot; partners see it as Unavailable mea
   await page.getByRole('button', { name: 'Log in' }).click();
   // This file runs before login.spec.ts (alphabetical order), so enrol the authenticator here if needed.
   await staffSecondFactor(page, SECRET_FILE);
+  // The second-factor step ends on /account, which then redirects the Admin to /admin (Phase 11). Wait for that landing
+  // before navigating, or the app's own redirect interrupts the goto (WebKit: "interrupted by another navigation").
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening),/ })).toBeVisible();
+  // The calendar loads its day on the client: wait for that first load (the page is hydrated and the date field is live),
+  // then for the chosen date's data — a date typed before hydration is reset to today and never loaded.
+  await page.waitForLoadState('networkidle'); // the dashboard's own /admin/calendar request (today) has completed
+  const firstDay = page.waitForResponse((r) => r.url().includes('/api/v1/admin/calendar?date=') && r.ok());
   await page.goto('/admin/calendar');
+  await firstDay;
+  const chosenDay = page.waitForResponse((r) => r.url().includes(`/api/v1/admin/calendar?date=${date}`) && r.ok());
   await page.getByLabel('Go to date').fill(date);
+  await chosenDay;
   await page.getByRole('button', { name: /^LOTUS 11:00 AM: available/ }).click();
   await page.getByLabel('Other').check();
   await page.getByLabel(/Explain the reason/).fill('E2E check');

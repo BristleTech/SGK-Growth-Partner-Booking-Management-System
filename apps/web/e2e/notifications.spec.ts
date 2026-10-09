@@ -15,7 +15,12 @@ async function staffLogin(browser: Browser, email: string, password: string, sec
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  if (secretFile || secretHolder) await staffSecondFactor(page, secretFile ?? secretHolder!);
+  if (secretFile || secretHolder) {
+    await staffSecondFactor(page, secretFile ?? secretHolder!);
+    // wait for the landing (Admin: /admin dashboard after the /account redirect; leaders: /account) so a following goto
+    // is not interrupted by the app's own redirect
+    await expect(page.getByRole('heading', { name: /Signed in as|^Good (morning|afternoon|evening),/ })).toBeVisible();
+  }
   return page;
 }
 
