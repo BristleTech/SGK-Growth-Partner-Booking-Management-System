@@ -74,9 +74,15 @@ test('a partner reschedules a confirmed booking; the original stays reserved unt
     holdId: hold.holdId, guests: [{ name: 'E2E Guest', mobile: `97${String(Date.now()).slice(-8)}` }], purposeCode: 'LAND_DEAL',
     agenda: 'Discuss joint development of a 2-acre plot near the ring road and next steps.', requestedDecisionMaker: 'NONE', specialRequirements: [] } })).json();
   const admin = await adminLogin(browser);
+  expect(b.referenceId, 'the reschedule request was created').toMatch(/^SGK-GP-\d{4}-\d{6}$/);
   await admin.goto('/admin/bookings');
   await admin.getByLabel('Search bookings').fill(b.referenceId);
-  await admin.getByRole('link', { name: 'Review' }).first().click();
+  // open the row whose reference cell is exactly this booking (not the first Review link of a possibly unfiltered list)
+  const row = admin.locator('tbody tr').filter({ has: admin.getByRole('cell', { name: b.referenceId, exact: true }) });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('link', { name: 'Review' }).click();
+  await expect(admin).toHaveURL(/\/admin\/bookings\/[0-9a-f-]+$/);
+  await expect(admin.locator('.ref').first()).toHaveText(b.referenceId);
   await admin.getByRole('button', { name: 'Approve & confirm' }).click();
   await admin.getByLabel('I have verified these details').check();
   await admin.getByRole('dialog').getByRole('button', { name: 'Approve & confirm' }).click();

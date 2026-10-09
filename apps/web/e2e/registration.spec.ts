@@ -36,7 +36,12 @@ test('a new Growth Partner registers, is activated by Admin and sees their GP ID
   await staffSecondFactor(admin, SECRET_FILE);
   await admin.getByRole('link', { name: 'Growth Partners' }).click();
   await admin.getByPlaceholder('Search name, mobile or GP ID').fill('E2E Registrant');
-  await admin.getByRole('link', { name: 'Review' }).first().click();
+  // open the row of THIS registrant (its mobile is unique to this run), not the first Review link of the list
+  const row = admin.locator('tbody tr').filter({ has: admin.getByRole('cell', { name: `+91 ${mobile}`, exact: true }) });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('link', { name: 'Review' }).click();
+  await expect(admin.getByRole('heading', { level: 1 })).toHaveText('E2E Registrant');
+  await expect(admin.getByText(`+91 ${mobile}`, { exact: true })).toBeVisible();
   await admin.getByRole('button', { name: 'View Aadhaar' }).click();
   await expect(admin.getByText('View only. This link expires in 5 minutes')).toBeVisible();
   await admin.getByRole('button', { name: 'Close' }).click();
