@@ -41,6 +41,15 @@ async function staff(browser: Browser, email: string, password: string, secretFi
   return page;
 }
 
+/**
+ * Open a screen for the sweep. If the page is already showing that screen (a role's landing page right after sign-in),
+ * it is checked as it is: re-loading the same URL races Next.js's own history.replaceState for that URL during hydration,
+ * which WebKit reports as "navigation … interrupted by another navigation" to the same address.
+ */
+async function open(page: Page, url: string) {
+  if (new URL(page.url()).pathname !== url) await page.goto(url);
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test('public screens: login, OTP entry, registration, staff login', async ({ page }) => {
@@ -90,8 +99,9 @@ test('Growth Partner screens', async ({ browser }) => {
 
 test('Admin screens', async ({ browser }) => {
   const a = await staff(browser, process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test', process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1', ADMIN_SECRET);
+  await expect(a).toHaveURL(/\/admin$/); // Admin's landing page (Phase 11) has settled before the sweep starts
   for (const u of ['/admin', '/admin/bookings', '/admin/calendar', '/admin/partners', '/admin/guests', '/admin/settings', '/admin/inbox', '/admin/notifications',
-    '/admin/reports', '/admin/audit', '/admin/system', '/admin/bookings/new', '/reception', '/scan']) { await a.goto(u); await check(a, `admin ${u}`); }
+    '/admin/reports', '/admin/audit', '/admin/system', '/admin/bookings/new', '/reception', '/scan']) { await open(a, u); await check(a, `admin ${u}`); }
   // D-13: the Cabin calendar has its page heading (visually hidden, approved prototype wording)
   await a.goto('/admin/calendar');
   await expect(a.getByRole('heading', { level: 1 })).toHaveText(/^Cabin calendar · /);
@@ -112,7 +122,8 @@ test('Admin screens', async ({ browser }) => {
 
 test('Reception and leader screens', async ({ browser }) => {
   const r = await staff(browser, REC.email, REC.password);
-  for (const u of ['/reception', '/scan']) { await r.goto(u); await check(r, `reception ${u}`); }
+  await expect(r).toHaveURL(/\/reception$/); // Reception's landing page (R24) has settled before the sweep starts
+  for (const u of ['/reception', '/scan']) { await open(r, u); await check(r, `reception ${u}`); }
   const md = await staff(browser, MD.email, MD.password, MD.secret);
   for (const u of ['/leader', '/leader/notifications']) { await md.goto(u); await check(md, `leader ${u}`); }
 });
