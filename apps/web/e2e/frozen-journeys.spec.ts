@@ -65,9 +65,16 @@ for (const [role, slot, decision] of [['MD', 'SGK-06', 'Approve'], ['BDM', 'SGK-
     const page = await partnerPage(browser);
     const ref = await book(page, role, slot);
     const admin = await staffLogin(browser, process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test', process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1', ADMIN_SECRET);
+    expect(ref, 'the booking request was created').toMatch(/^SGK-GP-\d{4}-\d{6}$/);
     await admin.goto('/admin/bookings');
     await admin.getByLabel('Search bookings').fill(ref);
-    await admin.getByRole('link', { name: /Review|Confirm|View/ }).first().click();
+    // The search runs asynchronously: open the row whose reference cell is exactly this booking (not the first link of a
+    // list that may not be filtered yet), and check the opened booking is that request.
+    const row = admin.locator('tbody tr').filter({ has: admin.getByRole('cell', { name: ref, exact: true }) });
+    await expect(row).toHaveCount(1);
+    await row.getByRole('link', { name: /Review|Confirm|View/ }).click();
+    await expect(admin).toHaveURL(/\/admin\/bookings\/[0-9a-f-]+$/);
+    await expect(admin.locator('.ref').first()).toHaveText(ref);
     await admin.getByRole('button', { name: `Send to the ${l.title}` }).click();
     await admin.getByRole('dialog').getByRole('button', { name: `Send to the ${l.title}` }).click();
     await expect(admin.getByText('With leadership')).toBeVisible();
