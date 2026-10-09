@@ -49,8 +49,15 @@ test('public screens: login, OTP entry, registration, staff login', async ({ pag
 
 test('/book date calendar: grid > row > gridcell structure; arrow keys move between bookable dates (D-10)', async ({ browser }) => {
   const p = await partner(browser, process.env.E2E_PARTNER_B_MOBILE ?? '9000000002');
+  // The grid and weekday headers render at once; the month's dates arrive afterwards from /availability/calendar.
+  // Wait until the displayed month is fully loaded — one date button per day of the month the page requested.
+  const monthLoaded = p.waitForResponse((r) => r.url().includes('/api/v1/availability/calendar?month=') && r.ok());
   await p.goto('/book');
+  const month = new URL((await monthLoaded).url()).searchParams.get('month')!; // "YYYY-MM"
+  const [y, m] = month.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const grid = p.getByRole('grid', { name: 'Choose a date' });
+  await expect(grid.locator('button.day')).toHaveCount(daysInMonth);
   await expect(grid.getByRole('columnheader')).toHaveCount(7);
   await expect(grid.getByRole('row').first().getByRole('columnheader')).toHaveCount(7);
   const rows = await grid.getByRole('row').count();

@@ -73,6 +73,8 @@ test('after confirmation the partner sees "Booking confirmed", opens it and mark
   const code = await newOtpAfter(partner, PARTNER, () => partner.getByRole('button', { name: 'Send OTP' }).click());
   await enterCode(partner, code);
   await partner.getByRole('button', { name: 'Log in' }).click();
+  // wait for sign-in to finish (approved landing) — navigating away earlier can cancel the sign-in request
+  await expect(partner.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
   await partner.goto('/dashboard');
   await partner.getByRole('link', { name: /Notifications, \d+ unread/ }).click();
   await expect(partner.locator('.ntf', { hasText: 'Booking confirmed' }).first()).toBeVisible();
