@@ -52,9 +52,16 @@ async function book(page: Page, dm: string, slotCode = 'SGK-02'): Promise<string
 }
 
 async function openRequestAsAdmin(admin: Page, ref: string) {
+  expect(ref, 'the booking request was created').toMatch(/^SGK-GP-\d{4}-\d{6}$/);
   await admin.goto('/admin/bookings');
   await admin.getByLabel('Search bookings').fill(ref);
-  await admin.getByRole('link', { name: /Review|Confirm|View/ }).first().click();
+  // The search runs asynchronously: wait for the row whose reference cell is exactly this booking, then open it from
+  // that row (never the first link of a list that may not be filtered yet).
+  const row = admin.locator('tbody tr').filter({ has: admin.getByRole('cell', { name: ref, exact: true }) });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('link', { name: /Review|Confirm|View/ }).click();
+  await expect(admin).toHaveURL(/\/admin\/bookings\/[0-9a-f-]+$/);
+  await expect(admin.locator('.ref').first()).toHaveText(ref); // the booking opened is the intended request
 }
 
 test.describe.configure({ mode: 'serial' });
