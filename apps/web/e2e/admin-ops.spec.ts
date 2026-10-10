@@ -1,5 +1,5 @@
 import { Browser, Page, expect, test } from '@playwright/test';
-import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /** Phase 7 journeys (GitHub CI): Admin manual booking → confirm → cancel; partner reschedule of a confirmed booking. */
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
@@ -20,8 +20,7 @@ async function adminLogin(browser: Browser): Promise<Page> {
 async function partnerLogin(browser: Browser, mobile: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(mobile);
-  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(page, mobile);
   await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();

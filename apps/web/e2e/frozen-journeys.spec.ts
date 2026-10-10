@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { Browser, Page, expect, test } from '@playwright/test';
-import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /**
  * Phase 12 — frozen V0.5 journeys not yet covered in the browser (TS §42): MD approval and BDM approval.
@@ -28,8 +28,7 @@ async function staffLogin(browser: Browser, email: string, password: string, sec
 async function partnerPage(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(PARTNER);
-  const code = await newOtpAfter(page, PARTNER, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(page, PARTNER);
   await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();

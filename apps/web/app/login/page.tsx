@@ -1,5 +1,5 @@
 'use client';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
@@ -15,6 +15,10 @@ export default function PartnerLogin() {
   const [mobile, setMobile] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Readiness marker for browser tests: effects run only after React has hydrated this form and its handlers are live,
+  // so data-hydrated="true" means typing now reaches the form. Changes nothing a person sees or does.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -46,7 +50,7 @@ export default function PartnerLogin() {
             : <>Enter your registered mobile number. If it is linked to a verified email address, we will email a one-time code to that address.</>}
         </p>
       </div>
-      <form className="form" onSubmit={submit} noValidate>
+      <form className="form" onSubmit={submit} noValidate data-hydrated={hydrated ? 'true' : 'false'}>
         <div className="field">
           <label className="label" htmlFor="mobile">
             Mobile number<em aria-hidden="true">*</em>

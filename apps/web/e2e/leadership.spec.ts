@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { Browser, BrowserContext, Page, expect, test } from '@playwright/test';
-import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /**
  * Phase 6 journeys (run on GitHub CI): CEO approve → Admin confirm; No specific person → Approve & confirm;
@@ -27,8 +27,7 @@ async function partnerContext(browser: Browser): Promise<{ ctx: BrowserContext; 
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(PARTNER);
-  const code = await newOtpAfter(page, PARTNER, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(page, PARTNER);
   await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();

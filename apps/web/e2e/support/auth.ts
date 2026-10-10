@@ -55,8 +55,12 @@ export function isOtpRequestFor(req: Pick<Request, 'method' | 'url' | 'postData'
 export type OtpExchange =
   | { kind: 'response'; status: number; body: unknown }
   | { kind: 'network-failure'; error: string }
+  | { kind: 'form-refused'; message: string }
   | { kind: 'no-request' }
   | { kind: 'no-response' };
+
+/** The login form's own message when the mobile number it holds is not valid (no OTP request is then sent). */
+export const MOBILE_FORMAT_ERROR = 'Enter a 10-digit mobile number';
 
 interface ApiErrorBody { error?: { code?: unknown; message?: unknown; requestId?: unknown; details?: { resendAfter?: unknown } } }
 const errorPart = (body: unknown) => ((body ?? {}) as ApiErrorBody).error ?? {};
@@ -77,11 +81,14 @@ export function cooldownWaitMs(body: unknown, now: number, marginMs = 500): numb
  * Runs `send` and reports the OTP request it caused. The listeners are attached BEFORE `send` and removed afterwards.
  * Only a request matching {@link isOtpRequestFor} is followed, and only that request's own response or failure counts.
  * The wait for a response starts when `send` has finished (Playwright bounds the click itself).
+ * `refused` (optional) is checked every 100 ms while no matching request has been seen: if it returns a message, the
+ * page has refused to send (e.g. its own validation error) and the result is reported at once instead of after the timeout.
  */
-export async function observeOtpRequest(page: Page, mobile: string, send: () => Promise<unknown>, timeoutMs: number): Promise<OtpExchange> {
+export async function observeOtpRequest(page: Page, mobile: string, send: () => Promise<unknown>, timeoutMs: number, refused?: () => Promise<string | null>): Promise<OtpExchange> {
   const mine = new Set<Request>();
   let settle!: (e: OtpExchange) => void;
-  const done = new Promise<OtpExchange>((resolve) => { settle = resolve; });
+  let settled = false;
+  const done = new Promise<OtpExchange>((resolve) => { settle = (e) => { settled = true; resolve(e); }; });
   const onRequest = (r: Request) => { if (isOtpRequestFor(r, mobile)) mine.add(r); };
   const onResponse = async (res: Response) => {
     if (!mine.has(res.request())) return;
@@ -97,8 +104,18 @@ export async function observeOtpRequest(page: Page, mobile: string, send: () => 
   try {
     await send();
     timer = setTimeout(() => settle(mine.size ? { kind: 'no-response' } : { kind: 'no-request' }), timeoutMs);
+    if (refused) {
+      void (async () => {
+        while (!settled) {
+          const message = mine.size ? null : await refused().catch(() => null);
+          if (message && !mine.size) settle({ kind: 'form-refused', message });
+          else await new Promise((r) => setTimeout(r, 100));
+        }
+      })();
+    }
     return await done;
   } finally {
+    settled = true;
     if (timer) clearTimeout(timer);
     page.off('request', onRequest);
     page.off('response', onResponse);
@@ -140,14 +157,17 @@ export interface OtpWaitOptions {
  *   again (a refused request creates no code and counts towards no limit), within `deadlineMs`;
  * - any other answer, a network failure, no request at all, or no response → fail at once with the HTTP status, the
  *   server's error code / message / request id, and the page state. No OTP value is ever put in a message.
+ * - the form shows its own "Enter a 10-digit mobile number" error → fail at once (no request will ever be sent).
  */
 export async function newOtpAfter(page: Page, mobile: string, send: () => Promise<unknown>, opts: OtpWaitOptions = {}): Promise<string> {
   const o = { outboxFile: OUTBOX, requestTimeoutMs: 15_000, outboxTimeoutMs: 10_000, deadlineMs: 75_000, cooldownMarginMs: 500, ...opts };
   const before = outboxCodes(mobile, o.outboxFile).length;
   const deadline = Date.now() + o.deadlineMs;
   const who = `OTP request for ${mobile}`;
+  const formError = page.locator('[role="alert"]').filter({ hasText: MOBILE_FORMAT_ERROR }).first();
+  const refused = async () => ((await formError.isVisible()) ? MOBILE_FORMAT_ERROR : null);
   for (let attempt = 1; ; attempt++) {
-    const ex = await observeOtpRequest(page, mobile, send, o.requestTimeoutMs);
+    const ex = await observeOtpRequest(page, mobile, send, o.requestTimeoutMs, refused);
     if (ex.kind === 'response' && ex.status >= 200 && ex.status < 300) {
       const until = Date.now() + o.outboxTimeoutMs;
       for (;;) {
@@ -172,16 +192,50 @@ export async function newOtpAfter(page: Page, mobile: string, send: () => Promis
       throw new Error(`${who} failed (attempt ${attempt}): HTTP ${ex.status} ${safeText(e.code, 60) || '(no error code)'}: ${safeText(e.message) || '(no message)'}${e.requestId ? ` [requestId ${safeText(e.requestId, 40)}]` : ''}. ${await pageState(page)}`);
     }
     if (ex.kind === 'network-failure') throw new Error(`${who} failed (attempt ${attempt}): network failure (${ex.error}). ${await pageState(page)}`);
+    if (ex.kind === 'form-refused') {
+      throw new Error(`Send OTP for ${mobile} was refused by the login form (attempt ${attempt}): "${ex.message}" — no OTP request was sent (the number never reached the form). ${await pageState(page)}`);
+    }
     if (ex.kind === 'no-response') throw new Error(`${who} was sent (attempt ${attempt}) but got no response within ${o.requestTimeoutMs / 1000} s. ${await pageState(page)}`);
     throw new Error(`Send OTP did not send an OTP request for ${mobile} within ${o.requestTimeoutMs / 1000} s (attempt ${attempt}). ${await pageState(page)}`);
   }
 }
 
+/**
+ * The partner login form carries data-hydrated="true" once React has hydrated it (app/login/page.tsx). Before that, a
+ * number typed into the server-rendered field never reaches the form's state: the next render clears it and Send OTP
+ * only shows "Enter a 10-digit mobile number" (seen on WebKit in CI).
+ */
+export const LOGIN_FORM_READY = 'form[data-hydrated="true"]';
+
+/**
+ * On the open partner login page: waits until the form is interactive, fills the labelled mobile field and checks the
+ * value. Fails clearly if the form never becomes interactive within `readyTimeoutMs`.
+ */
+export async function fillPartnerMobile(page: Page, mobile: string, readyTimeoutMs = 15_000): Promise<void> {
+  const form = page.locator(LOGIN_FORM_READY);
+  try {
+    await form.waitFor({ state: 'attached', timeout: readyTimeoutMs });
+  } catch {
+    throw new Error(`The partner login form did not become interactive within ${readyTimeoutMs / 1000} s (no data-hydrated="true" marker), so the mobile number was not entered. ${await pageState(page)}`);
+  }
+  const field = form.getByLabel('Mobile number');
+  await field.fill(mobile);
+  await expect(field, 'the mobile number in the login form').toHaveValue(mobile);
+}
+
+/**
+ * On the open partner login page: enters the mobile number once the form is interactive, clicks Send OTP and returns
+ * the new code (see {@link newOtpAfter}).
+ */
+export async function requestPartnerOtp(page: Page, mobile: string, opts: OtpWaitOptions & { readyTimeoutMs?: number } = {}): Promise<string> {
+  await fillPartnerMobile(page, mobile, opts.readyTimeoutMs);
+  return newOtpAfter(page, mobile, () => page.locator(LOGIN_FORM_READY).getByRole('button', { name: 'Send OTP' }).click(), opts);
+}
+
 /** Partner OTP sign-in from an open page: asks for a code, enters only the new code, and logs in. */
 export async function partnerOtpLogin(page: Page, mobile: string): Promise<void> {
   await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(mobile);
-  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(page, mobile);
   await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
 }

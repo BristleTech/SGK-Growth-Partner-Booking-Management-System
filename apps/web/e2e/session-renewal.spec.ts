@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enterCode, newOtpAfter } from './support/auth';
+import { enterCode, requestPartnerOtp } from './support/auth';
 
 /**
  * Phase 12 — D-08: the 15-minute access token must be renewed silently while the session (30 days for partners,
@@ -9,8 +9,7 @@ import { enterCode, newOtpAfter } from './support/auth';
 test('after the access token expires, pages and actions keep working without signing in again', async ({ page, context }) => {
   const mobile = process.env.E2E_PARTNER_B_MOBILE ?? '9000000002';
   await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(mobile);
-  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(page, mobile);
   await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();

@@ -1,5 +1,5 @@
 import { Browser, Page, expect, test } from '@playwright/test';
-import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /**
  * Phase 10 journeys (GitHub CI, real time). Needs a slot still bookable TODAY (IST); otherwise the journey is skipped
@@ -19,8 +19,7 @@ const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slic
 async function partnerLogin(browser: Browser, mobile: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(mobile);
-  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(page, mobile);
   await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();

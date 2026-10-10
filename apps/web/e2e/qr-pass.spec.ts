@@ -1,7 +1,7 @@
 import { Browser, Page, expect, test } from '@playwright/test';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
-import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /**
  * Phase 8 journeys (GitHub CI). Bookings are made for a future date so the result is deterministic:
@@ -33,8 +33,7 @@ let bookingId = '';
 test('Admin confirms → the partner opens Show QR pass; the on-screen QR decodes to the pass link', async ({ browser }) => {
   const partner = await (await browser.newContext()).newPage();
   await partner.goto('/login');
-  await partner.getByLabel('Mobile number').fill(PARTNER);
-  const code = await newOtpAfter(partner, PARTNER, () => partner.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(partner, PARTNER);
   await enterCode(partner, code);
   await partner.getByRole('button', { name: 'Log in' }).click();
   await expect(partner.getByRole('heading', { name: 'Your account is active' })).toBeVisible();

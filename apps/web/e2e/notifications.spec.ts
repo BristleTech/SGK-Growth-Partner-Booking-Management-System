@@ -1,5 +1,5 @@
 import { Browser, Page, expect, test } from '@playwright/test';
-import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /** Phase 9 journeys (GitHub CI). Staff passwords are generated per run; no real credentials. */
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
@@ -36,8 +36,7 @@ test('a partner request appears in the Admin bell and opens the Admin booking; t
   }
   const partner = await (await browser.newContext()).newPage();
   await partner.goto('/login');
-  await partner.getByLabel('Mobile number').fill(PARTNER);
-  const code = await newOtpAfter(partner, PARTNER, () => partner.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(partner, PARTNER);
   await enterCode(partner, code);
   await partner.getByRole('button', { name: 'Log in' }).click();
   await expect(partner.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
@@ -74,8 +73,7 @@ test('after confirmation the partner sees "Booking confirmed", opens it and mark
   expect((await admin.request.post(`/api/v1/admin/bookings/${bookingId}/confirm`, { headers: { 'X-CSRF-Token': await csrf(admin) }, data: { verified: true } })).ok()).toBe(true);
   const partner = await (await browser.newContext()).newPage();
   await partner.goto('/login');
-  await partner.getByLabel('Mobile number').fill(PARTNER);
-  const code = await newOtpAfter(partner, PARTNER, () => partner.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(partner, PARTNER);
   await enterCode(partner, code);
   await partner.getByRole('button', { name: 'Log in' }).click();
   // wait for sign-in to finish (approved landing) — navigating away earlier can cancel the sign-in request

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { Browser, Page, expect, test } from '@playwright/test';
-import { newOtpAfter, partnerOtpLogin, staffSecondFactor } from './support/auth';
+import { LOGIN_FORM_READY, newOtpAfter, partnerOtpLogin, staffSecondFactor } from './support/auth';
 
 /**
  * Phase 12 — accessibility and layout on every primary screen, at the project's viewport (TS §43; T3).
@@ -131,6 +131,7 @@ test('Reception and leader screens', async ({ browser }) => {
 test('keyboard only: a partner signs in using only the keyboard; focus is always visible', async ({ page }) => {
   const mobile = process.env.E2E_PARTNER_A_MOBILE ?? '9000000001';
   await page.goto('/login');
+  await page.locator(LOGIN_FORM_READY).waitFor({ state: 'attached' }); // typed keys reach the form only once it is hydrated
   await page.keyboard.press('Tab');
   let found = false;
   for (let i = 0; i < 15 && !found; i++) {

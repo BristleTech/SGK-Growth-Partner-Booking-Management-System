@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { authenticator } from 'otplib';
-import { enterCode, newOtpAfter, staffSecondFactor } from './support/auth';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /** Phase 4: Admin blocks a cell in the cabin calendar → the partner availability API shows it Unavailable → unblock. */
 const SECRET_FILE = '/tmp/e2e-admin-totp-secret.txt';
@@ -42,8 +42,7 @@ test('Admin blocks and unblocks a cabin slot; partners see it as Unavailable mea
 
   const partner = await (await browser.newContext()).newPage();
   await partner.goto('/login');
-  await partner.getByLabel('Mobile number').fill(PARTNER_MOBILE);
-  const code = await newOtpAfter(partner, PARTNER_MOBILE, () => partner.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(partner, PARTNER_MOBILE);
   await expect(partner.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
   await enterCode(partner, code);
   await partner.getByRole('button', { name: 'Log in' }).click();

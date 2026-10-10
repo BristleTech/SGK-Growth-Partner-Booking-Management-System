@@ -1,5 +1,5 @@
 import { Browser, Page, expect, test } from '@playwright/test';
-import { enterCode, newOtpAfter } from './support/auth';
+import { enterCode, requestPartnerOtp } from './support/auth';
 
 /** Phase 5: the 5-step booking flow, the submitted page, withdraw, and two browsers racing for one slot. */
 const A = process.env.E2E_PARTNER_MOBILE ?? '9000000001';
@@ -8,8 +8,7 @@ const B = process.env.E2E_PARTNER_B_MOBILE ?? '9000000002';
 async function partnerLogin(browser: Browser, mobile: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(mobile);
-  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  const code = await requestPartnerOtp(page, mobile);
   await expect(page.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
   await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();

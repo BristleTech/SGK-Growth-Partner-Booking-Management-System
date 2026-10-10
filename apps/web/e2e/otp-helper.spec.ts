@@ -2,7 +2,7 @@ import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Page, Route, expect, test } from '@playwright/test';
-import { cooldownWaitMs, isOtpRequestFor, newOtpAfter } from './support/auth';
+import { cooldownWaitMs, fillPartnerMobile, isOtpRequestFor, newOtpAfter, requestPartnerOtp } from './support/auth';
 
 /**
  * Phase 13 — tests for the browser-test OTP helper itself (test infrastructure; no application server is used).
@@ -119,10 +119,10 @@ test.describe('Phase 13 — OTP test helper (newOtpAfter)', () => {
   test('no request sent: says so, with the page address, the field value and visible alerts', async ({ page }) => {
     const outbox = tempOutbox();
     await stub(page, []);
-    await page.evaluate(() => { document.getElementById('err')!.textContent = 'Enter a 10-digit mobile number'; });
+    await page.evaluate(() => { document.getElementById('err')!.textContent = 'Check your connection'; });
     const err = await newOtpAfter(page, MOBILE, click(page, 'nothing'), { ...FAST, outboxFile: outbox }).catch((e: Error) => e);
     expect(String(err)).toMatch(/Send OTP did not send an OTP request for 9000000099 within 2 s \(attempt 1\)\./);
-    expect(String(err)).toContain(`Page: ${HOST}/login. Mobile number field: "${MOBILE}". Visible alerts: "Enter a 10-digit mobile number".`);
+    expect(String(err)).toContain(`Page: ${HOST}/login. Mobile number field: "${MOBILE}". Visible alerts: "Check your connection".`);
   });
 
   test('request sent but never answered: reported as no response', async ({ page }) => {
@@ -137,5 +137,81 @@ test.describe('Phase 13 — OTP test helper (newOtpAfter)', () => {
     const err = await newOtpAfter(page, MOBILE, click(page, 'send'), { ...FAST, outboxFile: outbox }).catch((e: Error) => e);
     expect(String(err)).toMatch(/was accepted \(HTTP 200, attempt 1\) but no new code appeared in the test outbox .* within 1\.5 s/);
     expect(String(err)).not.toMatch(/111111/); // the older code in the outbox is never printed
+  });
+});
+
+/**
+ * A stub of the partner login form that behaves like the real one around hydration: the server HTML has
+ * data-hydrated="false"; until "hydration" (after `ms`, or never) typing does not reach the form's state; afterwards
+ * Send OTP with an empty state shows "Enter a 10-digit mobile number" and clears the field (as the next React render does).
+ */
+const HYDRATING = (ms: number | 'never') => `<!doctype html><html><body><main>
+<form id="f" data-hydrated="false" novalidate>
+<label for="mobile">Mobile number</label><input id="mobile">
+<span id="err" role="alert"></span><button type="submit">Send OTP</button>
+</form>
+<script>
+const f = document.getElementById('f'), input = document.getElementById('mobile'), err = document.getElementById('err');
+window.typedBeforeReady = false;
+const early = () => { window.typedBeforeReady = true; };
+input.addEventListener('input', early);
+f.addEventListener('submit', (e) => e.preventDefault());
+const hydrate = () => {
+  input.removeEventListener('input', early);
+  let state = '';
+  input.addEventListener('input', () => { state = input.value; });
+  f.addEventListener('submit', () => {
+    if (!/^\\d{10}$/.test(state)) { err.textContent = 'Enter a 10-digit mobile number'; input.value = state; return; }
+    err.textContent = '';
+    fetch('/api/v1/auth/gp/request-otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mobile: state }) });
+  });
+  f.dataset.hydrated = 'true';
+};
+${ms === 'never' ? '' : `setTimeout(hydrate, ${ms});`}
+</script></main></body></html>`;
+
+async function hydratingLogin(page: Page, ms: number | 'never', reply?: Reply) {
+  const seen: number[] = [];
+  await page.route(`${HOST}/login`, (r) => r.fulfill({ contentType: 'text/html', body: HYDRATING(ms) }));
+  await page.route(`${HOST}/api/v1/**`, async (route) => {
+    seen.push(Date.now());
+    if (reply) await reply(route); else await json(500, { error: { code: 'INTERNAL_ERROR', message: 'unexpected' } })(route);
+  });
+  await page.goto(`${HOST}/login`);
+  return { seen };
+}
+
+test.describe('Phase 13 — partner login waits for the hydrated form (fillPartnerMobile / requestPartnerOtp)', () => {
+  test('waits for data-hydrated="true" before typing, then sends the OTP request and returns the new code', async ({ page }) => {
+    const outbox = tempOutbox();
+    const { seen } = await hydratingLogin(page, 1_200, ok(outbox, '444444'));
+    const started = Date.now();
+    const code = await requestPartnerOtp(page, MOBILE, { ...FAST, outboxFile: outbox, readyTimeoutMs: 5_000 });
+    expect(code).toBe('444444');
+    expect(seen).toHaveLength(1);
+    expect(seen[0] - started, 'the request came only after the form was ready').toBeGreaterThanOrEqual(1_000);
+    expect(await page.evaluate(() => (window as unknown as { typedBeforeReady: boolean }).typedBeforeReady), 'nothing was typed before the form was ready').toBe(false);
+  });
+
+  test('a form that never becomes interactive fails clearly, without typing or sending anything', async ({ page }) => {
+    const { seen } = await hydratingLogin(page, 'never');
+    const err = await fillPartnerMobile(page, MOBILE, 1_000).catch((e: Error) => e);
+    expect(String(err)).toMatch(/The partner login form did not become interactive within 1 s \(no data-hydrated="true" marker\), so the mobile number was not entered\./);
+    expect(String(err)).toContain(`Page: ${HOST}/login. Mobile number field: "".`);
+    expect(await page.evaluate(() => (window as unknown as { typedBeforeReady: boolean }).typedBeforeReady)).toBe(false);
+    expect(seen).toHaveLength(0);
+  });
+
+  test('typing before hydration (the CI failure): newOtpAfter reports the form refusal at once, not after the request timeout', async ({ page }) => {
+    const outbox = tempOutbox();
+    const { seen } = await hydratingLogin(page, 600);
+    await page.getByLabel('Mobile number').fill(MOBILE); // too early: the value never reaches the form's state
+    await page.locator('form[data-hydrated="true"]').waitFor({ state: 'attached' });
+    const started = Date.now();
+    const err = await newOtpAfter(page, MOBILE, () => page.getByRole('button', { name: 'Send OTP' }).click(), { ...FAST, requestTimeoutMs: 10_000, outboxFile: outbox }).catch((e: Error) => e);
+    expect(Date.now() - started, 'failed without waiting for the 10 s request timeout').toBeLessThan(3_000);
+    expect(String(err)).toMatch(/Send OTP for 9000000099 was refused by the login form \(attempt 1\): "Enter a 10-digit mobile number" — no OTP request was sent/);
+    expect(String(err)).toContain(`Mobile number field: "". Visible alerts: "Enter a 10-digit mobile number".`);
+    expect(seen).toHaveLength(0);
   });
 });
