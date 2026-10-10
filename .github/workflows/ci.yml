@@ -129,7 +129,7 @@ jobs:
           cp deploy/env/staging.env.example deploy/env/staging.env
           chmod 600 deploy/env/staging.env
           HASH="$(docker run --rm caddy:2 caddy hash-password --plaintext "$(openssl rand -hex 16)")"
-          sed -i "s|^ACME_EMAIL=.*|ACME_EMAIL=ci@example.invalid|; s|^STAGING_GATE_HASH=.*|STAGING_GATE_HASH='${HASH}'|; s|^FIRST_ADMIN_NAME=.*|FIRST_ADMIN_NAME='CI Admin'|; s|^FIRST_ADMIN_EMAIL=.*|FIRST_ADMIN_EMAIL=ci.admin@example.invalid|; s|^FIRST_ADMIN_PASSWORD=.*|FIRST_ADMIN_PASSWORD=$(openssl rand -hex 16)|; s|^BACKUP_DIR=.*|BACKUP_DIR=${RUNNER_TEMP}/sgk-backups|; s|^BACKUP_PASSPHRASE_FILE=.*|BACKUP_PASSPHRASE_FILE=${RUNNER_TEMP}/backup.passphrase|" deploy/env/staging.env
+          sed -i "s|^ACME_EMAIL=.*|ACME_EMAIL=ci@example.invalid|; s|^STAGING_GATE_HASH=.*|STAGING_GATE_HASH='${HASH}'|; s|^FIRST_ADMIN_NAME=.*|FIRST_ADMIN_NAME='CI Admin'|; s|^FIRST_ADMIN_EMAIL=.*|FIRST_ADMIN_EMAIL=ci.admin@example.invalid|; s|^FIRST_ADMIN_PASSWORD=.*|FIRST_ADMIN_PASSWORD=$(openssl rand -hex 16)|; s|^BACKUP_DIR=.*|BACKUP_DIR=${RUNNER_TEMP}/sgk-backups|; s|^BACKUP_PASSPHRASE_FILE=.*|BACKUP_PASSPHRASE_FILE=${RUNNER_TEMP}/backup.passphrase|; s|^SMTP_HOST=.*|SMTP_HOST=smtp.example.invalid|; s|^SMTP_USER=.*|SMTP_USER=otp@example.invalid|; s|^SMTP_PASSWORD=.*|SMTP_PASSWORD='$(openssl rand -hex 16)'|; s|^OTP_EMAIL_FROM=.*|OTP_EMAIL_FROM='SGK CI <otp@example.invalid>'|" deploy/env/staging.env
           deploy/scripts/generate-secrets.sh deploy/env/staging.env
           openssl rand -base64 48 > "$RUNNER_TEMP/backup.passphrase" && chmod 600 "$RUNNER_TEMP/backup.passphrase"
           if deploy/scripts/check-env.sh production 2>/dev/null; then echo "a production deploy must be refused"; exit 1; fi

@@ -61,5 +61,6 @@ on their first login at `/staff/login`. Browser tests: `npm run test:e2e --works
 
 Container images, Docker Compose, Caddy (HTTPS), environment templates and deployment / backup scripts for one
 Hostinger VPS per environment are in `deploy/`. Read `docs/phase13/DEPLOYMENT-GUIDE.md` first. Staging and production
-use separate servers, env files and secrets; production is refused until an SMS / OTP provider is approved.
+use separate servers, env files and secrets; production is refused until production OTP delivery is approved.
+Partner OTP codes are emailed (SMTP over TLS) only to the partner's verified email address; staging refuses test mode.
 `GET /api/v1/health` returns 200 only when PostgreSQL and Redis are reachable (503 otherwise).

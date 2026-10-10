@@ -4,6 +4,7 @@ import { Pool, PoolClient } from 'pg';
 import { AuditService } from '../audit/audit.service';
 import { RequestMeta } from '../auth/auth-context';
 import { OtpChallengeService } from '../auth/otp-challenge.service';
+import { isDeliverableEmail } from '../auth/otp-delivery';
 import { IssuedSession, SessionService } from '../auth/session.service';
 import { normaliseIndianMobile } from '../common/mobile';
 import { PG_POOL } from '../database/database.module';
@@ -14,6 +15,9 @@ import { PartnerSettings, SettingsService } from '../settings/settings.service';
 import { CONSENT_TEXT } from './consent';
 import { KYC_TYPES, KycType, PartnerFields, consentGiven, validatePartnerFields } from './partner-input';
 import { CheckedFile, checkUpload } from './uploads';
+
+/** Phase 13: shown under the email field when a rejected partner tries to replace a verified address at resubmission. */
+export const VERIFIED_EMAIL_LOCKED = "Your verified email address can't be changed here. To change it, contact SGK.";
 
 export type UploadedFiles = Record<string, Array<{ buffer: Buffer; originalname: string; size: number }> | undefined>;
 
@@ -42,12 +46,19 @@ export class RegistrationService {
     return new Set(rows.map((r) => r.id));
   }
 
-  /** P3-1 = B: same answer whether or not the number is registered; a code is sent only to new numbers. */
-  async requestOtp(rawMobile: unknown, meta: RequestMeta) {
+  /**
+   * P3-1 = B: same answer whether or not the number is registered; a code is sent only to new numbers (an email already
+   * in use still gets the code; registration then ends with the same generic answer, as before).
+   * Phase 13: the code is emailed to the address entered on the form; the challenge is bound to that address, so a
+   * successful registration proves the partner controls it (email_verified_at). Only a single plain address is accepted.
+   */
+  async requestOtp(rawMobile: unknown, rawEmail: unknown, meta: RequestMeta) {
     const mobile = normaliseIndianMobile(rawMobile);
     if (!mobile) throw new ApiError('INVALID_MOBILE_FORMAT');
+    const email = typeof rawEmail === 'string' ? rawEmail.trim() : '';
+    if (!isDeliverableEmail(email)) throw new ApiError('VALIDATION_FAILED', { fields: { email: 'Enter a valid email address' } });
     const existing = await this.pool.query('SELECT 1 FROM partner.growth_partners WHERE mobile_e164 = $1', [mobile]);
-    return this.otp.issue(mobile, 'GP_REGISTRATION', existing.rows.length === 0, meta);
+    return this.otp.issue(mobile, 'GP_REGISTRATION', existing.rows.length === 0 ? email : null, meta, { targetHash: this.otp.targetHashFor(email) });
   }
 
   /** Checks the KYC files in the request. Returns the checked files by type, plus field errors. */
@@ -130,9 +141,10 @@ export class RegistrationService {
     if (!consentGiven(body)) errors.consent = 'Please agree so SGK can verify your identity';
     if (Object.keys(errors).length) throw new ApiError('VALIDATION_FAILED', { fields: errors });
 
+    // Phase 13: the code must be the one emailed to THIS address (a code sent elsewhere counts as a wrong code).
     const { mobile } = await this.otp.check(body.challengeId, body.code, 'GP_REGISTRATION', meta, {
       channel: 'GP_REGISTRATION', failedAction: 'REGISTRATION_OTP_FAILED',
-    });
+    }, { targetHash: this.otp.targetHashFor(fields.email) });
 
     // P3-1 = B: an existing mobile or email gives the same generic answer.
     const dup = await this.pool.query(
@@ -148,8 +160,9 @@ export class RegistrationService {
       await client.query('BEGIN');
       await client.query(
         `INSERT INTO partner.growth_partners
-           (id, full_name, mobile_e164, email, age, gender, category_id, category_other, profile_image_key, consent_given_at, consent_text)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10)`,
+           (id, full_name, mobile_e164, email, age, gender, category_id, category_other, profile_image_key, consent_given_at, consent_text,
+            email_verified_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10, now())`,
         [partnerId, fields.fullName, mobile, fields.email, fields.age, fields.gender, fields.categoryId, fields.categoryOther, profileKey, CONSENT_TEXT],
       );
       await this.audit.record({
@@ -199,6 +212,12 @@ export class RegistrationService {
       errors.kyc = `Keep or upload at least ${s.kycMinDocumentTypes} different identity documents`;
     }
     if (!consentGiven(body)) errors.consent = 'Please agree so SGK can verify your identity';
+    // Phase 13: a VERIFIED email cannot be replaced here — it is where login codes go, and replacing it without proving
+    // the new address could lock the partner out. (A "change my email" flow with its own verification is not built yet.)
+    // An account without a verified email (none exist on new systems) may still correct it.
+    if (cur.email_verified_at && !errors.email && String(cur.email).toLowerCase() !== fields.email.toLowerCase()) {
+      errors.email = VERIFIED_EMAIL_LOCKED;
+    }
     if (Object.keys(errors).length) throw new ApiError('VALIDATION_FAILED', { fields: errors });
 
     const dup = await this.pool.query('SELECT 1 FROM partner.growth_partners WHERE lower(email) = lower($1) AND id <> $2', [fields.email, partnerId]);

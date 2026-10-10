@@ -19,7 +19,7 @@ fi
 # Environment rules
 case "${APP_ENV:-}" in
   staging) ;;
-  production) p "production is not deployable yet: partner OTP has no SMS provider (the application also refuses APP_ENV=production)";;
+  production) p "production is not deployable yet: production OTP delivery needs owner approval (the application also refuses APP_ENV=production)";;
   *) p "APP_ENV must be staging or production (is '${APP_ENV:-}')";;
 esac
 [[ "${PUBLIC_WEB_URL:-}" == https://* ]] || p "PUBLIC_WEB_URL must start with https://"
@@ -27,6 +27,17 @@ esac
 [ "${COOKIE_SECURE:-}" = "true" ] || p "COOKIE_SECURE must be true"
 [ -z "${OTP_TEST_OUTBOX_FILE:-}" ] || p "OTP_TEST_OUTBOX_FILE must not be set on a server"
 [ -z "${NOTIFY_TEST_OUTBOX_FILE:-}" ] || p "NOTIFY_TEST_OUTBOX_FILE must not be set on a server"
+# Phase 13: partner OTP by email over TLS (the application enforces the same rules at start-up)
+[ "${OTP_DELIVERY_MODE:-}" = "email" ] || p "OTP_DELIVERY_MODE must be email on a server (test mode writes codes to the log)"
+[[ "${SMTP_HOST:-}" =~ ^[A-Za-z0-9.-]+$ ]] || p "SMTP_HOST must be the mail server host name"
+[[ "${SMTP_PORT:-}" =~ ^[0-9]{2,5}$ ]] || p "SMTP_PORT must be a port number (465 or 587)"
+case "${SMTP_SECURE:-true}" in true|false) ;; *) p "SMTP_SECURE must be true or false";; esac
+[ "${SMTP_SECURE:-true}" = "false" ] && [ "${SMTP_PORT:-}" = "465" ] && p "SMTP_PORT 465 needs SMTP_SECURE=true"
+[ "${SMTP_REQUIRE_TLS:-true}" = "true" ] || p "SMTP_REQUIRE_TLS must not be false on a server"
+[ "${SMTP_TLS_REJECT_UNAUTHORIZED:-true}" = "true" ] || p "SMTP_TLS_REJECT_UNAUTHORIZED must not be false on a server"
+[ -n "${SMTP_USER:-}" ] || p "SMTP_USER is required"
+[ -n "${SMTP_PASSWORD:-}" ] || p "SMTP_PASSWORD is required"
+[[ "${OTP_EMAIL_FROM:-}" =~ ^([^\<\>@,\;\"]{1,100}\ \<)?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}\>?$ ]] || p "OTP_EMAIL_FROM must be one sender address, optionally 'Name <address>'"
 for v in NOTIFY_SMS_DRIVER NOTIFY_WHATSAPP_DRIVER NOTIFY_EMAIL_DRIVER; do [ "${!v:-none}" = "none" ] || p "$v must be none (no provider approved)"; done
 if [ "${APP_ENV:-}" = "staging" ]; then
   [[ "${SITE_ADDRESS:-}" == *staging* ]] || p "staging SITE_ADDRESS must be the staging hostname"

@@ -81,10 +81,12 @@ export async function createPartner(pool: Pool, mobileDigits: string, status: 'P
   const n = status === 'ACTIVE' ? (await pool.query(`SELECT nextval('partner.gp_number_seq') AS n`)).rows[0].n : null;
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO partner.growth_partners
-       (full_name, mobile_e164, email, age, gender, category_id, profile_image_key, status, kyc_status, gp_number, gp_id, activated_at)
+       (full_name, mobile_e164, email, age, gender, category_id, profile_image_key, status, kyc_status, gp_number, gp_id, activated_at,
+        email_verified_at)
      VALUES ('Test Partner', $1, $2, 40, 'MALE', 1, 'test/profile', $3, $4, $5,
              CASE WHEN $5::bigint IS NULL THEN NULL ELSE 'SGP-GP-' || lpad($5::text, 6, '0') END,
-             CASE WHEN $5::bigint IS NULL THEN NULL ELSE now() END)
+             CASE WHEN $5::bigint IS NULL THEN NULL ELSE now() END,
+             now()) -- Phase 13: a test partner's email counts as verified (as after registration)
      RETURNING id`,
     [`+91${mobileDigits}`, `gp${mobileDigits}@example.invalid`, status, status === 'ACTIVE' ? 'VERIFIED' : 'SUBMITTED_AWAITING_REVIEW', n],
   );

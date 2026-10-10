@@ -23,7 +23,8 @@ FROM deps AS build
 # Next.js fixes these at BUILD time (rewrites and headers are written into the build output):
 #   API_ORIGIN       where the website forwards /api/v1/* (the API on the same server)
 #   COOKIE_SECURE    "true" adds Strict-Transport-Security to every page (HTTPS environments)
-#   NEXT_PUBLIC_OTP_TEST_MODE  "true" shows "Test mode: no SMS is sent" on the OTP screens (no SMS provider yet)
+#   NEXT_PUBLIC_OTP_TEST_MODE  "false" (email OTP, set by deploy.sh) shows the email wording on the OTP screens;
+#                              "true" keeps the development / test-mode wording
 ARG API_ORIGIN=http://127.0.0.1:4000
 ARG COOKIE_SECURE=true
 ARG NEXT_PUBLIC_OTP_TEST_MODE=true
@@ -40,13 +41,17 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 RUN --mount=type=secret,id=npm_ca,required=false \
     if [ -f /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi; \
-    npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+    npm ci --omit=dev --no-audit --no-fund && npm cache clean --force \
+ && mkdir -p apps/api/node_modules apps/web/node_modules
+# npm may place a production dependency inside a workspace (apps/<name>/node_modules) instead of the root, e.g. when
+# another package needs a different copy; each image therefore takes the root AND its own workspace node_modules.
 
 # ---- 4a. API / worker / scripts image --------------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS api
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=prod-deps /app/node_modules node_modules
+COPY --from=prod-deps /app/apps/api/node_modules apps/api/node_modules
 COPY package.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY --from=build /app/apps/api/dist apps/api/dist
@@ -64,6 +69,7 @@ FROM ${NODE_IMAGE} AS web
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 COPY --from=prod-deps /app/node_modules node_modules
+COPY --from=prod-deps /app/apps/web/node_modules apps/web/node_modules
 COPY package.json ./
 COPY apps/web/package.json apps/web/next.config.mjs apps/web/
 COPY apps/web/public apps/web/public

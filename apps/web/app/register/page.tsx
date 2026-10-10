@@ -6,7 +6,7 @@ import { AuthCard } from '../../components/AuthCard';
 import { OtpInput } from '../../components/OtpInput';
 import { PartnerForm, PartnerFormResult } from '../../components/PartnerForm';
 import { api, apiForm, ApiCallError } from '../../lib/api';
-import { maskMobile, normaliseMobile } from '../../lib/mobile';
+import { maskEmail, maskMobile, normaliseMobile } from '../../lib/mobile';
 
 interface Otp { challengeId: string; expiresAt: string; resendAfter: string }
 const TEST_MODE = process.env.NEXT_PUBLIC_OTP_TEST_MODE !== 'false';
@@ -30,15 +30,18 @@ export default function Register() {
 
   async function sendOtp(result: PartnerFormResult) {
     const mobile = normaliseMobile(result.values.mobile)!;
+    const email = result.values.email.trim();
     setBusy(true);
     setFormError(null);
     try {
-      const otp = await api<Otp>('/growth-partners/register/request-otp', { method: 'POST', body: { mobile } });
+      // Phase 13: the code is emailed to (and bound to) the address on the form; registering verifies that address
+      const otp = await api<Otp>('/growth-partners/register/request-otp', { method: 'POST', body: { mobile, email } });
       setPending({ result, mobile, otp });
       setCode('');
       setStep('otp');
     } catch (e) {
-      setFormError(e instanceof ApiCallError ? e.message : 'Something went wrong. Try again.');
+      if (e instanceof ApiCallError && e.code === 'VALIDATION_FAILED' && e.details?.fields) setServerErrors(e.details.fields as Record<string, string>);
+      else setFormError(e instanceof ApiCallError ? e.message : 'Something went wrong. Try again.');
     } finally {
       setBusy(false);
     }
@@ -76,7 +79,7 @@ export default function Register() {
     if (!pending) return;
     setOtpError(null);
     try {
-      const otp = await api<Otp>('/growth-partners/register/request-otp', { method: 'POST', body: { mobile: pending.mobile } });
+      const otp = await api<Otp>('/growth-partners/register/request-otp', { method: 'POST', body: { mobile: pending.mobile, email: pending.result.values.email.trim() } });
       setPending({ ...pending, otp });
       setCode('');
     } catch (e) {
@@ -93,8 +96,12 @@ export default function Register() {
           <span className="eyebrow">Step 2 of 2</span>
           <h1 className="h2">Enter the code</h1>
           <p className="body-sm">
-            We sent a 6-digit code to <b style={{ color: 'var(--text-primary)' }}>{maskMobile(pending.mobile)}</b>.{' '}
-            <button type="button" className="link" onClick={() => setStep('form')}>Change number</button>
+            {TEST_MODE ? (
+              <>We sent a 6-digit code to <b style={{ color: 'var(--text-primary)' }}>{maskMobile(pending.mobile)}</b>.{' '}</>
+            ) : (
+              <>We will send a 6-digit code to <b style={{ color: 'var(--text-primary)' }}>{maskEmail(pending.result.values.email.trim())}</b>.{' '}</>
+            )}
+            <button type="button" className="link" onClick={() => setStep('form')}>{TEST_MODE ? 'Change number' : 'Change details'}</button>
           </p>
         </div>
         <form className="form" onSubmit={verify} noValidate>
@@ -105,7 +112,9 @@ export default function Register() {
               {otpError.includes('log in') && <Link className="link" href="/login">Log in</Link>}
             </span>
           ) : (
-            TEST_MODE && <span className="caption center">Test mode: no SMS is sent. The code is in the server log.</span>
+            TEST_MODE
+              ? <span className="caption center">Test mode: no SMS is sent. The code is in the server log.</span>
+              : <span className="caption center">Emails can take a few minutes to arrive. Check your spam or junk folder. If nothing arrives, check the email address or request a new code.</span>
           )}
           <button className="btn btn-primary" type="submit" disabled={busy}>Verify &amp; submit registration</button>
           <span className="caption center">

@@ -32,8 +32,8 @@ export class PartnersController {
 
   @Post('register/request-otp')
   @HttpCode(200)
-  requestOtp(@Body() body: { mobile?: unknown }, @Meta() meta: RequestMeta) {
-    return this.registration.requestOtp(body?.mobile, meta);
+  requestOtp(@Body() body: { mobile?: unknown; email?: unknown }, @Meta() meta: RequestMeta) {
+    return this.registration.requestOtp(body?.mobile, body?.email, meta);
   }
 
   @Post('register')

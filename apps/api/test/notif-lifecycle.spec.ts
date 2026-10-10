@@ -256,7 +256,9 @@ describe('Phase 9 — outbox lifecycle: rollback, dedupe, SKIPPED, retries, sche
         Object.assign(process.env, { APP_ENV: env, NOTIFY_SMS_DRIVER: 'test', PUBLIC_WEB_URL: 'https://example.test', OTP_DELIVERY_MODE: 'test' });
         expect(() => loadConfig()).toThrow(/NOTIFY_SMS_DRIVER=test is not allowed|SMS provider|OTP/);
       }
-      Object.assign(process.env, { APP_ENV: 'staging', NOTIFY_SMS_DRIVER: 'test', PUBLIC_WEB_URL: 'https://example.test' });
+      // Phase 13: staging needs email OTP, so give it a valid (fake) SMTP configuration to reach the notification check
+      Object.assign(process.env, { APP_ENV: 'staging', NOTIFY_SMS_DRIVER: 'test', PUBLIC_WEB_URL: 'https://example.test', OTP_DELIVERY_MODE: 'email',
+        SMTP_HOST: 'smtp.example.test', SMTP_PORT: '465', SMTP_USER: 'otp@example.test', SMTP_PASSWORD: 'not-a-real-password', OTP_EMAIL_FROM: 'otp@example.test' });
       expect(() => loadConfig()).toThrow(/NOTIFY_SMS_DRIVER=test is not allowed in staging/);
       Object.assign(process.env, { APP_ENV: 'development', NOTIFY_SMS_DRIVER: 'twilio' });
       expect(() => loadConfig()).toThrow(/must be "none" or "test"/);

@@ -37,6 +37,7 @@ export class PartnerProfileService {
       fullName: p.full_name,
       mobile: p.mobile_e164,
       email: p.email,
+      emailVerified: !!p.email_verified_at, // Phase 13: a verified email is where login codes go; it is locked at resubmission
       age: p.age,
       gender: p.gender,
       categoryId: p.category_id,

@@ -6,8 +6,11 @@ export interface AppConfig {
   otpHmacKey: string;
   sessionSigningKey: string;
   totpEncryptionKey: Buffer; // 32 bytes, AES-256-GCM
-  otpDeliveryMode: 'test';   // the only mode until an SMS provider is chosen (Phase 9)
+  /** Phase 13: "email" (SMTP, to the partner's verified address) or "test" (development / test only: server log). */
+  otpDeliveryMode: OtpDeliveryMode;
   otpTestOutboxFile?: string;
+  /** SMTP settings for email OTP; null unless otpDeliveryMode is "email". The password is never logged or echoed. */
+  smtp: SmtpConfig | null;
   cookieSecure: boolean;
   fileStorageDir: string;    // private local storage for development/test (production provider: P3-8)
   fileEncryptionKey: Buffer; // 32 bytes, AES-256-GCM encryption of stored files
@@ -16,6 +19,52 @@ export interface AppConfig {
   publicWebUrl: string;               // base of the QR link (https in staging/production)
   notifyDrivers: { SMS: 'none' | 'test'; WHATSAPP: 'none' | 'test'; EMAIL: 'none' | 'test' }; // Phase 9: no real providers
   notifyTestOutboxFile: string | null;
+}
+
+export type OtpDeliveryMode = 'test' | 'email';
+
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  /** true: TLS from the first byte (port 465). false: plain connect upgraded with STARTTLS. */
+  secure: boolean;
+  /** STARTTLS is mandatory when not `secure`; only development / test may turn this off (local stub servers). */
+  requireTls: boolean;
+  /** Certificate checks; only development / test may turn them off. */
+  rejectUnauthorized: boolean;
+  user: string;
+  password: string;
+  /** Sender, e.g. `SGK Growth Partners <no-reply@example.com>`. */
+  from: string;
+}
+
+const SENDER_ADDR = '[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,24}';
+/** One sender: "otp@example.com" or "Display Name <otp@example.com>" (no lists, quotes or line breaks). */
+const SENDER_RE = new RegExp(`^(?:${SENDER_ADDR}|[^<>@,;"\\r\\n]{1,100} <${SENDER_ADDR}>)$`);
+
+/** SMTP settings for email OTP. Error messages name the variable, never its value. */
+function loadSmtp(appEnv: AppEnv): SmtpConfig {
+  const strict = appEnv === 'staging' || appEnv === 'production';
+  const bool = (name: string, dflt: boolean): boolean => {
+    const v = (process.env[name] ?? '').trim().toLowerCase();
+    if (v === '') return dflt;
+    if (v !== 'true' && v !== 'false') throw new Error(`${name} must be "true" or "false"`);
+    return v === 'true';
+  };
+  const host = required('SMTP_HOST').trim();
+  if (!/^[A-Za-z0-9.-]+$/.test(host)) throw new Error('SMTP_HOST must be a host name');
+  const port = Number(required('SMTP_PORT'));
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('SMTP_PORT must be a port number');
+  const secure = bool('SMTP_SECURE', true);
+  const requireTls = bool('SMTP_REQUIRE_TLS', true);
+  const rejectUnauthorized = bool('SMTP_TLS_REJECT_UNAUTHORIZED', true);
+  if (strict && !secure && !requireTls) throw new Error(`SMTP_REQUIRE_TLS=false is not allowed in ${appEnv}: email OTP must use TLS`);
+  if (strict && !rejectUnauthorized) throw new Error(`SMTP_TLS_REJECT_UNAUTHORIZED=false is not allowed in ${appEnv}`);
+  const user = required('SMTP_USER');
+  const password = required('SMTP_PASSWORD');
+  const from = required('OTP_EMAIL_FROM').trim();
+  if (!SENDER_RE.test(from)) throw new Error('OTP_EMAIL_FROM must be an email address, optionally with a display name');
+  return { host, port, secure, requireTls, rejectUnauthorized, user, password, from };
 }
 
 function required(name: string): string {
@@ -27,11 +76,16 @@ function required(name: string): string {
 export function loadConfig(): AppConfig {
   const appEnv = (process.env.APP_ENV ?? 'development') as AppEnv;
   if (!['development', 'test', 'staging', 'production'].includes(appEnv)) throw new Error(`Unknown APP_ENV: ${appEnv}`);
-  const mode = process.env.OTP_DELIVERY_MODE ?? 'test';
-  if (mode !== 'test') throw new Error(`OTP_DELIVERY_MODE "${mode}" is not available: no SMS provider until Phase 9`);
   if (appEnv === 'production') {
-    throw new Error('Production is not supported yet: partner OTP has no SMS provider (Phase 9), so codes cannot be delivered');
+    throw new Error('Production is not enabled yet: partner OTP production delivery needs owner approval (Phase 14)');
   }
+  const strictEnv = appEnv === 'staging';
+  // Phase 13: email OTP. "test" writes codes to the server log, so it is refused outside development and test.
+  const mode = (process.env.OTP_DELIVERY_MODE ?? 'test').trim();
+  if (mode !== 'test' && mode !== 'email') throw new Error('OTP_DELIVERY_MODE must be "email" or "test" (WhatsApp and SMS are not available yet)');
+  if (mode === 'test' && strictEnv) throw new Error(`OTP_DELIVERY_MODE=test is not allowed in ${appEnv}: codes would appear in the server log; use "email"`);
+  if (process.env.OTP_TEST_OUTBOX_FILE && strictEnv) throw new Error(`OTP_TEST_OUTBOX_FILE is not allowed in ${appEnv}`);
+  const smtp = mode === 'email' ? loadSmtp(appEnv) : null;
   const key = Buffer.from(required('TOTP_ENCRYPTION_KEY'), 'base64');
   if (key.length !== 32) throw new Error('TOTP_ENCRYPTION_KEY must be 32 bytes, base64-encoded');
   const fileKey = Buffer.from(required('FILE_ENCRYPTION_KEY'), 'base64');
@@ -64,8 +118,9 @@ export function loadConfig(): AppConfig {
     otpHmacKey,
     sessionSigningKey,
     totpEncryptionKey: key,
-    otpDeliveryMode: 'test',
-    otpTestOutboxFile: process.env.OTP_TEST_OUTBOX_FILE || undefined,
+    otpDeliveryMode: mode,
+    otpTestOutboxFile: mode === 'test' ? process.env.OTP_TEST_OUTBOX_FILE || undefined : undefined,
+    smtp,
     cookieSecure: process.env.COOKIE_SECURE !== 'false',
     fileStorageDir: required('FILE_STORAGE_DIR'),
     fileEncryptionKey: fileKey,

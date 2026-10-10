@@ -12,7 +12,7 @@ own, separate VPS.
 | `deploy/docker/Dockerfile` | Two images from one file: `api` (API, background worker, migrations and admin scripts) and `web` (Next.js). Non-root (`node`, uid 1000). No secrets inside. |
 | `deploy/compose.yaml` | PostgreSQL 16, Redis 7, migrate / ops one-off containers, api, worker, web, Caddy (profile `edge`). |
 | `deploy/caddy/Caddyfile.staging` / `.production` | HTTPS (automatic certificates), security headers, staging access gate, log redaction. |
-| `deploy/env/staging.env.example` / `production.env.example` | Templates. The filled-in `deploy/env/<env>.env` is git-ignored and lives only on its server. |
+| `deploy/env/staging.env.example` / `production.env.example` | Templates (including the SMTP settings for email OTP, §5a). The filled-in `deploy/env/<env>.env` is git-ignored and lives only on its server. |
 | `deploy/scripts/generate-secrets.sh` | Fills every secret still `CHANGE_ME` with a new random value; never prints a secret. |
 | `deploy/scripts/check-env.sh` | Refuses an unsafe env file (permissions, placeholders, http, test drivers, weak or reused keys, production). |
 | `deploy/scripts/deploy.sh` | env check → images → database + Redis → pre-migration backup → migrations → app DB login → integrity check → app → smoke test. |
@@ -65,7 +65,7 @@ Only Caddy listens publicly. `smoke-test.sh` fails if the web, API, PostgreSQL o
 | Database | `sgk_staging` | `sgk_production` |
 | Secrets, keys, passwords | generated on the staging VPS | generated separately on the production VPS; never copied from staging |
 | Caddyfile | access gate, `noindex`, robots disallow | no gate |
-| OTP | test mode (codes in the API container log) | requires an approved SMS provider — **not deployable yet** |
+| Partner OTP | **email** (SMTP over TLS) to the partner's verified address; test mode refused | email planned; production enablement needs owner approval — **not deployable yet** |
 | Data | synthetic only: specimen KYC files, fictitious guests, consenting staff phone numbers | real data |
 | Backups | `/var/backups/sgk-staging`, own passphrase | own location, own passphrase |
 
@@ -81,7 +81,8 @@ git checkout <approved commit on phase13/staging-deployment>
 cp deploy/env/staging.env.example deploy/env/staging.env && chmod 600 deploy/env/staging.env
 deploy/scripts/generate-secrets.sh deploy/env/staging.env        # fills all secrets
 docker run --rm caddy:2 caddy hash-password --plaintext '<tester password>'   # → STAGING_GATE_HASH='…' (single quotes)
-nano deploy/env/staging.env                                       # ACME_EMAIL, STAGING_GATE_HASH, FIRST_ADMIN_*
+nano deploy/env/staging.env                                       # ACME_EMAIL, STAGING_GATE_HASH, FIRST_ADMIN_*,
+                                                                  # SMTP_* and OTP_EMAIL_FROM (§5a) — typed on the server only
 sudo mkdir -p /etc/sgk /var/backups/sgk-staging && sudo chown "$USER" /etc/sgk /var/backups/sgk-staging
 openssl rand -base64 48 > /etc/sgk/staging-backup.passphrase && chmod 600 /etc/sgk/staging-backup.passphrase
 #   keep a copy of the passphrase in SGK's password manager — backups cannot be restored without it
@@ -100,6 +101,39 @@ deploy/scripts/smoke-test.sh staging --edge
 
 In the browser: sign in at `/staff/login`, set up the authenticator, add holidays, create MD / CEO / BDM / Reception
 accounts (named people). Testers register as Growth Partners through the normal flow with **specimen** KYC files.
+
+## 5a. Partner OTP by email (SMTP)
+
+SGK's decision: partner one-time codes go by **email first**; WhatsApp and SMS come later (they stay inactive).
+
+How it works:
+- The mobile number stays the partner's login identity. A login code is emailed **only** to the email address already
+  on that partner's account, and only if that address is **verified**; an address typed into a request is ignored.
+- An address becomes verified at registration: the registration code is emailed to the address on the form, and the
+  registration succeeds only with that code (the code is bound to that address). A verified address cannot be
+  replaced at resubmission, so a partner can never lose the address their login codes go to (see §12).
+- Every number gets the same answer and the email is sent after the response, so neither the screen nor the timing
+  reveals whether a number is registered or verified. The outcome is in the audit log: `OTP_EMAIL_SENT` (masked
+  address), `OTP_NOT_DELIVERED` (registered, no verified email) or `OTP_DELIVERY_FAILED` (safe reason only, e.g.
+  `EAUTH 535`, `ESOCKET`). The code is **never** written to a log, and a failed send never falls back to logging it.
+- Unchanged rules: 5-minute expiry, 5 attempts, 30-minute lockout, one use, 60-second resend wait — now also per
+  destination address (one inbox cannot be flooded by rotating mobile numbers). Staff keep password + authenticator app.
+- The 5-minute lifetime has one source: the `otp_ttl_seconds` setting (300, seeded by migration 0005; not editable in
+  the Admin screens). It sets each code's `expires_at`, the `expiresAt` the API returns, and the "expires in 5 minutes"
+  line in the email (rounded down, so the email never promises more time than the code has).
+
+Set-up on the staging server (in `deploy/env/staging.env`, never in Git, chat or tickets):
+
+| Variable | Value |
+|---|---|
+| `OTP_DELIVERY_MODE` | `email` (the API and `check-env.sh` refuse `test` on a server) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | SGK's Hostinger business mailbox: check hPanel → Emails → the mailbox → Configuration. Usually port `465` with `SMTP_SECURE=true` (TLS from the start); port `587` needs `SMTP_SECURE=false` (STARTTLS, enforced). |
+| `SMTP_USER` / `SMTP_PASSWORD` | The sending mailbox and its password, typed on the server. Single-quote the password. Prefer a dedicated mailbox (e.g. a no-reply address) over a personal one. |
+| `OTP_EMAIL_FROM` | One sender, e.g. `'SGK Growth Partners <no-reply@your-domain>'` — the same mailbox as `SMTP_USER` |
+
+Plaintext SMTP, unchecked certificates and `OTP_TEST_OUTBOX_FILE` are refused in staging. Deliverability: make sure
+the sending domain's SPF, DKIM and DMARC records are set in Hostinger (owner action) or codes may land in spam.
+After the first deployment, register one SGK test account (§11) and confirm the code arrives.
 
 ## 6. Routine deployments and rollback
 
@@ -135,7 +169,8 @@ deploy/scripts/deploy.sh staging --edge
   `https://growthpartner-staging.shrigurukeshavprojects.com/api/v1/health` expecting 200; it bypasses the tester gate.
 - `docker compose -f deploy/compose.yaml --env-file deploy/env/staging.env ps` shows container health.
 - Logs: `docker logs sgk-staging-api-1` (also worker, web, caddy). Rotated at 10 MB × 5 per container.
-  **The API log contains partner OTP codes while OTP is in test mode** — restrict server access to named operators.
+  Partner OTP codes are never logged in email mode (verified in Phase 13 against every container log). Server
+  access stays limited to named operators all the same (logs hold IP addresses and request IDs).
 - Caddy's access log redacts cookies, the Authorization header, QR-pass links, signed file links and every query string.
 - Admin → System health shows job runs and the reconciliation result.
 
@@ -186,12 +221,31 @@ No real customer KYC, Aadhaar, PAN or other personal documents, ever. Use genera
 "SPECIMEN – NOT A REAL DOCUMENT", fictitious guest names and numbers, and phone numbers of SGK staff who agreed to take
 part. At the end of UAT, delete the staging database, the `kycfiles` volume, backups and logs, and record the date.
 
+Provisioning verified Growth Partner test accounts (no special tools, no real KYC):
+1. Each tester uses an email inbox SGK controls for testing (e.g. `uat1@<SGK domain>`, or aliases of one SGK test
+   mailbox) and a consenting staff phone number.
+2. The tester registers at `/register` with that address and the specimen files. The registration code arrives in
+   that inbox; entering it registers the partner **and verifies the address**.
+3. An Admin activates the partner (Admin → Growth Partners). From then on, logging in with the mobile number emails a
+   code to that verified address.
+`create-test-partner` is refused on staging by design; there is no way to create a "verified" address without the
+code having reached it.
+
 ## 12. Known limits (see the Phase 13A report for the full list)
 
-- Partner OTP: test mode only (no SMS provider) — real-phone OTP delivery cannot be tested until a provider is approved.
-- SMS / WhatsApp / email notifications: no provider; rows are recorded as "Skipped · Channel inactive".
+- Partner OTP: email only (WhatsApp and SMS later). There is no self-service "change my email" step yet: a verified
+  address is locked on the resubmission form ("This is your verified email address. To change it, contact SGK.") and
+  the API refuses a different address. Changing a verified address needs a future flow (send a code to the new
+  address, promote it only after it is verified) — not built.
+- Accounts created before Phase 13 (none on staging or production) have no verified email: they get no login code and
+  may still correct their email at resubmission (it stays unverified).
+- SMS / WhatsApp / email **notifications** (booking updates): no provider; rows are recorded as "Skipped · Channel
+  inactive". Only OTP codes are emailed.
+- The browser test suite and the load/soak tools use test mode (outbox file) and therefore run only in development /
+  CI, not against staging.
 - Edge rate limiting is not configured (Caddy has no built-in rate limiter; decision B: Phase 14).
 - KYC storage is the application's encrypted local store on a Docker volume (P3-8 production storage still open);
   virus scanning (P3-20) not implemented.
-- `API_ORIGIN`, `COOKIE_SECURE` (HSTS) and the OTP test-mode caption are fixed when the web image is built;
+- `API_ORIGIN`, `COOKIE_SECURE` (HSTS) and the OTP screen wording (email vs. test mode) are fixed when the web image
+  is built;
   `deploy.sh` passes them from the env file, so changing `API_PORT` or `COOKIE_SECURE` requires a redeploy.

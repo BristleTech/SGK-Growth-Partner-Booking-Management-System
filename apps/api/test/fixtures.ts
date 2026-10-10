@@ -23,13 +23,15 @@ export const DEFAULT_KYC = { AADHAAR: { buf: PDF, name: 'aadhaar.pdf' }, PAN: { 
 /** Runs the real registration flow: request code → read it from the test outbox → submit the form. */
 export async function register(app: INestApplication, o: RegOptions = {}) {
   const mobile = o.mobile ?? uniqueMobile();
-  const otp = await request(app.getHttpServer()).post('/api/v1/growth-partners/register/request-otp').send({ mobile });
+  const email = o.email ?? `ravi.${mobile}@example.test`;
+  // Phase 13: the registration code goes to (and is bound to) the email entered on the form
+  const otp = await request(app.getHttpServer()).post('/api/v1/growth-partners/register/request-otp').send({ mobile, email });
   const code = o.code ?? app.get(OtpDeliveryService).testOutbox.get(`+91${mobile}`) ?? '000000';
   const fields: Record<string, string> = {
     challengeId: otp.body.challengeId,
     code,
     fullName: 'Ravi Kumar',
-    email: o.email ?? `ravi.${mobile}@example.test`,
+    email,
     age: '42',
     gender: 'MALE',
     categoryId: '1',

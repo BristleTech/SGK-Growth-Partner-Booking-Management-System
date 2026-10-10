@@ -7,6 +7,7 @@ import { api, ApiCallError } from '../../lib/api';
 import { normaliseMobile } from '../../lib/mobile';
 
 interface OtpRequest { challengeId: string; expiresAt: string; resendAfter: string }
+const TEST_MODE = process.env.NEXT_PUBLIC_OTP_TEST_MODE !== 'false';
 
 /** V0.5 "Log in" screen. The answer never says whether a number is registered (P2-5). */
 export default function PartnerLogin() {
@@ -39,7 +40,11 @@ export default function PartnerLogin() {
     <AuthCard>
       <div className="head">
         <h1 className="h2">Log in</h1>
-        <p className="body-sm">Enter your registered mobile number. We&apos;ll send a one-time code.</p>
+        <p className="body-sm">
+          {TEST_MODE
+            ? <>Enter your registered mobile number. We&apos;ll send a one-time code.</>
+            : <>Enter your registered mobile number. If it is linked to a verified email address, we will email a one-time code to that address.</>}
+        </p>
       </div>
       <form className="form" onSubmit={submit} noValidate>
         <div className="field">

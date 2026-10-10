@@ -41,7 +41,7 @@ describe('Phase 9 — every approved event reaches exactly the approved recipien
   };
 
   it('registration, resubmission, activation and rejection (#1–#4)', async () => {
-    const { res, jar } = await register(app);
+    const { res, jar, mobile } = await register(app);
     const pid = res.body.partner.id;
     partnerAndAdmins(summarise(await rowsFor(pool, { partnerId: pid }), 'GP_REGISTRATION_SUBMITTED'));
     await A(app, s.admin).post(`/api/v1/admin/growth-partners/${pid}/reject`, { reasonCode: 'DOCUMENT_UNCLEAR' });
@@ -49,7 +49,8 @@ describe('Phase 9 — every approved event reaches exactly the approved recipien
     partnerOnly(summarise(rej, 'GP_REJECTED'));
     expect(rej.find((x) => x.channel === 'IN_APP')!.rendered_body).toBe('Reason: Document unclear or unreadable. You can update your details and resubmit.');
     let r = require('supertest')(app.getHttpServer()).post('/api/v1/growth-partners/me/resubmit').set('Cookie', cookieHeader(jar)).set('X-CSRF-Token', jar.sgk_csrf);
-    for (const [k, v] of Object.entries({ fullName: 'Ravi Kumar', email: `r${Date.now()}@example.test`, age: '43', gender: 'MALE', categoryId: '2', consent: 'true' })) r = r.field(k, v);
+    // Phase 13: the verified email is kept (a verified address cannot be replaced at resubmission)
+    for (const [k, v] of Object.entries({ fullName: 'Ravi Kumar', email: `ravi.${mobile}@example.test`, age: '43', gender: 'MALE', categoryId: '2', consent: 'true' })) r = r.field(k, v);
     expect((await r).status).toBe(200);
     partnerAndAdmins(summarise(await rowsFor(pool, { partnerId: pid }), 'GP_REGISTRATION_RESUBMITTED'));
     await A(app, s.admin).post(`/api/v1/admin/growth-partners/${pid}/activate`, { checked: true });

@@ -39,11 +39,11 @@ describe('Phase 2 — setup commands and start-up checks', () => {
     }
   });
 
-  it('refuses to start in production while partner OTP has no SMS provider', () => {
+  it('refuses to start in production until partner OTP production delivery is approved', () => {
     const prev = process.env.APP_ENV;
     process.env.APP_ENV = 'production';
     try {
-      expect(() => loadConfig()).toThrow(/no SMS provider/);
+      expect(() => loadConfig()).toThrow(/Production is not enabled yet/);
     } finally {
       process.env.APP_ENV = prev;
     }
