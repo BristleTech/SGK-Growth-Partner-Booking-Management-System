@@ -12,6 +12,7 @@ import { ReportingModule } from './reporting/reporting.module';
 import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health/health.controller';
+import { HealthService } from './health/health.service';
 import { FilesModule } from './files/files.module';
 import { MasterDataModule } from './master-data/master-data.module';
 import { PartnersModule } from './partners/partners.module';
@@ -20,5 +21,6 @@ import { StaffModule } from './staff/staff.module';
 @Module({
   imports: [ConfigModule, DatabaseModule, PlatformModule, FilesModule, MasterDataModule, AuthModule, StaffModule, PartnersModule, AvailabilityModule, BookingsModule, WorkflowModule, OperationsModule, QrModule, NotificationsModule, ReceptionModule, ReportingModule],
   controllers: [HealthController],
+  providers: [HealthService],
 })
 export class AppModule {}

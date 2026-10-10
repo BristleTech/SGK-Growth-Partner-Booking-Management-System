@@ -1,19 +1,19 @@
-import { Controller, Get, Inject } from '@nestjs/common';
-import { Pool } from 'pg';
-import { PG_POOL } from '../database/database.module';
+import { Controller, Get, Res } from '@nestjs/common';
+import { Response } from 'express';
+import { HealthReport, HealthService } from './health.service';
 
-/** Operational health check only (TS §40). Not a business API. */
+/**
+ * Operational health check only (TS §40). Not a business API.
+ * 200 when PostgreSQL and Redis are reachable; 503 (same body shape) when either is down — Phase 13.
+ */
 @Controller('health')
 export class HealthController {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(private readonly health: HealthService) {}
 
   @Get()
-  async check(): Promise<{ status: 'ok'; database: 'up' | 'down' }> {
-    try {
-      await this.pool.query('SELECT 1');
-      return { status: 'ok', database: 'up' };
-    } catch {
-      return { status: 'ok', database: 'down' };
-    }
+  async check(@Res({ passthrough: true }) res: Response): Promise<HealthReport> {
+    const report = await this.health.check();
+    res.status(report.status === 'ok' ? 200 : 503);
+    return report;
   }
 }
