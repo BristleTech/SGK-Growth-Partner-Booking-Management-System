@@ -1,4 +1,8 @@
-# Phase 12 — Browser tests: sign-in fix and findings
+# Phase 12 — Browser tests: findings, fixes and final verification
+
+**Final result:** GitHub Actions run **38022874946** at `5803caa` (10 Oct 2026) — core test job and all 12 browser jobs
+(Chromium, Firefox, WebKit × 1366x768, 1440x900, 834x1112, 390x844) passed. Per the CTO's review of the job logs, each
+browser job showed 35 passed, 0 failed, 0 skipped, including both Reception journeys. Details in section 6.
 
 ## 1. Root cause of the GitHub CI browser-matrix failures (fixed — test infrastructure only)
 
@@ -20,7 +24,8 @@ rule is changed and there is no test-only bypass:
    that. If the request falls inside the approved 60-second wait before a new code, wait and ask again (a refused
    request creates no code and counts towards no limit), at most 75 seconds.
 
-Local result (Chromium; Firefox and WebKit cannot be downloaded in the sandbox), fresh database per run, as in CI:
+Local result right after this fix (`9597db0`; Chromium only — Firefox and WebKit cannot be downloaded in the sandbox),
+fresh database per run, as in CI:
 
 | Project | Passed | Failed | Not run | Failed at sign-in |
 |---|---|---|---|---|
@@ -71,7 +76,9 @@ from Scan QR pass as before. The Phase 8 "Scan QR pass" landing is not restored.
   field); the approved code screen does not auto-focus, so the test Tabs to "Digit 1" and checks its focus ring.
   Auto-focus on the first code box is an optional enhancement for the founder, not a defect.
 
-## 4. Local results (Chromium, fresh database per run) — final run of this round
+## 4. Local Chromium results (fresh database per run)
+
+At `40af458` (daytime run):
 
 | Project | Passed | Failed | Skipped | axe serious/critical (26 screens) |
 |---|---|---|---|---|
@@ -85,12 +92,37 @@ Screens scanned at each viewport: `/login`, `/register`, `/staff/login`; partner
 notification log, reports, audit, system, `/reception`, `/scan`; Reception `/reception`, `/scan`; leader `/leader`,
 `/leader/notifications`. Firefox and WebKit run only in GitHub CI (they cannot be downloaded in this sandbox).
 
-## 5. Still open
+At `5803caa` (latest local run, after the last bookable slot of the day, IST): 33 passed, 0 failed, 2 skipped at each of
+the four viewports — the two Reception journeys skipped by design with their reason shown ("No slot is still bookable
+today (IST)"). They were exercised and passed in the GitHub Actions run (section 6).
 
-- D-09 (OTP paste / SMS autofill) — logged only, awaiting a real-device test and approval.
+## 5. Cross-browser fixes after the first full CI runs (test-only)
+
+| Commit | Browser | Cause | Fix |
+|---|---|---|---|
+| `09c2635` | Firefox | `/book` calendar counted before the month's dates loaded; partner sign-in cancelled by an immediate navigation | wait for one date button per day of the requested month; wait for "Your account is active" before navigating |
+| `9e98e7c` | WebKit | sweep re-loaded the page the role had just landed on; Next.js's same-URL `history.replaceState` interrupted it | wait for the landing page; skip the reload only when already on that route (every screen still checked) |
+| `b370e21`, `cf8d77e`, `5803caa` | Firefox (and hardening) | search-then-click opened the first "Review" link of a possibly unfiltered list | open the row whose reference / mobile matches exactly; assert the opened record |
+| `0403c4c` | WebKit | navigation started while `/account` was still redirecting the Admin to `/admin`; calendar date typed before hydration | wait for the Admin landing; wait for the calendar's first load and the chosen date's load |
+
+No application code, business rule or assertion was weakened in these fixes; no fixed sleeps were added.
+
+## 6. GitHub Actions verification — run 38022874946 at `5803caa`
+
+| Job | 1366x768 | 1440x900 | 834x1112 | 390x844 |
+|---|---|---|---|---|
+| Chromium | pass | pass | pass | pass |
+| Firefox | pass | pass | pass | pass |
+| WebKit | pass | pass | pass | pass |
+
+Core `test` job (typecheck, 386 API tests, production build): pass. Each browser job's test summary: 35 passed, 0 failed,
+0 skipped; `reception.spec.ts:57` and `reception.spec.ts:109` passed (job logs reviewed by the CTO; the logs and report
+artifacts are not readable from the development sandbox). Browser jobs ran 09:39–09:57 IST on Saturday 10 Oct 2026.
+
+## 7. Still open
+
+- D-09 (OTP paste / SMS autofill) — logged only; real-device verification in Phase 13 UAT, then a founder decision.
 - D-11 remainder — QR-revocation reason codes (`CANCELLED`, `CHECKED_IN`, `NO_SHOW`, `RESCHEDULED`, `REPLACED`,
   `SENT_BACK_TO_LEADERSHIP`) still shown as codes; no approved wording exists, none invented.
-- Firefox and WebKit (8 of the 12 CI jobs) are untested locally.
 - `reception.spec.ts` needs a slot still bookable today (IST): on Sundays, holidays or after the last slot it skips by
-  design, with its reason shown.
-
+  design, with its reason shown. A release-validation run must be made during business hours and checked for skips.

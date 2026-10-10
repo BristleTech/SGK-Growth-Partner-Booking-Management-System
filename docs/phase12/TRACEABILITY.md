@@ -4,7 +4,8 @@ Requirement → proof. API tests are in `apps/api/test/` (Jest, run on every ful
 `apps/web/e2e/` (Playwright, GitHub CI: Chromium, WebKit, Firefox × 1366×768, 1440×900, 834×1112, 390×844).
 Status: **Covered** = at least one passing test proves it · **Covered (API)** = time-dependent, proven with a controlled
 clock; not reproducible in a real-time browser run · **Phase 13/14** = belongs to staging / production by approved plan.
-Browser-test status is pending the first Phase 12 CI run.
+Browser proof verified by GitHub Actions run 38022874946 at `5803caa` (10 Oct 2026): all 12 browser jobs passed; per the
+CTO's review of the job logs, each showed 35 passed, 0 failed, 0 skipped.
 
 ## PRD acceptance criteria (PRD §38)
 
@@ -25,7 +26,7 @@ Browser-test status is pending the first Phase 12 CI run.
 | AC-13 | No premature confirmation | workflow-routing (8 checks), integrity DI-07 | leadership | Covered |
 | AC-14 | No duplicate Date + Cabin + Slot | booking-race, stress-race (50 partners), integrity DI-01 | availability (race) | Covered |
 | AC-15 | Cancellation releases the resource | booking-cancel-expiry, ops-admin, integrity DI-12 | booking, admin-ops | Covered |
-| AC-16 | Expiry releases the resource | booking-cancel-expiry, workflow-suggest, integrity DI-12 | — | Covered (API) |
+| AC-16 | Expiry releases the resource | booking-cancel-expiry, workflow-suggest, integrity DI-12 | — (time-dependent; no browser proof) | Covered (API only) |
 | AC-17 | Alternative-slot hold works | workflow-suggest, workflow-race | leadership (accept / decline) | Covered |
 | AC-18 | Reception search by the required identifiers | reception (all six keys), security (injection) | reception | Covered |
 | AC-19 | QR can be scanned | qr-pass (real QR image decodes), qr-race | qr-pass, reception | Covered |
@@ -34,7 +35,7 @@ Browser-test status is pending the first Phase 12 CI run.
 | AC-22 | KYC is Admin-only | admin-partners, rbac-matrix, security | registration | Covered |
 | AC-23 | Audit trail exists | audit, audit-health, every feature suite | reporting (audit log) | Covered |
 | AC-24 | Production authentication | auth-gp, auth-staff, sessions, security (CSRF, config refusals) | login | Covered (real SMS OTP: Phase 13/14) |
-| AC-25 | Responsive / accessibility | — | a11y-layout (one H1, no overflow, axe serious/critical = 0, keyboard sign-in) at 4 viewports × 3 browsers | Pending CI |
+| AC-25 | Responsive / accessibility | — | a11y-layout (one H1, no horizontal overflow, axe-core serious/critical = 0 on 26 screens, keyboard-only sign-in with visible focus, `/book` calendar grid and arrow keys) — passed in all 12 jobs, 3 browsers × 4 viewports (run 38022874946). Per-screen axe reports reviewed in local Chromium; in CI the evidence is the pass result of the same assertions | Covered |
 | AC-26 | Critical background jobs correct | booking-cancel-expiry, workflow-suggest, notif-lifecycle, audit-health (job runs, reconciliation) | reporting (System health) | Covered |
 
 ## PRD sections
@@ -88,5 +89,9 @@ Browser-test status is pending the first Phase 12 CI run.
 - **General rate limiting (TS §37):** founder decision = Option B — at the hosting edge (reverse proxy / WAF) in Phase 14;
   required before production security sign-off. OTP throttling and staff lockout exist and are tested.
 - **Production load readiness:** sandbox results are indicative (1-CPU shared sandbox); Phase 13 staging is binding.
+- **D-11 remainder:** QR-revocation reason codes are still shown as codes in booking History; wording awaits approval.
+- **D-09:** real-device verification of OTP paste / SMS one-time-code autofill — Phase 13 UAT.
+- **Dependencies:** 4 moderate production findings remain open (NestJS chain incl. `file-type`); fix needs a NestJS major
+  upgrade (founder decision).
 - **Phase 13/14:** real SMS/WhatsApp/email and OTP providers, production file storage, external penetration test,
   real-phone QR scan, production backups and monitoring, DPDP review (D06), hosting, domain and HTTPS.
