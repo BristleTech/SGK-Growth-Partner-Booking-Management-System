@@ -110,3 +110,47 @@ jobs:
             apps/web/playwright-report
             apps/web/test-results
           retention-days: 14
+
+  deploy-images:
+    # Phase 13: the deployment kit itself. Builds the images from deploy/docker/Dockerfile and runs the real staging
+    # scripts on this throw-away runner (official postgres:16 / redis:7 images, secrets generated per run, never stored):
+    # env check → images → migrations (as owner) → least-privilege app login → integrity → api / worker / web → smoke
+    # test with Redis and PostgreSQL failure drills → first Admin → encrypted backup + verify. No deployment anywhere;
+    # Caddy (HTTPS) is only validated, not started (no public domain here).
+    name: deploy kit (images + staging scripts)
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint the deployment scripts
+        run: shellcheck -x -S warning deploy/scripts/*.sh
+      - name: Prepare a throw-away staging env file (random secrets, this run only)
+        run: |
+          cp deploy/env/staging.env.example deploy/env/staging.env
+          chmod 600 deploy/env/staging.env
+          HASH="$(docker run --rm caddy:2 caddy hash-password --plaintext "$(openssl rand -hex 16)")"
+          sed -i "s|^ACME_EMAIL=.*|ACME_EMAIL=ci@example.invalid|; s|^STAGING_GATE_HASH=.*|STAGING_GATE_HASH='${HASH}'|; s|^FIRST_ADMIN_NAME=.*|FIRST_ADMIN_NAME='CI Admin'|; s|^FIRST_ADMIN_EMAIL=.*|FIRST_ADMIN_EMAIL=ci.admin@example.invalid|; s|^FIRST_ADMIN_PASSWORD=.*|FIRST_ADMIN_PASSWORD=$(openssl rand -hex 16)|; s|^BACKUP_DIR=.*|BACKUP_DIR=${RUNNER_TEMP}/sgk-backups|; s|^BACKUP_PASSPHRASE_FILE=.*|BACKUP_PASSPHRASE_FILE=${RUNNER_TEMP}/backup.passphrase|" deploy/env/staging.env
+          deploy/scripts/generate-secrets.sh deploy/env/staging.env
+          openssl rand -base64 48 > "$RUNNER_TEMP/backup.passphrase" && chmod 600 "$RUNNER_TEMP/backup.passphrase"
+          if deploy/scripts/check-env.sh production 2>/dev/null; then echo "a production deploy must be refused"; exit 1; fi
+      - name: Validate the Caddy configurations
+        run: |
+          H="$(docker run --rm caddy:2 caddy hash-password --plaintext "$(openssl rand -hex 16)")"
+          for f in staging production; do
+            docker run --rm -e SITE_ADDRESS=example.invalid -e ACME_EMAIL=ci@example.invalid -e WEB_PORT=3000 \
+              -e STAGING_GATE_USER=u -e STAGING_GATE_HASH="$H" \
+              -v "$PWD/deploy/caddy/Caddyfile.$f:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          done
+      - name: Deploy script (build, migrate, start, smoke test)
+        run: deploy/scripts/deploy.sh staging
+      - name: Failure drills (Redis, PostgreSQL)
+        run: deploy/scripts/smoke-test.sh staging --failure-drills
+      - name: First Admin, backup and backup verification
+        run: |
+          deploy/scripts/bootstrap.sh staging
+          deploy/scripts/backup.sh staging
+      - name: Container state and logs on failure
+        if: failure()
+        run: |
+          docker ps -a
+          for s in api worker web postgres redis; do docker logs --tail 80 "sgk-staging-$s-1" || true; done

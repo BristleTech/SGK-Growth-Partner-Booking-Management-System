@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Phase 13 — refuses an environment file that is unsafe to deploy. Read-only; prints problems, never values.
+#   deploy/scripts/check-env.sh staging
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+load_env "${1:?usage: check-env.sh <staging|production>}"
+
+problems=()
+p() { problems+=("$1"); }
+
+# File safety
+perm="$(stat -c '%a' "$ENV_FILE")"
+[ "$perm" = "600" ] || [ "$perm" = "400" ] || p "$ENV_FILE must be chmod 600 (is $perm)"
+if git -C "$REPO_DIR" ls-files --error-unmatch "$ENV_FILE" >/dev/null 2>&1; then p "$ENV_FILE is tracked by Git — remove it from the repository"; fi
+if grep -v '^\s*#' "$ENV_FILE" | grep -q 'CHANGE_ME'; then
+  p "unfilled values: $(grep -v '^\s*#' "$ENV_FILE" | grep 'CHANGE_ME' | cut -d= -f1 | tr '\n' ' ')"
+fi
+
+# Environment rules
+case "${APP_ENV:-}" in
+  staging) ;;
+  production) p "production is not deployable yet: partner OTP has no SMS provider (the application also refuses APP_ENV=production)";;
+  *) p "APP_ENV must be staging or production (is '${APP_ENV:-}')";;
+esac
+[[ "${PUBLIC_WEB_URL:-}" == https://* ]] || p "PUBLIC_WEB_URL must start with https://"
+[ "${PUBLIC_WEB_URL:-}" = "https://${SITE_ADDRESS:-}" ] || p "PUBLIC_WEB_URL must be https://SITE_ADDRESS"
+[ "${COOKIE_SECURE:-}" = "true" ] || p "COOKIE_SECURE must be true"
+[ -z "${OTP_TEST_OUTBOX_FILE:-}" ] || p "OTP_TEST_OUTBOX_FILE must not be set on a server"
+[ -z "${NOTIFY_TEST_OUTBOX_FILE:-}" ] || p "NOTIFY_TEST_OUTBOX_FILE must not be set on a server"
+for v in NOTIFY_SMS_DRIVER NOTIFY_WHATSAPP_DRIVER NOTIFY_EMAIL_DRIVER; do [ "${!v:-none}" = "none" ] || p "$v must be none (no provider approved)"; done
+if [ "${APP_ENV:-}" = "staging" ]; then
+  [[ "${SITE_ADDRESS:-}" == *staging* ]] || p "staging SITE_ADDRESS must be the staging hostname"
+  [[ "${POSTGRES_DB:-}" == *staging* ]] || p "staging POSTGRES_DB must contain 'staging'"
+  [ -n "${STAGING_GATE_USER:-}" ] || p "STAGING_GATE_USER is required on staging"
+  [[ "${STAGING_GATE_HASH:-}" =~ ^\$2[aby]\$[0-9]{2}\$.{53}$ ]] || p "STAGING_GATE_HASH must be a bcrypt hash from 'caddy hash-password' (single-quoted)"
+fi
+
+# Secret strength (format only)
+for v in POSTGRES_OWNER_PASSWORD POSTGRES_APP_PASSWORD REDIS_PASSWORD; do
+  [[ "${!v:-}" =~ ^[A-Za-z0-9]{24,}$ ]] || p "$v must be at least 24 letters/digits (URL-safe)"
+done
+[ "${POSTGRES_OWNER_PASSWORD:-x}" != "${POSTGRES_APP_PASSWORD:-y}" ] || p "owner and application database passwords must differ"
+[ "${POSTGRES_OWNER_USER:-}" != "${POSTGRES_APP_USER:-}" ] || p "owner and application database users must differ"
+for v in OTP_HMAC_KEY SESSION_SIGNING_KEY; do val="${!v:-}"; [ "${#val}" -ge 32 ] || p "$v must be at least 32 characters"; done
+[ "${OTP_HMAC_KEY:-}" != "${SESSION_SIGNING_KEY:-}" ] || p "OTP_HMAC_KEY and SESSION_SIGNING_KEY must differ"
+for v in TOTP_ENCRYPTION_KEY FILE_ENCRYPTION_KEY; do
+  n="$(printf %s "${!v:-}" | base64 -d 2>/dev/null | wc -c || echo 0)"
+  [ "$n" = "32" ] || p "$v must be 32 random bytes, base64"
+done
+[ "${TOTP_ENCRYPTION_KEY:-}" != "${FILE_ENCRYPTION_KEY:-}" ] || p "TOTP_ENCRYPTION_KEY and FILE_ENCRYPTION_KEY must differ"
+[[ "${QR_SIGNING_KEYS:-}" =~ ^[0-9]+:[A-Za-z0-9+/=]{43,}(,[0-9]+:[A-Za-z0-9+/=]{43,})*$ ]] || p "QR_SIGNING_KEYS must be version:base64key pairs (≥ 32 bytes each)"
+[[ ",${QR_SIGNING_KEYS:-}" == *",${QR_SIGNING_ACTIVE_VERSION:-1}:"* ]] || p "QR_SIGNING_ACTIVE_VERSION has no key in QR_SIGNING_KEYS"
+for v in WEB_PORT API_PORT POSTGRES_PORT REDIS_PORT; do [[ "${!v:-}" =~ ^[0-9]{2,5}$ ]] || p "$v must be a port number"; done
+
+if [ "${#problems[@]}" -gt 0 ]; then
+  echo "Environment file $ENV_FILE is NOT ready:" >&2
+  for x in "${problems[@]}"; do echo "  - $x" >&2; done
+  exit 1
+fi
+echo "Environment file $ENV_FILE: OK for $APP_ENV ($SITE_ADDRESS)"
