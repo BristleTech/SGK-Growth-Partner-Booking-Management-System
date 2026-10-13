@@ -46,7 +46,7 @@ function PassView() {
             <span className={statusClass(pass.status)}>{STATUS_LABEL[pass.status]}</span>
             <div className="kv2">
               <div><span className="help">Cabin</span><div className="cabin-name">{pass.cabin.name}</div></div>
-              <div><span className="help">Slot</span><div><b>{clock12(pass.slot.start)}–{clock12(pass.slot.end)}</b></div></div>
+              <div><span className="help">Slot</span><div><b><span className="nowrap">{clock12(pass.slot.start)}</span>–<span className="nowrap">{clock12(pass.slot.end)}</span></b></div></div>
               <div style={{ gridColumn: 'span 2' }}><span className="help">Date</span><div><b>{longDate(pass.date)}</b></div></div>
             </div>
           </section>

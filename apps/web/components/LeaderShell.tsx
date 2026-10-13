@@ -26,11 +26,13 @@ export function LeaderShell({ children }: { children: (me: Staff) => ReactNode }
       <header className="admin-bar">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={50} height={36} />
-        <nav><Link href="/leader" className="on">Meeting requests</Link></nav>
+        <nav aria-label="Main"><Link href="/leader" className="on">Meeting requests</Link></nav>
         <span className="spacer" />
-        <NotificationBell allHref="/leader/notifications" panel />
-        <span className="who">{me.fullName} · {me.role}</span>
-        <button className="btn btn-sm" onClick={logout}>Log out</button>
+        <div className="bar-actions">
+          <NotificationBell allHref="/leader/notifications" panel />
+          <span className="who">{me.fullName} · {me.role}</span>
+          <button className="btn btn-sm" onClick={logout}>Log out</button>
+        </div>
       </header>
       <main className="admin-main">{children(me)}</main>
     </div>

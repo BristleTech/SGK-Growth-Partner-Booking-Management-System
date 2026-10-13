@@ -41,10 +41,10 @@ function Requests() {
             <tbody>
               {data?.items.map((b) => (
                 <tr key={b.id}>
-                  <td style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}</td>
+                  <td className="nowrap" style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}</td>
                   <td>{b.partnerName}<div className="help">{b.guestCount} guest{b.guestCount > 1 ? 's' : ''}{b.createdByAdmin ? ' · Booked by SGK' : ''}{b.isReschedule ? ' · Reschedule' : ''}</div></td>
                   <td>{longDate(b.date)}</td>
-                  <td>{clock12(b.slot.start)}–{clock12(b.slot.end)}</td>
+                  <td className="nowrap">{clock12(b.slot.start)}–{clock12(b.slot.end)}</td>
                   <td>{b.cabin}</td>
                   <td>{DM_LABEL[b.decisionMaker]}</td>
                   <td><span className={statusClass(b.status)}>{STATUS_LABEL[b.status]}</span></td>

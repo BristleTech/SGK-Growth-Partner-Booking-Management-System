@@ -448,7 +448,7 @@ function BookFlow({ me }: { me: PartnerMe }) {
       {msg && <div className={`banner ${msg.kind === 'error' ? 'banner-error' : 'banner-info'}`} role="alert">{msg.text}</div>}
       <div className="flow">
         <div style={{ minWidth: 0 }}>{body}</div>
-        <aside className="panel summary" aria-label="Your booking">
+        <aside className="panel summary summary-first" aria-label="Your booking">
           <h2 className="section-title">Your booking</h2>
           <dl>
             <div><dt>Date</dt><dd>{date ? shortDate(date) : '—'}</dd></div>

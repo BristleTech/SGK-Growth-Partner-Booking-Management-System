@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Ntf, listNotifications, markAllRead, openNotification, unreadCount, when } from '../lib/notifications';
@@ -22,6 +22,21 @@ function Item({ n, onOpen }: { n: Ntf; onOpen: (n: Ntf) => void }) {
   );
 }
 
+/** Popup width and the minimum gap it keeps from the screen edges. */
+const PANEL_MAX_WIDTH = 420;
+const PANEL_EDGE = 16;
+
+/**
+ * Where the open panel goes: just below the bell, right-aligned to it (as on desktop), but always fully on screen —
+ * when the header wraps on a narrow screen the bell can sit at the left edge, so the panel is clamped to the viewport.
+ */
+function panelPosition(bell: DOMRect, viewportWidth: number, viewportHeight: number): CSSProperties {
+  const width = Math.min(PANEL_MAX_WIDTH, viewportWidth - 2 * PANEL_EDGE);
+  const right = Math.min(Math.max(PANEL_EDGE, viewportWidth - bell.right), viewportWidth - PANEL_EDGE - width);
+  const top = Math.max(PANEL_EDGE, bell.bottom + 8);
+  return { position: 'fixed', top, right, width, maxWidth: 'none', maxHeight: Math.max(160, viewportHeight - top - PANEL_EDGE), overflowY: 'auto' };
+}
+
 /**
  * Bell (approved Phase 9 design). Staff: opens a panel with the latest 4 and "See all". Partner (V0.5): goes to the
  * Notifications page. Never rendered for Reception (N19).
@@ -32,7 +47,18 @@ export function NotificationBell({ allHref, panel, active }: { allHref: string; 
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Ntf[]>([]);
   const wrap = useRef<HTMLDivElement>(null);
+  const bellButton = useRef<HTMLButtonElement>(null);
+  const [placement, setPlacement] = useState<CSSProperties | undefined>(undefined);
   const refresh = useCallback(() => unreadCount().then(setCount).catch(() => undefined), []);
+  // Keep the open panel on screen and next to the bell, also after a resize, rotation or scroll.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => { if (bellButton.current) setPlacement(panelPosition(bellButton.current.getBoundingClientRect(), document.documentElement.clientWidth, window.innerHeight)); };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, { passive: true });
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place); };
+  }, [open]);
   useEffect(() => {
     refresh();
     const t = setInterval(refresh, 60_000);
@@ -42,17 +68,20 @@ export function NotificationBell({ allHref, panel, active }: { allHref: string; 
     if (!open) return;
     listNotifications({ pageSize: 4 }).then((p) => { setItems(p.items); setCount(p.unreadCount); }).catch(() => undefined);
     const close = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false); };
+    // Escape closes the panel and returns focus to the bell (keyboard users).
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); bellButton.current?.focus(); } };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', onKey); };
   }, [open]);
   const label = count ? `Notifications, ${count} unread` : 'Notifications';
   const go = async (n: Ntf) => { setOpen(false); router.push(await openNotification(n.id)); };
   if (!panel) return <Link href={allHref} className={`bell${active ? ' on' : ''}`} aria-label={label}><BellIcon />{count > 0 && <span className="dot" />}</Link>;
   return (
     <div className="bell-wrap" ref={wrap}>
-      <button type="button" className={`bell${active || open ? ' on' : ''}`} aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}><BellIcon />{count > 0 && <span className="dot" />}</button>
+      <button ref={bellButton} type="button" className={`bell${active || open ? ' on' : ''}`} aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}><BellIcon />{count > 0 && <span className="dot" />}</button>
       {open && (
-        <section className="bell-panel" aria-label="Latest notifications">
+        <section className="bell-panel" aria-label="Latest notifications" style={placement}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 className="section-title" style={{ fontSize: 16 }}>Notifications</h2>
             {count > 0 && <button type="button" className="link" onClick={async () => { await markAllRead(); setItems(items.map((i) => ({ ...i, read: true }))); setCount(0); }}>Mark all as read</button>}

@@ -388,3 +388,60 @@ details.how p { margin: 6px 0 0; line-height: 1.5; }
 
 /* Phase 12: visually hidden, still read by screen readers (used for page headings the design does not show) */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* ---- Phase 13 (pilot): responsive and alignment fixes. Desktop (1024px and wider) keeps its approved layout. ---- */
+/* A menu label never breaks in the middle ("Cabin / calendar", "System / health"): the links sit side by side with no
+   space between them, so the staff menu wraps between links as a flex row. The line height and margins reproduce the
+   earlier inline layout pixel for pixel (24px rows, 33px highlighted link boxes), so the desktop header looks the same. */
+.admin-bar nav { display: flex; flex-wrap: wrap; }
+.admin-bar nav a { line-height: 21px; margin: -5px 0 -4px; }
+.admin-bar nav a, .gp-bar nav a { white-space: nowrap; }
+/* Desktop: the bell, name and Log out stay laid out in the header exactly as before (the wrapper takes no box). */
+.bar-actions { display: contents; }
+/* QR pass: centre the code, reference and status inside the card; the details block keeps the full width. */
+.pass-card { justify-items: center; }
+/* Values that must stay on one line (booking references, time ranges); tables around them scroll on their own. */
+.nowrap { white-space: nowrap; }
+
+/* Phones and tablets (below 1024px): the bell, name and Log out sit together on the right, labels stay whole, and a
+   long staff menu scrolls sideways inside the header instead of wrapping into many rows. Same links, same order, same
+   permissions. */
+@media (max-width: 1023.98px) {
+  /* the page column is the screen width, never the width of the unwrapped menu (which scrolls inside the header) */
+  .admin, .gp { grid-template-columns: minmax(0, 1fr); }
+  .admin-bar, .gp-bar { gap: 6px 12px; padding: 8px 16px; }
+  .admin-bar > .spacer, .gp-bar > .spacer { display: none; }
+  .bar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+  .bar-actions .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-actions .btn, .bar-actions .bell { flex: none; white-space: nowrap; }
+  .admin-bar > nav, .gp-bar > nav { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+  .admin-bar > nav a, .gp-bar > nav a { flex: none; margin: 0; line-height: 24px; }
+  /* even tiles instead of a stretched last row */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+}
+/* Tablets and landscape phones: one header row (logo, menu, then bell / name / Log out). */
+@media (min-width: 640.02px) and (max-width: 1023.98px) {
+  .admin-bar, .gp-bar { flex-wrap: nowrap; }
+  .admin-bar > nav, .gp-bar > nav { flex: 0 1 auto; min-width: 0; padding: 4px 2px 6px; }
+  .bar-actions { flex: none; margin-left: auto; }
+}
+/* Portrait phones: logo with bell / name / Log out on the top row, the menu as one row underneath. */
+@media (max-width: 640px) {
+  .admin-bar, .gp-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "logo actions" "nav nav"; align-items: center; }
+  .admin-bar > img, .gp-bar > img { grid-area: logo; }
+  .bar-actions { grid-area: actions; }
+  .admin-bar > nav, .gp-bar > nav { grid-area: nav; margin: 0 -16px; padding: 4px 16px 6px; }
+}
+
+/* Booking flow, single column: show "Your booking" above the cabin and slot choices, compact, not sticky. */
+@media (max-width: 900px) {
+  .flow > .summary-first { order: -1; position: static; }
+  .flow > .summary-first dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+}
+
+@media (max-width: 640px) {
+  .admin-main, .gp-main { padding: 16px; }
+  /* status tabs: one row that scrolls sideways instead of six wrapped rows */
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-top: 4px; margin-top: -4px; }
+  .tabs button { flex: none; white-space: nowrap; }
+}
