@@ -415,6 +415,7 @@ describe('Phase 13 — email OTP configuration and helpers', () => {
     const keep = { ...process.env };
     try {
       Object.assign(process.env, base);
+      delete process.env.RATE_LIMIT_SCALE; // as on a server: the test-only raised request limits are refused in staging
       for (const [k, v] of Object.entries(extra)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
       fn();
     } finally {

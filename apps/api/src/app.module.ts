@@ -17,9 +17,10 @@ import { FilesModule } from './files/files.module';
 import { MasterDataModule } from './master-data/master-data.module';
 import { PartnersModule } from './partners/partners.module';
 import { StaffModule } from './staff/staff.module';
+import { SecurityModule } from './security/rate-limit';
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, PlatformModule, FilesModule, MasterDataModule, AuthModule, StaffModule, PartnersModule, AvailabilityModule, BookingsModule, WorkflowModule, OperationsModule, QrModule, NotificationsModule, ReceptionModule, ReportingModule],
+  imports: [ConfigModule, DatabaseModule, PlatformModule, SecurityModule, FilesModule, MasterDataModule, AuthModule, StaffModule, PartnersModule, AvailabilityModule, BookingsModule, WorkflowModule, OperationsModule, QrModule, NotificationsModule, ReceptionModule, ReportingModule],
   controllers: [HealthController],
   providers: [HealthService],
 })

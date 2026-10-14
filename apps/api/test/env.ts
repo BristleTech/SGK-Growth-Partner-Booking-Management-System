@@ -11,3 +11,6 @@ process.env.FILE_STORAGE_DIR = require('node:path').join(require('node:os').tmpd
 process.env.QR_SIGNING_KEYS = process.env.QR_SIGNING_KEYS ?? `1:${require('node:crypto').randomBytes(32).toString('base64')},2:${require('node:crypto').randomBytes(32).toString('base64')}`;
 process.env.QR_SIGNING_ACTIVE_VERSION = '1';
 process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
+// Pre-launch request limits: the suites sign in many times from one test address, so the limits are raised here;
+// test/rate-limit.spec.ts runs with the real limits (RATE_LIMIT_SCALE=1). Servers refuse any other value.
+process.env.RATE_LIMIT_SCALE = process.env.RATE_LIMIT_SCALE ?? '1000';

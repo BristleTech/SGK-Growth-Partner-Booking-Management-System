@@ -10,6 +10,7 @@ import { GpAuthService } from './gp-auth.service';
 import { Auth, AuthGuard, Meta, assertCsrf } from './guards';
 import { IssuedSession, SessionService } from './session.service';
 import { StaffAuthService, StaffLoginResult } from './staff-auth.service';
+import { RateLimitGuard, RateLimited } from '../security/rate-limit';
 import { SECOND_FACTOR_TOKEN_SECONDS } from './tokens';
 
 /** Schema V1.2 §20.1 plus GET /auth/me (P2-7) and the authenticator set-up step (C11). */
@@ -29,12 +30,16 @@ export class AuthController {
   }
 
   @Post('gp/request-otp')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('gp-otp-request')
   @HttpCode(200)
   requestOtp(@Body() body: { mobile?: unknown }, @Meta() meta: RequestMeta) {
     return this.gp.requestOtp(body?.mobile, meta);
   }
 
   @Post('gp/verify-otp')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('gp-otp-verify')
   @HttpCode(200)
   async verifyOtp(@Body() body: { challengeId?: unknown; code?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
     const { session, partner } = await this.gp.verifyOtp(body?.challengeId, body?.code, meta);
@@ -53,24 +58,32 @@ export class AuthController {
   }
 
   @Post('staff/login')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('staff-login')
   @HttpCode(200)
   async staffLogin(@Body() body: { email?: unknown; password?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
     return this.staffResponse(res, await this.staff.login(body?.email, body?.password, meta));
   }
 
   @Post('staff/second-factor/setup')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('staff-second-factor')
   @HttpCode(200)
   setupSecondFactor(@Req() req: Request, @Meta() meta: RequestMeta) {
     return this.staff.setupSecondFactor(req.cookies?.[COOKIE.secondFactor], meta);
   }
 
   @Post('staff/second-factor')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('staff-second-factor')
   @HttpCode(200)
   async secondFactor(@Req() req: Request, @Body() body: { code?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
     return this.staffResponse(res, await this.staff.verifySecondFactor(req.cookies?.[COOKIE.secondFactor], body?.code, meta));
   }
 
   @Post('refresh')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('session-refresh')
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     assertCsrf(req);

@@ -19,6 +19,9 @@ export interface AppConfig {
   publicWebUrl: string;               // base of the QR link (https in staging/production)
   notifyDrivers: { SMS: 'none' | 'test'; WHATSAPP: 'none' | 'test'; EMAIL: 'none' | 'test' }; // Phase 9: no real providers
   notifyTestOutboxFile: string | null;
+  /** Pre-launch: multiplier for the request limits (src/security/rate-limit.ts). 1 in staging and production; automated
+   *  test runs, which sign in many times from one address, may raise it. */
+  rateLimitScale: number;
 }
 
 export type OtpDeliveryMode = 'test' | 'email';
@@ -110,6 +113,11 @@ export function loadConfig(): AppConfig {
     return v;
   };
   const notifyDrivers = { SMS: driver('NOTIFY_SMS_DRIVER'), WHATSAPP: driver('NOTIFY_WHATSAPP_DRIVER'), EMAIL: driver('NOTIFY_EMAIL_DRIVER') };
+  // Request limits: RATE_LIMIT_SCALE raises them for automated test runs only; a server always uses the approved limits.
+  const scaleRaw = (process.env.RATE_LIMIT_SCALE ?? '1').trim();
+  const rateLimitScale = Number(scaleRaw);
+  if (!/^\d+(\.\d+)?$/.test(scaleRaw) || !(rateLimitScale >= 1) || rateLimitScale > 10_000) throw new Error('RATE_LIMIT_SCALE must be a number from 1 to 10000');
+  if (rateLimitScale !== 1 && strictEnv) throw new Error(`RATE_LIMIT_SCALE is not allowed in ${appEnv}: servers use the approved request limits`);
   const otpHmacKey = required('OTP_HMAC_KEY');
   const sessionSigningKey = required('SESSION_SIGNING_KEY');
   if (otpHmacKey.length < 32 || sessionSigningKey.length < 32) throw new Error('OTP_HMAC_KEY and SESSION_SIGNING_KEY must be at least 32 characters');
@@ -129,6 +137,7 @@ export function loadConfig(): AppConfig {
     publicWebUrl,
     notifyDrivers,
     notifyTestOutboxFile: process.env.NOTIFY_TEST_OUTBOX_FILE || null,
+    rateLimitScale,
   };
 }
 
