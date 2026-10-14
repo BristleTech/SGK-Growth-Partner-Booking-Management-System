@@ -174,6 +174,26 @@ deploy/scripts/deploy.sh staging --edge
 - Caddy's access log redacts cookies, the Authorization header, QR-pass links, signed file links and every query string.
 - Admin → System health shows job runs and the reconciliation result.
 
+### 8a. Request limits (pre-launch)
+
+The public sign-in and registration addresses are limited per visitor address (IPv6: per /64 network) and, where the
+request names one, per mobile number or email address — e.g. 20 partner code requests per address per 15 minutes,
+5 registration codes per email address per hour (full table: `apps/api/src/security/rate-limit.ts`). Over the limit the
+API answers `429 RATE_LIMITED` with `Retry-After`, and writes one `RATE_LIMITED` audit entry per address and window
+(Admin → Audit log: "Request limit reached"). Counters are in Redis, so the limits hold across API instances; if Redis is
+unreachable each instance uses its own counters and logs one warning a minute. The visitor address is the one Caddy
+reports (no `trusted_proxies`; Express trusts only loopback), so forged `X-Forwarded-For` / `X-Real-IP` / `Forwarded`
+headers are ignored. If a CDN or another proxy is ever put in front of Caddy, configure it as a trusted proxy first,
+otherwise every visitor shares that proxy's counter. `RATE_LIMIT_SCALE` (test runs only) is refused on servers.
+
+### 8b. Read-only launch audit
+
+`deploy/scripts/launch-audit.sh staging` checks services, exposed ports, the edge and HTTPS, the visitor address the API
+records, migrations, Redis, SMTP TLS, backups, file permissions and log counts. It changes nothing (no restart, no
+migration, read-only database session, no email) and prints no environment value, password, token or code — only
+PASS / FAIL / INFO lines. It writes its report to `/tmp/sgk-launch-audit-<environment>-<time>.txt` (mode 600) and, if
+the checkout has uncommitted edits, a copy of those edits to `/tmp/sgk-uncommitted-…patch` (the files stay untouched).
+
 ## 9. Backups and restore
 
 ```bash
