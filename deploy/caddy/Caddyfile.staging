@@ -14,9 +14,17 @@
 		max_size 60MB
 	}
 
+	# Baseline security headers as DEFAULTS only ("?" = set when the response has none). The website and the API set
+	# their own, stricter-per-page values that must win: camera=(self) for Reception → Scan QR pass, no-referrer on the
+	# QR-pass pages, X-Frame-Options SAMEORIGIN so the admin KYC viewer can frame its files. A plain set here would
+	# replace them (header operations are deferred because of "-Server") and break all three.
 	header {
 		-Server
 		X-Robots-Tag "noindex, nofollow, noarchive"
+		?X-Content-Type-Options "nosniff"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?X-Frame-Options "DENY"
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	}
 
 	# Search engines: nothing on staging may be indexed.
@@ -41,8 +49,14 @@ Disallow: /
 
 	# Errors produced by Caddy itself (e.g. 401 from the access gate) get the same header rules.
 	handle_errors {
-		header -Server
-		header X-Robots-Tag "noindex, nofollow, noarchive"
+		header {
+			-Server
+			X-Robots-Tag "noindex, nofollow, noarchive"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			X-Frame-Options "DENY"
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
 		respond "{err.status_code} {err.status_text}"
 	}
 

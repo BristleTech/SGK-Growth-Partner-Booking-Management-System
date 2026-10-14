@@ -13,8 +13,14 @@
 		max_size 60MB
 	}
 
+	# Baseline security headers as DEFAULTS only ("?" = set when the response has none), so the website's and the API's
+	# own per-page values win (see Caddyfile.staging for why a plain set breaks QR scanning and the KYC viewer).
 	header {
 		-Server
+		?X-Content-Type-Options "nosniff"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?X-Frame-Options "DENY"
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	}
 
 	handle {
@@ -23,7 +29,13 @@
 
 	# Errors produced by Caddy itself get the same header rules.
 	handle_errors {
-		header -Server
+		header {
+			-Server
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			X-Frame-Options "DENY"
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
 		respond "{err.status_code} {err.status_text}"
 	}
 

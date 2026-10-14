@@ -191,8 +191,11 @@ otherwise every visitor shares that proxy's counter. `RATE_LIMIT_SCALE` (test ru
 `deploy/scripts/launch-audit.sh staging` checks services, exposed ports, the edge and HTTPS, the visitor address the API
 records, migrations, Redis, SMTP TLS, backups, file permissions and log counts. It changes nothing (no restart, no
 migration, read-only database session, no email) and prints no environment value, password, token or code — only
-PASS / FAIL / INFO lines. It writes its report to `/tmp/sgk-launch-audit-<environment>-<time>.txt` (mode 600) and, if
+PASS / FAIL / SKIP / INFO lines. It writes its report to `/tmp/sgk-launch-audit-<environment>-<time>.txt` (mode 600) and, if
 the checkout has uncommitted edits, a copy of those edits to `/tmp/sgk-uncommitted-…patch` (the files stay untouched).
+
+Run it with `sudo` for a complete audit: Docker, the firewall, root's crontab and the backup folder need root. Without
+it those checks are reported as SKIP (never as PASS), and the summary says the audit is incomplete.
 
 ## 9. Backups and restore
 

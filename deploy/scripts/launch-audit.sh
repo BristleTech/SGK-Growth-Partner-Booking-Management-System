@@ -22,10 +22,16 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="/tmp/sgk-launch-audit-$ENV_NAME-$STAMP.txt"
 exec > >(tee "$OUT") 2>&1
 SITE_HOST="${SITE_ADDRESS%%/*}"; SITE="https://$SITE_HOST"
-fails=0
+fails=0; skips=0
 pass() { echo "  PASS  $*"; }
 fail() { echo "  FAIL  $*"; fails=$((fails + 1)); }
 info() { echo "  INFO  $*"; }
+# A check that could not run (no access) is neither a pass nor a failure of the server; the audit is then incomplete.
+skip() { echo "  SKIP  $*"; skips=$((skips + 1)); }
+# Run with sudo the checkout belongs to another user; git would refuse it ("dubious ownership") without this.
+g() { git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" "$@"; }
+docker_ok=0; docker info >/dev/null 2>&1 && docker_ok=1
+is_root=0; [ "$(id -u)" = 0 ] && is_root=1
 svc_id() { dc ps -q "$1" 2>/dev/null; }
 # Read-only SQL inside the PostgreSQL container (its own credentials stay inside the container; the session refuses writes).
 in_pg() {
@@ -40,19 +46,19 @@ since7='occurred_at > now() - interval '"'"'7 days'"'"''
 echo "SGK launch audit — environment $APP_ENV — $(date -u +%Y-%m-%dT%H:%MZ) — host $(hostname)"
 
 echo "1. Code on this server"
-info "checked-out commit: $(git -C "$REPO_DIR" rev-parse HEAD) (branch $(git -C "$REPO_DIR" rev-parse --abbrev-ref HEAD))"
+info "checked-out commit: $(g rev-parse HEAD) (branch $(g rev-parse --abbrev-ref HEAD))"
 info "image tag recorded by the last deploy: $IMAGE_TAG"
-tracked="$(git -C "$REPO_DIR" diff --name-only HEAD)"
-untracked="$(git -C "$REPO_DIR" ls-files --others --exclude-standard)"
+tracked="$(g diff --name-only HEAD)"
+untracked="$(g ls-files --others --exclude-standard)"
 if [ -z "$tracked$untracked" ]; then
   pass "no uncommitted changes in the checkout"
 else
   fail "the checkout has uncommitted changes (deploy.sh refuses to deploy until they are committed or set aside)"
   if [ -n "$tracked" ]; then
     PATCH="/tmp/sgk-uncommitted-$ENV_NAME-$STAMP.patch"
-    git -C "$REPO_DIR" diff HEAD > "$PATCH"
+    g diff HEAD > "$PATCH"
     info "edited tracked files (copy of the edits saved to $PATCH; the files are untouched):"
-    git -C "$REPO_DIR" diff --stat HEAD | sed 's/^/          /'
+    g diff --stat HEAD | sed 's/^/          /'
   fi
   # names only: an untracked file could be anything, so its content is never copied
   [ -n "$untracked" ] && { info "untracked files (names only, content not copied):"; sed 's/^/          /' <<<"$untracked"; }
@@ -60,7 +66,9 @@ fi
 if [ -f "$REPO_DIR/apps/api/src/security/rate-limit.ts" ]; then pass "request limits (rate limiting) present in this checkout"; else fail "request limits (rate limiting) not in this checkout"; fi
 
 echo "2. Services"
+[ "$docker_ok" = 1 ] || skip "cannot reach Docker as $(id -un): container, database, Redis and log checks below are skipped (run with sudo)"
 for s in postgres redis api worker web caddy; do
+  [ "$docker_ok" = 1 ] || break
   id="$(svc_id "$s")"
   if [ -z "$id" ]; then fail "$s is not running"; continue; fi
   st="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}(no health check){{end}} restarts={{.RestartCount}} since={{.State.StartedAt}}' "$id")"
@@ -76,7 +84,12 @@ for p in "${WEB_PORT:-3000}" "${API_PORT:-4000}" "${POSTGRES_PORT:-5432}" "${RED
 done
 public="$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|\[::ffff:127\.)' | sed -E 's/.*:([0-9]+)$/\1/' | sort -un | tr '\n' ' ')"
 info "ports open on public addresses: ${public:-none} (expected: 22, 80, 443 only)"
-if command -v ufw >/dev/null 2>&1; then info "firewall: $(ufw status 2>/dev/null | head -1 || true)$( [ "$(id -u)" = 0 ] || echo ' (run with sudo to read the firewall)')"; fi
+if ! command -v ufw >/dev/null 2>&1; then info "ufw not installed: check the provider firewall allows only 22, 80, 443"
+elif [ "$is_root" = 1 ]; then
+  fw="$(ufw status 2>/dev/null)"
+  grep -q '^Status: active' <<<"$fw" && pass "firewall (ufw) active" || fail "firewall (ufw) is not active"
+  info "firewall allows: $(grep -E 'ALLOW' <<<"$fw" | awk '{print $1}' | sort -u | paste -sd' ' -)"
+else skip "firewall state needs root (run with sudo)"; fi
 
 echo "4. Edge (Caddy) and HTTPS"
 CF="$DEPLOY_DIR/caddy/Caddyfile.$ENV_NAME"
@@ -98,6 +111,10 @@ else
   if [ "$ENV_NAME" = staging ]; then
     if grep -qi 'x-robots-tag: noindex' <<<"$hdr"; then pass "X-Robots-Tag noindex"; else fail "X-Robots-Tag noindex missing"; fi
   fi
+  # The API answers with its own X-Frame-Options SAMEORIGIN (the admin KYC viewer frames its files). If the edge
+  # replaces it, the edge is also replacing the website's per-page headers (camera for Scan QR pass, no-referrer on QR pages).
+  if grep -qi '^x-frame-options: *SAMEORIGIN' <<<"$hdr"; then pass "edge keeps the application's own security headers"
+  else fail "edge replaces the application's security headers (X-Frame-Options is not the API's SAMEORIGIN): use '?Header' defaults in the Caddyfile"; fi
 fi
 end="$(echo | timeout 15 openssl s_client -connect "$SITE_HOST:443" -servername "$SITE_HOST" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
 if [ -n "$end" ]; then days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 )); [ "$days" -gt 14 ] && pass "HTTPS certificate valid for $days more days" || fail "HTTPS certificate expires in $days days"; else fail "could not read the HTTPS certificate"; fi
@@ -106,7 +123,9 @@ case "$code" in 301|302|307|308) pass "plain HTTP redirects to HTTPS ($code)";; 
 
 echo "5. Visitor address seen by the API (from existing records only; nothing is sent)"
 api="$(svc_id api)"
-if [ -n "$api" ] && docker exec "$api" grep -q "'trust proxy', 'loopback'" dist/src/configure-app.js 2>/dev/null; then pass "running API trusts only proxies on this machine (trust proxy = loopback)"; else fail "could not confirm the running API's trust-proxy setting"; fi
+if [ "$docker_ok" = 0 ]; then skip "running API's trust-proxy setting and visitor addresses (needs Docker)"
+elif [ -n "$api" ] && docker exec "$api" grep -q "'trust proxy', 'loopback'" dist/src/configure-app.js 2>/dev/null; then pass "running API trusts only proxies on this machine (trust proxy = loopback)"; else fail "could not confirm the running API's trust-proxy setting"; fi
+if [ "$docker_ok" = 1 ]; then
 visitor_actions="actor_type IN ('PUBLIC', 'GROWTH_PARTNER', 'STAFF') AND $since7"
 total="$(in_pg "SELECT count(*) FROM platform.audit_events WHERE $visitor_actions AND ip_address IS NOT NULL")"
 loop="$(in_pg "SELECT count(*) FROM platform.audit_events WHERE $visitor_actions AND (host(ip_address) LIKE '127.%' OR host(ip_address) = '::1')")"
@@ -117,8 +136,10 @@ if [ -n "$total" ] && [ "${total:-0}" -gt 0 ]; then
 else
   info "no visitor actions yet in the last 7 days; sign in once through HTTPS and run this audit again"
 fi
+fi
 
 echo "6. Database and Redis (read-only)"
+if [ "$docker_ok" = 0 ]; then skip "migrations, Redis settings and request-limit counters (needs Docker)"; else
 applied="$(in_pg "SELECT count(*) FROM public.schema_migrations")"
 files="$(find "$REPO_DIR/apps/api/db/migrations" -maxdepth 1 -name '*.sql' | wc -l)"
 latest_db="$(in_pg "SELECT name FROM public.schema_migrations ORDER BY name DESC LIMIT 1")"
@@ -128,6 +149,7 @@ if [ -n "$applied" ] && [ "$applied" = "$files" ] && [ "$latest_db" = "$latest_r
 info "Redis: appendonly=$(in_redis config get appendonly | tail -1), maxmemory-policy=$(in_redis config get maxmemory-policy | tail -1) (job queues need noeviction), used=$(in_redis info memory | grep -m1 '^used_memory_human:' | cut -d: -f2 | tr -d '\r')"
 info "request-limit counters in Redis now: $(in_redis --scan --pattern 'sgk:rl:v1:*' | wc -l)"
 info "request limits reached (RATE_LIMITED audit entries), last 7 days: $(in_pg "SELECT count(*) FROM platform.audit_events WHERE action = 'RATE_LIMITED' AND $since7")"
+fi
 
 echo "7. Email (SMTP) — no credentials are used or shown"
 for v in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD OTP_EMAIL_FROM; do [ -n "${!v:-}" ] && pass "$v is set" || fail "$v is not set"; done
@@ -137,20 +159,31 @@ if [ -n "${SMTP_HOST:-}" ]; then
   else tls="$(echo | timeout 15 openssl s_client -starttls smtp -connect "$SMTP_HOST:${SMTP_PORT:-587}" -servername "$SMTP_HOST" -verify_return_error 2>&1)"; fi
   grep -q 'Verify return code: 0 (ok)' <<<"$tls" && pass "mail server TLS certificate verifies" || fail "mail server TLS check failed: $(grep -m1 -E 'Verify return code|error|refused|timed out' <<<"$tls" | cut -c1-120)"
 fi
-info "code emails, last 7 days: sent=$(in_pg "SELECT count(*) FROM platform.audit_events WHERE action = 'OTP_EMAIL_SENT' AND $since7"), failed=$(in_pg "SELECT count(*) FROM platform.audit_events WHERE action = 'OTP_DELIVERY_FAILED' AND $since7")"
-info "failure reasons, last 7 days: $(in_pg "SELECT coalesce(string_agg(r || ' x' || n, ', '), 'none') FROM (SELECT metadata->>'reason' r, count(*) n FROM platform.audit_events WHERE action = 'OTP_DELIVERY_FAILED' AND $since7 GROUP BY 1) t")"
+[ "$docker_ok" = 1 ] && info "code emails, last 7 days: sent=$(in_pg "SELECT count(*) FROM platform.audit_events WHERE action = 'OTP_EMAIL_SENT' AND $since7"), failed=$(in_pg "SELECT count(*) FROM platform.audit_events WHERE action = 'OTP_DELIVERY_FAILED' AND $since7")"
+[ "$docker_ok" = 1 ] && info "failure reasons, last 7 days: $(in_pg "SELECT coalesce(string_agg(r || ' x' || n, ', '), 'none') FROM (SELECT metadata->>'reason' r, count(*) n FROM platform.audit_events WHERE action = 'OTP_DELIVERY_FAILED' AND $since7 GROUP BY 1) t")"
 info "inbox delivery cannot be proven from the server: send one code to an SGK test inbox and confirm it lands in the Inbox (not Spam)"
 
 echo "8. Backups and files holding secrets"
 perm="$(stat -c '%a %U' "$ENV_FILE")"; [[ "$perm" == 600* ]] && pass "environment file mode $perm" || fail "environment file mode $perm (expected 600)"
-if [ -n "${BACKUP_DIR:-}" ] && [ -d "$BACKUP_DIR" ]; then
+if [ -n "${BACKUP_DIR:-}" ] && [ -d "$BACKUP_DIR" ] && ! [ -r "$BACKUP_DIR" -a -x "$BACKUP_DIR" ]; then
+  skip "backup folder $BACKUP_DIR is not readable by $(id -un) (run with sudo)"
+elif [ -n "${BACKUP_DIR:-}" ] && [ -d "$BACKUP_DIR" ]; then
   last="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)"
   if [ -n "$last" ]; then age=$(( ( $(date +%s) - $(stat -c %Y "$last") ) / 3600 )); [ "$age" -le 26 ] && pass "newest backup is $age hour(s) old" || fail "newest backup is $age hour(s) old (expected daily)"; else fail "no backup found in the backup folder"; fi
 else fail "backup folder missing"; fi
 if [ -f "${BACKUP_PASSPHRASE_FILE:-/nonexistent}" ]; then [ "$(stat -c %a "$BACKUP_PASSPHRASE_FILE")" = 600 ] && pass "backup passphrase file present, mode 600" || fail "backup passphrase file is not mode 600"; else fail "backup passphrase file missing"; fi
-crontab -l 2>/dev/null | grep -q 'backup.sh' && pass "daily backup scheduled (crontab of $(id -un))" || fail "no backup.sh entry in the crontab of $(id -un)"
+# The backup may be scheduled for the operator, for root (the backup folder and passphrase are often root's) or in /etc/cron.d.
+sched=""
+crontab -l 2>/dev/null | grep -q 'backup.sh' && sched="crontab of $(id -un)"
+[ -z "$sched" ] && [ "$is_root" = 1 ] && [ -n "${SUDO_USER:-}" ] && crontab -l -u "$SUDO_USER" 2>/dev/null | grep -q 'backup.sh' && sched="crontab of $SUDO_USER"
+[ -z "$sched" ] && grep -qs 'backup.sh' /etc/cron.d/* && sched="/etc/cron.d"
+if [ -n "$sched" ]; then pass "daily backup scheduled ($sched)"
+elif [ "$is_root" = 1 ]; then fail "no backup.sh entry in root's or ${SUDO_USER:-the operator}'s crontab or /etc/cron.d"
+else skip "no backup.sh entry in the crontab of $(id -un); root's crontab needs sudo to read"; fi
+info "backups are copied off this server: cannot be checked from here — confirm the off-server copy (DEPLOYMENT-GUIDE §9)"
 
 echo "9. Logs, last 24 hours (counts only)"
+if [ "$docker_ok" = 0 ]; then skip "container logs, including the check for one-time codes in the API log (needs Docker)"; else
 for s in api worker web caddy; do
   id="$(svc_id "$s")"; [ -z "$id" ] && continue
   logs="$(docker logs --since 24h "$id" 2>&1)"
@@ -162,7 +195,9 @@ info "code-email failures by reason: ${cats:-none}"
 info "request-limit fallback warnings (Redis unavailable): $(grep -c 'request limits use this instance' <<<"$api_logs")"
 leak="$(grep -ciE 'TEST MODE|OTP for \+91' <<<"$api_logs")"
 [ "$leak" = 0 ] && pass "no one-time codes in the API log" || fail "$leak API log line(s) look like they contain a one-time code — review privately"
+fi
 
 echo
-if [ "$fails" = 0 ]; then echo "Launch audit: all checks passed"; else echo "Launch audit: $fails check(s) FAILED"; fi
+if [ "$fails" = 0 ] && [ "$skips" = 0 ]; then echo "Launch audit: all checks passed"
+else echo "Launch audit: $fails check(s) FAILED, $skips check(s) SKIPPED (an audit with skipped checks is incomplete)"; fi
 echo "Report saved to $OUT${PATCH:+ (uncommitted edits copied to $PATCH)}"
