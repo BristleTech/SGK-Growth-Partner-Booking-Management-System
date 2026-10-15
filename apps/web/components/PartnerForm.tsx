@@ -238,6 +238,7 @@ export function PartnerForm(props: {
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>{CONSENT_TEXT}</span>
       </label>
+      <span className="caption">How SGK handles your data: <a className="link" href="/privacy" target="_blank" rel="noopener">privacy policy</a> (opens in a new tab)</span>
       {err('consent')}
       <button className="btn btn-primary" type="submit" disabled={props.busy}>{props.submitLabel}</button>
       {props.footer}

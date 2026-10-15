@@ -445,3 +445,10 @@ details.how p { margin: 6px 0 0; line-height: 1.5; }
   .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-top: 4px; margin-top: -4px; }
   .tabs button { flex: none; white-space: nowrap; }
 }
+
+/* Privacy policy (/privacy): readable long-form text inside the wide card. */
+.policy { display: grid; gap: 24px; font-size: 15px; line-height: 23px; }
+.policy section { display: grid; gap: 10px; }
+.policy p, .policy ul, .policy ol { margin: 0; }
+.policy ul, .policy ol { padding-left: 22px; display: grid; gap: 6px; }
+.policy .kvt { width: 100%; border-collapse: collapse; font-size: 14px; }

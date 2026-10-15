@@ -52,8 +52,8 @@ async function open(page: Page, url: string) {
 
 test.describe.configure({ mode: 'serial' });
 
-test('public screens: login, OTP entry, registration, staff login', async ({ page }) => {
-  for (const u of ['/login', '/register', '/staff/login']) { await page.goto(u); await check(page, u); }
+test('public screens: home, login, OTP entry, registration, staff login, privacy policy', async ({ page }) => {
+  for (const u of ['/', '/login', '/register', '/staff/login', '/privacy']) { await page.goto(u); await check(page, u); }
 });
 
 test('/book date calendar: grid > row > gridcell structure; arrow keys move between bookable dates (D-10)', async ({ browser }) => {

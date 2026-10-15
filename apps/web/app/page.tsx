@@ -12,6 +12,7 @@ export default function Home() {
       <Link className="btn btn-primary" href="/register">Register as a Growth Partner</Link>
       <Link className="btn btn-outline" href="/login">Growth Partner log in</Link>
       <Link className="btn btn-outline" href="/staff/login">SGK staff log in</Link>
+      <p className="caption center"><Link className="link" href="/privacy">Privacy policy</Link></p>
     </AuthCard>
   );
 }
