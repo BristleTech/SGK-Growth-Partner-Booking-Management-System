@@ -43,6 +43,10 @@ x-app-env: &app-env
   NOTIFY_SMS_DRIVER: ${NOTIFY_SMS_DRIVER:-none}
   NOTIFY_WHATSAPP_DRIVER: ${NOTIFY_WHATSAPP_DRIVER:-none}
   NOTIFY_EMAIL_DRIVER: ${NOTIFY_EMAIL_DRIVER:-none}
+  # P3-20: every upload is scanned by the clamav service below before it is stored (the API refuses "none" on servers).
+  UPLOAD_SCAN_MODE: clamav
+  CLAMAV_HOST: 127.0.0.1
+  CLAMAV_PORT: ${CLAMAV_PORT:-3310}
   TZ: Asia/Kolkata
 
 services:
@@ -85,6 +89,26 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    logging: *logging
+
+  # P3-20: ClamAV malware scanner (clamd on 3310, signatures updated by freshclam inside the container). Published on
+  # 127.0.0.1 ONLY. It holds no data except the signature database; uploads are streamed to it and never written to disk.
+  # First start downloads the signatures (a few minutes); deploy.sh waits until it is healthy.
+  clamav:
+    image: ${CLAMAV_IMAGE:-clamav/clamav:1.4}
+    restart: unless-stopped
+    volumes:
+      - clamavdb:/var/lib/clamav
+    ports:
+      - "127.0.0.1:${CLAMAV_PORT:-3310}:3310"
+    networks: [scan]
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 600s
     logging: *logging
 
   # One-off: applies pending migrations (as the database OWNER), then exits. Run by deploy.sh before api/worker start.
@@ -189,6 +213,8 @@ services:
 networks:
   data:
     driver: bridge
+  scan:
+    driver: bridge
 
 volumes:
   pgdata:
@@ -196,3 +222,4 @@ volumes:
   kycfiles:
   caddydata:
   caddyconfig:
+  clamavdb:

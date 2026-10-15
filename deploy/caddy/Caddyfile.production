@@ -1,5 +1,5 @@
-# Phase 13 (prepared, NOT in use) — PRODUCTION edge for growthpartner.shrigurukeshavprojects.com.
-# The application refuses APP_ENV=production until an SMS / OTP provider is approved and built (Phase 14).
+# PRODUCTION edge for growthpartner.shrigurukeshavprojects.com (launch steps: docs/phase13/PRODUCTION-LAUNCH.md).
+# Partner sign-in is by emailed one-time code (approved 2026-10-15).
 # Differences from staging: no access gate, search-engine rules left to the site, otherwise identical.
 {
 	email {$ACME_EMAIL}

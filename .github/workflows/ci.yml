@@ -138,7 +138,12 @@ jobs:
           sed -i "s|^ACME_EMAIL=.*|ACME_EMAIL=ci@example.invalid|; s|^STAGING_GATE_HASH=.*|STAGING_GATE_HASH='${HASH}'|; s|^FIRST_ADMIN_NAME=.*|FIRST_ADMIN_NAME='CI Admin'|; s|^FIRST_ADMIN_EMAIL=.*|FIRST_ADMIN_EMAIL=ci.admin@example.invalid|; s|^FIRST_ADMIN_PASSWORD=.*|FIRST_ADMIN_PASSWORD=$(openssl rand -hex 16)|; s|^BACKUP_DIR=.*|BACKUP_DIR=${RUNNER_TEMP}/sgk-backups|; s|^BACKUP_PASSPHRASE_FILE=.*|BACKUP_PASSPHRASE_FILE=${RUNNER_TEMP}/backup.passphrase|; s|^SMTP_HOST=.*|SMTP_HOST=smtp.example.invalid|; s|^SMTP_USER=.*|SMTP_USER=otp@example.invalid|; s|^SMTP_PASSWORD=.*|SMTP_PASSWORD='$(openssl rand -hex 16)'|; s|^OTP_EMAIL_FROM=.*|OTP_EMAIL_FROM='SGK CI <otp@example.invalid>'|" deploy/env/staging.env
           deploy/scripts/generate-secrets.sh deploy/env/staging.env
           openssl rand -base64 48 > "$RUNNER_TEMP/backup.passphrase" && chmod 600 "$RUNNER_TEMP/backup.passphrase"
-          if deploy/scripts/check-env.sh production 2>/dev/null; then echo "a production deploy must be refused"; exit 1; fi
+      - name: Production environment checks (complete file passes; unsafe or non-isolated settings refused)
+        run: deploy/tests/check-env.test.sh
+      - name: Off-server backup copy (throw-away SSH server; pinned host key; checksum proof)
+        run: |
+          command -v sshd >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends openssh-server rsync; }
+          sudo deploy/tests/backup-offsite.test.sh
       - name: Validate the Caddy configurations
         run: |
           H="$(docker run --rm caddy:2 caddy hash-password --plaintext "$(openssl rand -hex 16)")"
@@ -147,7 +152,7 @@ jobs:
               -e STAGING_GATE_USER=u -e STAGING_GATE_HASH="$H" \
               -v "$PWD/deploy/caddy/Caddyfile.$f:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           done
-      - name: Deploy script (build, migrate, start, smoke test)
+      - name: Deploy script (build, migrate, start, smoke test incl. real ClamAV EICAR detection)
         run: deploy/scripts/deploy.sh staging
       - name: Failure drills (Redis, PostgreSQL)
         run: deploy/scripts/smoke-test.sh staging --failure-drills
@@ -159,4 +164,4 @@ jobs:
         if: failure()
         run: |
           docker ps -a
-          for s in api worker web postgres redis; do docker logs --tail 80 "sgk-staging-$s-1" || true; done
+          for s in api worker web postgres redis clamav; do docker logs --tail 80 "sgk-staging-$s-1" || true; done

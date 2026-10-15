@@ -67,7 +67,7 @@ if [ -f "$REPO_DIR/apps/api/src/security/rate-limit.ts" ]; then pass "request li
 
 echo "2. Services"
 [ "$docker_ok" = 1 ] || skip "cannot reach Docker as $(id -un): container, database, Redis and log checks below are skipped (run with sudo)"
-for s in postgres redis api worker web caddy; do
+for s in postgres redis clamav api worker web caddy; do
   [ "$docker_ok" = 1 ] || break
   id="$(svc_id "$s")"
   if [ -z "$id" ]; then fail "$s is not running"; continue; fi
@@ -76,10 +76,15 @@ for s in postgres redis api worker web caddy; do
 done
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:${API_PORT:-4000}/api/v1/health")"
 [ "$code" = 200 ] && pass "API health (local): 200" || fail "API health (local): $code"
+if [ "$docker_ok" = 1 ] && [ -n "$(svc_id api)" ]; then
+  # P3-20: sends the harmless EICAR test file to ClamAV through the API's own client; nothing is stored.
+  if docker exec "$(svc_id api)" node dist/scripts/scan-selftest.js >/dev/null 2>&1; then pass "malware scanner detects the EICAR test file and passes a clean file"
+  else fail "malware scanner self-test failed: uploads are refused until ClamAV works"; fi
+fi
 
 echo "3. Network exposure"
 local_only() { local lines; lines="$(ss -Hltn "sport = :$1")"; [ -n "$lines" ] && ! awk '{print $4}' <<<"$lines" | grep -qvE '^(127\.0\.0\.1|\[::1\]):'; }
-for p in "${WEB_PORT:-3000}" "${API_PORT:-4000}" "${POSTGRES_PORT:-5432}" "${REDIS_PORT:-6379}"; do
+for p in "${WEB_PORT:-3000}" "${API_PORT:-4000}" "${POSTGRES_PORT:-5432}" "${REDIS_PORT:-6379}" "${CLAMAV_PORT:-3310}"; do
   if local_only "$p"; then pass "port $p listens on 127.0.0.1 only"; else fail "port $p is not limited to 127.0.0.1 (or not listening)"; fi
 done
 public="$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|\[::ffff:127\.)' | sed -E 's/.*:([0-9]+)$/\1/' | sort -un | tr '\n' ' ')"
@@ -95,6 +100,7 @@ echo "4. Edge (Caddy) and HTTPS"
 CF="$DEPLOY_DIR/caddy/Caddyfile.$ENV_NAME"
 if grep -qE '^[^#]*trusted_proxies' "$CF"; then fail "Caddyfile sets trusted_proxies: visitors could forge their address"; else pass "Caddyfile trusts no proxy (a visitor's own X-Forwarded-For is replaced)"; fi
 if [ "$ENV_NAME" = staging ]; then grep -q basic_auth "$CF" && pass "staging access gate (basic_auth) configured" || fail "staging access gate missing from the Caddyfile"; fi
+if [ "$ENV_NAME" = production ]; then grep -qE '^[^#]*basic_auth' "$CF" && fail "production Caddyfile has an access gate" || pass "production Caddyfile has no access gate"; fi
 health_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$SITE/api/v1/health")"
 [ "$health_code" = 200 ] && pass "public health over HTTPS: 200" || fail "public health over HTTPS: $health_code"
 if [ "$ENV_NAME" = staging ]; then
@@ -102,6 +108,14 @@ if [ "$ENV_NAME" = staging ]; then
   [ "$code" = 401 ] && pass "pages need the tester password (401 without it)" || fail "a page without the tester password answered $code (expected 401)"
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X POST -H 'Content-Type: application/json' -d '{}' "$SITE/api/v1/auth/gp/request-otp")"
   [ "$code" = 401 ] && pass "sign-in addresses need the tester password too (401; nothing reaches the API)" || fail "a sign-in address without the tester password answered $code (expected 401)"
+fi
+if [ "$ENV_NAME" = production ]; then
+  for path in / /login /register /privacy /staff/login; do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$SITE$path")"
+    [ "$code" = 200 ] && pass "public page $path: 200" || fail "public page $path answered $code"
+  done
+  if curl -s --max-time 15 "$SITE/privacy" | grep -q '\[CONFIRM'; then fail "privacy policy is still the unapproved draft ([CONFIRM] markers): publish the legally approved text"
+  else pass "privacy policy has no open [CONFIRM] markers"; fi
 fi
 hdr="$(curl -s -D - -o /dev/null --max-time 15 "$SITE/api/v1/health")"
 if [ "$health_code" != 200 ] || [ -z "$hdr" ]; then

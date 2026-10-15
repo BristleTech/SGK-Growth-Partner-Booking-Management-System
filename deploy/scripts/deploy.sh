@@ -3,7 +3,7 @@
 #   deploy/scripts/deploy.sh staging [--edge] [--skip-backup]
 #     --edge         also start Caddy (HTTPS). Only once DNS for SITE_ADDRESS points at THIS server.
 #     --skip-backup  skip the pre-migration backup (first deployment only; it is skipped automatically on an empty DB)
-# Order: env check → images → database + Redis → backup → migrations → app DB login → integrity check → app → smoke test.
+# Order: env check → images → database + Redis + malware scanner → backup → migrations → app DB login → integrity check → app → smoke test.
 # Migrations are forward-only: a failed migration rolls back its own transaction and stops the deploy before the new
 # application version starts; the previous version keeps running.
 . "$(dirname "$0")/lib.sh"
@@ -28,10 +28,11 @@ for target in api web; do
     "${BUILD_ARGS[@]}" -t "sgk-$target:$IMAGE_TAG" "$REPO_DIR"
 done
 
-# 2. Data services.
-dc up -d postgres redis
+# 2. Data services and the malware scanner (P3-20; the first start downloads signatures, hence the long wait).
+dc up -d postgres redis clamav
 wait_healthy postgres 120
 wait_healthy redis 60
+wait_healthy clamav 900
 
 # 3. Backup before changing the schema (skipped on an empty database).
 has_schema="$(PGPASSWORD="$POSTGRES_OWNER_PASSWORD" dc exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U "$POSTGRES_OWNER_USER" -d "$POSTGRES_DB" -Atc "SELECT to_regclass('public.schema_migrations') IS NOT NULL")"

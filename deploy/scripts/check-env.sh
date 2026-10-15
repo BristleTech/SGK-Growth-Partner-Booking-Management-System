@@ -19,7 +19,7 @@ fi
 # Environment rules
 case "${APP_ENV:-}" in
   staging) ;;
-  production) p "production is not deployable yet: production OTP delivery needs owner approval (the application also refuses APP_ENV=production)";;
+  production) ;;
   *) p "APP_ENV must be staging or production (is '${APP_ENV:-}')";;
 esac
 [[ "${PUBLIC_WEB_URL:-}" == https://* ]] || p "PUBLIC_WEB_URL must start with https://"
@@ -39,6 +39,25 @@ case "${SMTP_SECURE:-true}" in true|false) ;; *) p "SMTP_SECURE must be true or 
 [ -n "${SMTP_PASSWORD:-}" ] || p "SMTP_PASSWORD is required"
 [[ "${OTP_EMAIL_FROM:-}" =~ ^([^\<\>@,\;\"]{1,100}\ \<)?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}\>?$ ]] || p "OTP_EMAIL_FROM must be one sender address, optionally 'Name <address>'"
 for v in NOTIFY_SMS_DRIVER NOTIFY_WHATSAPP_DRIVER NOTIFY_EMAIL_DRIVER; do [ "${!v:-none}" = "none" ] || p "$v must be none (no provider approved)"; done
+[ "${UPLOAD_SCAN_MODE:-clamav}" = "clamav" ] || p "UPLOAD_SCAN_MODE must be clamav on a server (uploads are scanned for malware)"
+[[ "${ACME_EMAIL:-}" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}$ ]] || p "ACME_EMAIL must be an email address (certificate expiry notices)"
+[ -n "${BACKUP_DIR:-}" ] || p "BACKUP_DIR is required"
+[ -n "${BACKUP_PASSPHRASE_FILE:-}" ] || p "BACKUP_PASSPHRASE_FILE is required"
+
+# Isolation: staging and production never share a server, database, backups or secrets.
+other="$([ "${APP_ENV:-}" = production ] && echo staging || echo production)"
+[ ! -e "$DEPLOY_DIR/env/$other.env" ] || p "deploy/env/$other.env exists on this server: $APP_ENV and $other must run on separate servers"
+if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+  [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=sgk-$other")" ] || p "sgk-$other containers exist on this server: $APP_ENV and $other must run on separate servers"
+fi
+if [ "${APP_ENV:-}" = "production" ]; then
+  [[ "${SITE_ADDRESS:-}" != *staging* ]] || p "production SITE_ADDRESS must not be a staging hostname"
+  [[ "${POSTGRES_DB:-}" != *staging* ]] || p "production POSTGRES_DB must not contain 'staging'"
+  [[ "${BACKUP_DIR:-}${BACKUP_PASSPHRASE_FILE:-}" != *staging* ]] || p "production backups must not use staging paths"
+  [ -z "${STAGING_GATE_USER:-}${STAGING_GATE_HASH:-}" ] || p "STAGING_GATE_USER / STAGING_GATE_HASH must be empty in production"
+  [[ "${BACKUP_OFFSITE_TARGET:-}" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:/[A-Za-z0-9._/-]+$ ]] || p "BACKUP_OFFSITE_TARGET must be user@host:/path (off-server backup copy)"
+  [ -n "${BACKUP_OFFSITE_SSH_KEY:-}" ] && [ -n "${BACKUP_OFFSITE_KNOWN_HOSTS:-}" ] || p "BACKUP_OFFSITE_SSH_KEY and BACKUP_OFFSITE_KNOWN_HOSTS are required in production"
+fi
 if [ "${APP_ENV:-}" = "staging" ]; then
   [[ "${SITE_ADDRESS:-}" == *staging* ]] || p "staging SITE_ADDRESS must be the staging hostname"
   [[ "${POSTGRES_DB:-}" == *staging* ]] || p "staging POSTGRES_DB must contain 'staging'"
@@ -62,6 +81,7 @@ done
 [[ "${QR_SIGNING_KEYS:-}" =~ ^[0-9]+:[A-Za-z0-9+/=]{43,}(,[0-9]+:[A-Za-z0-9+/=]{43,})*$ ]] || p "QR_SIGNING_KEYS must be version:base64key pairs (≥ 32 bytes each)"
 [[ ",${QR_SIGNING_KEYS:-}" == *",${QR_SIGNING_ACTIVE_VERSION:-1}:"* ]] || p "QR_SIGNING_ACTIVE_VERSION has no key in QR_SIGNING_KEYS"
 for v in WEB_PORT API_PORT POSTGRES_PORT REDIS_PORT; do [[ "${!v:-}" =~ ^[0-9]{2,5}$ ]] || p "$v must be a port number"; done
+[[ "${CLAMAV_PORT:-3310}" =~ ^[0-9]{2,5}$ ]] || p "CLAMAV_PORT must be a port number"
 
 if [ "${#problems[@]}" -gt 0 ]; then
   echo "Environment file $ENV_FILE is NOT ready:" >&2

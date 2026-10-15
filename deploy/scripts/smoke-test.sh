@@ -33,13 +33,14 @@ if [ "${COOKIE_SECURE:-true}" = "true" ]; then check "HSTS on pages (COOKIE_SECU
 check "no X-Powered-By on API" bash -c "! curl -s -D - -o /dev/null '$API/api/v1/health' | grep -qi 'x-powered-by'"
 check "all migrations applied (migrate --check)" dc run --rm -T migrate node dist/scripts/migrate.js --check
 check "worker ran a job in the last 2 minutes" dc exec -T worker node dist/scripts/worker-healthcheck.js 120
+check "malware scanner: EICAR test file detected, clean file passed" dc exec -T api node dist/scripts/scan-selftest.js
 # Nothing but Caddy may listen on a public address.
 local_only() { # port is listening, and only on loopback
   local lines; lines="$(ss -Hltn "sport = :$1")"
   [ -n "$lines" ] && ! awk '{print $4}' <<<"$lines" | grep -qvE '^(127\.0\.0\.1|\[::1\]):'
 }
 if command -v ss >/dev/null; then
-  for port in "${WEB_PORT:-3000}" "${API_PORT:-4000}" "${POSTGRES_PORT:-5432}" "${REDIS_PORT:-6379}"; do
+  for port in "${WEB_PORT:-3000}" "${API_PORT:-4000}" "${POSTGRES_PORT:-5432}" "${REDIS_PORT:-6379}" "${CLAMAV_PORT:-3310}"; do
     check "port $port listens on 127.0.0.1 only" local_only "$port"
   done
 else

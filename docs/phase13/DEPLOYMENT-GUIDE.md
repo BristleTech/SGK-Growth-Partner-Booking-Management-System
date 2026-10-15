@@ -57,15 +57,19 @@ Only Caddy listens publicly. `smoke-test.sh` fails if the web, API, PostgreSQL o
 
 ## 4. Staging and production are separate
 
-| | Staging | Production (prepared only) |
+Production launch steps: `docs/phase13/PRODUCTION-LAUNCH.md`. `check-env.sh` refuses to deploy one environment on a
+server that holds the other's env file or containers.
+
+
+| | Staging | Production |
 |---|---|---|
 | Server | own VPS | own VPS |
 | Hostname | growthpartner-staging.shrigurukeshavprojects.com | growthpartner.shrigurukeshavprojects.com |
 | Env file | `deploy/env/staging.env` (on staging VPS only) | `deploy/env/production.env` (on production VPS only) |
 | Database | `sgk_staging` | `sgk_production` |
 | Secrets, keys, passwords | generated on the staging VPS | generated separately on the production VPS; never copied from staging |
-| Caddyfile | access gate, `noindex`, robots disallow | no gate |
-| Partner OTP | **email** (SMTP over TLS) to the partner's verified address; test mode refused | email planned; production enablement needs owner approval — **not deployable yet** |
+| Caddyfile | access gate, `noindex`, robots disallow | no gate; robots from the site (public pages only); optional `www` redirect |
+| Partner OTP | **email** (SMTP over TLS) to the partner's verified address; test mode refused | **email** — approved 2026-10-15, subject to a real-inbox delivery check |
 | Data | synthetic only: specimen KYC files, fictitious guests, consenting staff phone numbers | real data |
 | Backups | `/var/backups/sgk-staging`, own passphrase | own location, own passphrase |
 
@@ -197,6 +201,15 @@ the checkout has uncommitted edits, a copy of those edits to `/tmp/sgk-uncommitt
 Run it with `sudo` for a complete audit: Docker, the firewall, root's crontab and the backup folder need root. Without
 it those checks are reported as SKIP (never as PASS), and the summary says the audit is incomplete.
 
+### 8c. Malware scanning of uploads (P3-20)
+
+Every KYC document and profile picture is streamed to ClamAV (`clamav` service, `127.0.0.1:3310`, signatures updated
+inside the container) **before** it is stored. Fail closed: if ClamAV is down, slow or answers with an error, the
+upload is refused with 503 and nothing is saved; malware is refused and recorded as `UPLOAD_MALWARE_BLOCKED` in the
+security audit log. Servers cannot switch it off. The first start downloads the signatures (several minutes);
+`deploy.sh` waits up to 15 minutes. Check it any time: `docker compose … exec api node dist/scripts/scan-selftest.js`
+(sends the harmless EICAR test file; part of the smoke test and launch audit). ClamAV needs about 1.5 GB of memory.
+
 ## 9. Backups and restore
 
 ```bash
@@ -209,8 +222,9 @@ deploy/scripts/backup.sh staging --verify <folder>     # re-verify a backup
 Each folder holds `database.dump.enc`, `files.tar.gz.enc`, `SHA256SUMS`, `BACKUP-INFO`. Verification (after every backup, and with
 `--verify`) checks the checksums, decrypts both files and reads the whole database archive (`pg_restore -f /dev/null`,
 every table's data) and the file archive's listing; it writes nothing. Test: `deploy/tests/backup-verify.test.sh`. Copy folders **off the server**
-(owner decision: e.g. Hostinger object storage or another provider in India) — a backup on the same VPS does not survive
-the loss of that VPS.
+with `deploy/scripts/backup-offsite.sh <env>` (rsync over SSH to `BACKUP_OFFSITE_TARGET`, pinned host key, checksum
+proof after the copy; test: `deploy/tests/backup-offsite.test.sh`) — a backup on the same VPS does not survive the loss
+of that VPS. Production refuses to deploy without an off-server target (`check-env.sh`).
 
 Restore drill (into a separate database; does not touch the live one):
 
