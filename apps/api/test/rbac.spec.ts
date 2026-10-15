@@ -97,6 +97,20 @@ describe('Phase 2 — roles and permissions', () => {
     expect(audit.rows[0].a).not.toContain('Twelve-chars-ok');
   });
 
+  it('a mobile number already used by another staff account is refused on the field (create and edit)', async () => {
+    const send = (method: 'post' | 'patch', path: string, body: object) =>
+      http()[method](path).set('Cookie', cookieHeader(adminJar)).set('X-CSRF-Token', adminJar.sgk_csrf).send(body);
+    const mobile = uniqueMobile();
+    const a = await send('post', '/api/v1/admin/staff', { fullName: 'Mobile A', email: `ma.${Date.now()}@sgk.test`, role: 'BDM', mobile, password: 'Twelve-chars-ok' });
+    expect(a.status).toBe(201);
+    const b = await send('post', '/api/v1/admin/staff', { fullName: 'Mobile B', email: `mb.${Date.now()}@sgk.test`, role: 'RECEPTION', mobile, password: 'Twelve-chars-ok' });
+    expect([b.status, b.body.error.details.fields.mobile]).toEqual([400, 'This mobile number is already used by another staff account']);
+    const c = await send('post', '/api/v1/admin/staff', { fullName: 'Mobile C', email: `mc.${Date.now()}@sgk.test`, role: 'RECEPTION', password: 'Twelve-chars-ok' });
+    const edit = await send('patch', `/api/v1/admin/staff/${c.body.id}`, { mobile });
+    expect([edit.status, edit.body.error.details.fields.mobile]).toEqual([400, 'This mobile number is already used by another staff account']);
+    expect((await send('patch', `/api/v1/admin/staff/${a.body.id}`, { mobile, fullName: 'Mobile A2' })).status).toBe(200); // own number unchanged
+  });
+
   it('changing a role or deactivating ends that person\'s sessions and is audited', async () => {
     const r = await createStaff(pool, 'RECEPTION');
     const jar = await loginStaff(app, r.email);

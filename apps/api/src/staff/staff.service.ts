@@ -56,6 +56,12 @@ export class StaffService {
     }));
   }
 
+  /** Staff mobiles are unique (database rule); say so on the field instead of failing with a database error. */
+  private async mobileFree(db: Pick<Pool, 'query'>, mobile: string, exceptId: string | null): Promise<void> {
+    const { rows } = await db.query('SELECT 1 FROM identity.staff_users WHERE mobile_e164 = $1 AND id IS DISTINCT FROM $2', [mobile, exceptId]);
+    if (rows[0]) throw new ApiError('VALIDATION_FAILED', { fields: { mobile: 'This mobile number is already used by another staff account' } });
+  }
+
   async create(input: Record<string, unknown>, actor: StaffContext, meta: RequestMeta): Promise<StaffView> {
     const s = await this.settings.auth();
     const fields: Record<string, string> = {};
@@ -79,6 +85,7 @@ export class StaffService {
       await client.query('BEGIN');
       const dup = await client.query('SELECT 1 FROM identity.staff_users WHERE lower(email) = lower($1)', [email]);
       if (dup.rows[0]) throw new ApiError('EMAIL_ALREADY_REGISTERED');
+      if (mobile) await this.mobileFree(client, mobile, null);
       const u = await client.query<{ id: string }>(
         `INSERT INTO identity.staff_users (full_name, email, mobile_e164, password_hash, second_factor_required)
          VALUES ($1, $2, $3, $4, $5) RETURNING id`,
@@ -133,6 +140,7 @@ export class StaffService {
     }
     if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
 
+    if (next.mobile && next.mobile !== before.mobile) await this.mobileFree(this.pool, next.mobile, id);
     const roleChanged = next.role !== before.role;
     const deactivated = before.isActive && !next.isActive;
     const client = await this.pool.connect();

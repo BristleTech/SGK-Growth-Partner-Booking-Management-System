@@ -47,6 +47,7 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
           {me.permissions.includes('checkin.create') && <Link href="/scan" className={path?.startsWith('/scan') ? 'on' : ''}>Scan QR pass</Link>}
           {me.permissions.includes('partner.view') && <Link href="/admin/partners" className={path?.startsWith('/admin/partners') ? 'on' : ''}>Growth Partners</Link>}
           {me.permissions.includes('guest.view.all') && <Link href="/admin/guests" className={path?.startsWith('/admin/guests') ? 'on' : ''}>Guests</Link>}
+          {me.permissions.includes('staff.manage') && <Link href="/admin/staff" className={path?.startsWith('/admin/staff') ? 'on' : ''}>Staff</Link>}
           {me.permissions.includes('settings.manage') && <Link href="/admin/settings" className={path?.startsWith('/admin/settings') ? 'on' : ''}>Booking settings</Link>}
           {me.permissions.includes('audit.view') && <Link href="/admin/notifications" className={path?.startsWith('/admin/notifications') ? 'on' : ''}>Notification log</Link>}
           {me.permissions.includes('reports.view') && <Link href="/admin/reports" className={path?.startsWith('/admin/reports') ? 'on' : ''}>Reports</Link>}

@@ -100,7 +100,7 @@ test('Growth Partner screens', async ({ browser }) => {
 test('Admin screens', async ({ browser }) => {
   const a = await staff(browser, process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test', process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1', ADMIN_SECRET);
   await expect(a).toHaveURL(/\/admin$/); // Admin's landing page (Phase 11) has settled before the sweep starts
-  for (const u of ['/admin', '/admin/bookings', '/admin/calendar', '/admin/partners', '/admin/guests', '/admin/settings', '/admin/inbox', '/admin/notifications',
+  for (const u of ['/admin', '/admin/bookings', '/admin/calendar', '/admin/partners', '/admin/guests', '/admin/staff', '/admin/settings', '/admin/inbox', '/admin/notifications',
     '/admin/reports', '/admin/audit', '/admin/system', '/admin/bookings/new', '/reception', '/scan']) { await open(a, u); await check(a, `admin ${u}`); }
   // D-13: the Cabin calendar has its page heading (visually hidden, approved prototype wording)
   await a.goto('/admin/calendar');

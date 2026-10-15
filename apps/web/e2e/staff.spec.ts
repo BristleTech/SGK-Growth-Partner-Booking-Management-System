@@ -1,0 +1,89 @@
+import { Browser, Page, expect, test } from '@playwright/test';
+import { staffSecondFactor } from './support/auth';
+
+/** Staff management screen (Admin only): create, sign-in with authenticator set-up, edit, deactivate, reactivate. */
+const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
+const RUN = String(Date.now());
+const MOBILE = `98${RUN.slice(-8)}`;
+const MD = { name: `E2E Staff MD ${RUN}`, email: `e2e.staff.md.${RUN}@sgk.test`, password: `E2E-staff-md-${RUN}` };
+
+async function adminLogin(browser: Browser): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto('/staff/login');
+  await page.getByLabel('Email').fill(process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test');
+  await page.getByLabel('Password').fill(process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await staffSecondFactor(page, ADMIN_SECRET);
+  await expect(page).toHaveURL(/\/admin$/); // Admin lands on the Dashboard
+  return page;
+}
+const row = (page: Page, name: string) => page.locator('tr', { hasText: name });
+
+test.describe.configure({ mode: 'serial' });
+
+test('Admin creates an MD account; the MD sets up the authenticator; Admin edits, deactivates and reactivates it', async ({ browser }) => {
+  const admin = await adminLogin(browser);
+  await admin.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff' }).click();
+  await expect(admin.getByRole('heading', { level: 1, name: 'Staff accounts' })).toBeVisible();
+  // Admin accounts are read-only here (the First Admin cannot be changed or locked out from this screen).
+  await expect(row(admin, 'E2E Admin').getByRole('button')).toHaveCount(0);
+
+  // Only MD, CEO, BDM and Reception can be created; the password field is masked.
+  await expect(admin.getByLabel('Role').last().locator('option')).toHaveText(['MD', 'CEO', 'BDM', 'Reception']);
+  await expect(admin.getByLabel('Password')).toHaveAttribute('type', 'password');
+  await admin.getByLabel('Full name').last().fill(MD.name);
+  await admin.getByLabel('Work email (used to sign in)').fill(MD.email);
+  await admin.getByLabel('Password').fill('too-short');
+  await admin.getByRole('button', { name: 'Create account' }).click();
+  await expect(admin.getByText('Password must be at least 12 characters')).toBeVisible();
+  await expect(admin.getByLabel('Password')).toHaveValue(''); // never kept after a failed attempt
+  await admin.getByLabel('Password').fill(MD.password);
+  await admin.getByRole('button', { name: 'Create account' }).click();
+  await expect(admin.getByRole('status')).toContainText(`${MD.name} (MD) can now sign in`);
+  await expect(admin.getByLabel('Password')).toHaveValue('');
+  await expect(row(admin, MD.name)).toContainText('Not set up yet');
+
+  // The same email cannot be used twice.
+  await admin.getByLabel('Full name').last().fill('Duplicate');
+  await admin.getByLabel('Work email (used to sign in)').fill(MD.email);
+  await admin.getByLabel('Password').fill(MD.password);
+  await admin.getByRole('button', { name: 'Create account' }).click();
+  await expect(admin.getByText('This email is already in use.')).toBeVisible();
+
+  // The new MD signs in and sets up the authenticator app (first sign-in), then sees Meeting requests.
+  const md = await (await browser.newContext()).newPage();
+  await md.goto('/staff/login');
+  await md.getByLabel('Email').fill(MD.email);
+  await md.getByLabel('Password').fill(MD.password);
+  await md.getByRole('button', { name: 'Log in' }).click();
+  await expect(md).toHaveURL(/\/staff\/second-factor\?setup=1/);
+  await staffSecondFactor(md, { secret: '' });
+  await expect(md.getByRole('link', { name: 'Meeting requests' })).toBeVisible(); // existing MD landing page
+  // MD has no staff.manage permission.
+  await md.goto('/admin/staff');
+  await expect(md.getByText('You do not have permission to see this page.')).toBeVisible();
+
+  await admin.reload();
+  await expect(row(admin, MD.name)).toContainText('Set up');
+
+  // Edit: mobile and role (role change signs the person out).
+  await row(admin, MD.name).getByRole('button', { name: `Edit ${MD.name}` }).click();
+  await admin.getByLabel('Mobile (optional)').first().fill(MOBILE);
+  await admin.getByLabel('Role').first().selectOption('CEO');
+  await admin.getByRole('button', { name: 'Save changes' }).click();
+  await expect(admin.getByRole('status')).toContainText(`${MD.name} updated.`);
+  await expect(row(admin, MD.name)).toContainText(`+91${MOBILE}`);
+  await expect(row(admin, MD.name)).toContainText('CEO');
+
+  // Deactivate (with confirmation), then reactivate.
+  admin.once('dialog', (d) => void d.accept());
+  await row(admin, MD.name).getByRole('button', { name: `Deactivate ${MD.name}` }).click();
+  await expect(row(admin, MD.name)).toContainText('Inactive');
+  await md.goto('/staff/login');
+  await md.getByLabel('Email').fill(MD.email);
+  await md.getByLabel('Password').fill(MD.password);
+  await md.getByRole('button', { name: 'Log in' }).click();
+  await expect(md).toHaveURL(/\/staff\/login/); // inactive accounts cannot sign in
+  await row(admin, MD.name).getByRole('button', { name: `Activate ${MD.name}` }).click();
+  await expect(row(admin, MD.name)).toContainText('Active');
+});
