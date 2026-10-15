@@ -12,7 +12,7 @@ export interface AppConfig {
   /** SMTP settings for email OTP; null unless otpDeliveryMode is "email". The password is never logged or echoed. */
   smtp: SmtpConfig | null;
   cookieSecure: boolean;
-  fileStorageDir: string;    // private local storage for development/test (production provider: P3-8)
+  fileStorageDir: string;    // private encrypted storage (AES-256-GCM); on servers a Docker volume backed up off-server (P3-8)
   fileEncryptionKey: Buffer; // 32 bytes, AES-256-GCM encryption of stored files
   qrSigningKeys: Map<number, Buffer>; // Phase 8: version → key (≥ 32 bytes each), from the environment only
   qrActiveVersion: number;
@@ -22,7 +22,11 @@ export interface AppConfig {
   /** Pre-launch: multiplier for the request limits (src/security/rate-limit.ts). 1 in staging and production; automated
    *  test runs, which sign in many times from one address, may raise it. */
   rateLimitScale: number;
+  /** P3-20: malware scanning of uploads. Required ("clamav") in staging and production; "none" only in development / test. */
+  uploadScan: UploadScanConfig;
 }
+
+export type UploadScanConfig = { mode: 'none' } | { mode: 'clamav'; host: string; port: number; timeoutMs: number };
 
 export type OtpDeliveryMode = 'test' | 'email';
 
@@ -79,10 +83,9 @@ function required(name: string): string {
 export function loadConfig(): AppConfig {
   const appEnv = (process.env.APP_ENV ?? 'development') as AppEnv;
   if (!['development', 'test', 'staging', 'production'].includes(appEnv)) throw new Error(`Unknown APP_ENV: ${appEnv}`);
-  if (appEnv === 'production') {
-    throw new Error('Production is not enabled yet: partner OTP production delivery needs owner approval (Phase 14)');
-  }
-  const strictEnv = appEnv === 'staging';
+  // Servers (staging and production) get the same strict rules. Production was approved on 2026-10-15 with email OTP
+  // as the partner sign-in method (WhatsApp and SMS remain unavailable).
+  const strictEnv = appEnv === 'staging' || appEnv === 'production';
   // Phase 13: email OTP. "test" writes codes to the server log, so it is refused outside development and test.
   const mode = (process.env.OTP_DELIVERY_MODE ?? 'test').trim();
   if (mode !== 'test' && mode !== 'email') throw new Error('OTP_DELIVERY_MODE must be "email" or "test" (WhatsApp and SMS are not available yet)');
@@ -118,6 +121,8 @@ export function loadConfig(): AppConfig {
   const rateLimitScale = Number(scaleRaw);
   if (!/^\d+(\.\d+)?$/.test(scaleRaw) || !(rateLimitScale >= 1) || rateLimitScale > 10_000) throw new Error('RATE_LIMIT_SCALE must be a number from 1 to 10000');
   if (rateLimitScale !== 1 && strictEnv) throw new Error(`RATE_LIMIT_SCALE is not allowed in ${appEnv}: servers use the approved request limits`);
+  if (strictEnv && process.env.COOKIE_SECURE === 'false') throw new Error(`COOKIE_SECURE=false is not allowed in ${appEnv}`);
+  const uploadScan = loadUploadScan(appEnv, strictEnv);
   const otpHmacKey = required('OTP_HMAC_KEY');
   const sessionSigningKey = required('SESSION_SIGNING_KEY');
   if (otpHmacKey.length < 32 || sessionSigningKey.length < 32) throw new Error('OTP_HMAC_KEY and SESSION_SIGNING_KEY must be at least 32 characters');
@@ -138,7 +143,25 @@ export function loadConfig(): AppConfig {
     notifyDrivers,
     notifyTestOutboxFile: process.env.NOTIFY_TEST_OUTBOX_FILE || null,
     rateLimitScale,
+    uploadScan,
   };
+}
+
+/** P3-20: uploads are scanned by ClamAV (clamd) before anything is stored. Servers must scan; there is no opt-out. */
+function loadUploadScan(appEnv: AppEnv, strictEnv: boolean): UploadScanConfig {
+  const mode = (process.env.UPLOAD_SCAN_MODE ?? (strictEnv ? 'clamav' : 'none')).trim();
+  if (mode !== 'none' && mode !== 'clamav') throw new Error('UPLOAD_SCAN_MODE must be "clamav" or "none"');
+  if (mode === 'none') {
+    if (strictEnv) throw new Error(`UPLOAD_SCAN_MODE=none is not allowed in ${appEnv}: uploads must be scanned for malware`);
+    return { mode };
+  }
+  const host = (process.env.CLAMAV_HOST ?? '127.0.0.1').trim();
+  if (!/^[A-Za-z0-9.:-]+$/.test(host)) throw new Error('CLAMAV_HOST must be a host name or address');
+  const port = Number(process.env.CLAMAV_PORT ?? 3310);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('CLAMAV_PORT must be a port number');
+  const timeoutMs = Number(process.env.CLAMAV_TIMEOUT_MS ?? 30_000);
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 120_000) throw new Error('CLAMAV_TIMEOUT_MS must be 1000–120000');
+  return { mode, host, port, timeoutMs };
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

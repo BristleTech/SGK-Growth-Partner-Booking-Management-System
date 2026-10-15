@@ -443,7 +443,7 @@ describe('Phase 13 — email OTP configuration and helpers', () => {
     expect(err({ SMTP_SECURE: 'false', SMTP_REQUIRE_TLS: 'false' })).toMatch(/SMTP_REQUIRE_TLS=false is not allowed in staging/);
     expect(err({ SMTP_TLS_REJECT_UNAUTHORIZED: 'false' })).toMatch(/SMTP_TLS_REJECT_UNAUTHORIZED=false is not allowed in staging/);
     for (const m of ['sms', 'whatsapp']) expect(err({ OTP_DELIVERY_MODE: m })).toMatch(/must be "email" or "test"/);
-    expect(err({ APP_ENV: 'production' })).toMatch(/Production is not enabled yet/);
+    expect(err({ APP_ENV: 'production', OTP_DELIVERY_MODE: 'test' })).toMatch(/OTP_DELIVERY_MODE=test is not allowed in production/);
   });
 
   it('missing or malformed SMTP settings are named, and no message ever contains the password', () => {

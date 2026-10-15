@@ -62,7 +62,7 @@ export class RegistrationService {
   }
 
   /** Checks the KYC files in the request. Returns the checked files by type, plus field errors. */
-  private async checkKyc(files: UploadedFiles, s: PartnerSettings, errors: Record<string, string>): Promise<Map<KycType, CheckedFile>> {
+  private async checkKyc(files: UploadedFiles, s: PartnerSettings, errors: Record<string, string>, meta: RequestMeta, partnerId: string | null): Promise<Map<KycType, CheckedFile>> {
     const out = new Map<KycType, CheckedFile>();
     for (const t of KYC_TYPES) {
       const f = files[`kyc_${t}`]?.[0];
@@ -70,13 +70,13 @@ export class RegistrationService {
       try {
         out.set(t, await checkUpload(f, s.kycAllowedTypes, s.kycMaxBytes, this.scanner, 'KYC'));
       } catch (e) {
-        errors[`kyc_${t}`] = (e as Error).message;
+        errors[`kyc_${t}`] = await this.uploadError(e, `kyc_${t}`, f.originalname, meta, partnerId);
       }
     }
     return out;
   }
 
-  private async checkProfileImage(files: UploadedFiles, s: PartnerSettings, errors: Record<string, string>, required: boolean): Promise<CheckedFile | null> {
+  private async checkProfileImage(files: UploadedFiles, s: PartnerSettings, errors: Record<string, string>, required: boolean, meta: RequestMeta, partnerId: string | null): Promise<CheckedFile | null> {
     const f = files.profileImage?.[0];
     if (!f) {
       if (required) errors.profileImage = 'Add a profile picture';
@@ -85,9 +85,26 @@ export class RegistrationService {
     try {
       return await checkUpload(f, s.profileImageAllowedTypes, s.profileImageMaxBytes, this.scanner, 'PROFILE');
     } catch (e) {
-      errors.profileImage = (e as Error).message;
+      errors.profileImage = await this.uploadError(e, 'profileImage', f.originalname, meta, partnerId);
       return null;
     }
+  }
+
+  /**
+   * A rejected file becomes a field message. P3-20: a scanner outage aborts the whole request (503, nothing stored);
+   * a file with malware is recorded in the security audit log (signature, hash, address) — the uploader sees only
+   * the generic message.
+   */
+  private async uploadError(e: unknown, field: string, filename: string, meta: RequestMeta, partnerId: string | null): Promise<string> {
+    if (e instanceof ApiError && e.code === 'UPLOAD_SCAN_UNAVAILABLE') throw e;
+    if (e instanceof ApiError && e.code === 'FILE_REJECTED_BY_SCAN') {
+      await this.audit.record({
+        category: 'SECURITY', actorType: partnerId ? 'GROWTH_PARTNER' : 'PUBLIC', actorId: partnerId, action: 'UPLOAD_MALWARE_BLOCKED', entityType: 'upload',
+        metadata: { field, filename: (filename || 'document').replace(/[^\w.\- ()]/g, '_').slice(0, 255), signature: e.details?.signature ?? null, sha256: e.details?.sha256 ?? null },
+        ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      });
+    }
+    return (e as Error).message;
   }
 
   private async storeAll(partnerId: string, docs: Map<KycType, CheckedFile>, profile: CheckedFile | null) {
@@ -133,8 +150,8 @@ export class RegistrationService {
   async register(body: Record<string, unknown>, files: UploadedFiles, meta: RequestMeta): Promise<{ session: IssuedSession; partner: Record<string, unknown> }> {
     const s = await this.settings.partner();
     const { fields, errors } = validatePartnerFields(body, s, await this.categoryIds());
-    const profile = await this.checkProfileImage(files, s, errors, true);
-    const docs = await this.checkKyc(files, s, errors);
+    const profile = await this.checkProfileImage(files, s, errors, true, meta, null);
+    const docs = await this.checkKyc(files, s, errors, meta, null);
     if (!errors.kyc_AADHAAR && !errors.kyc_PAN && !errors.kyc_DRIVING_LICENCE && !errors.kyc_VOTER_ID && docs.size < s.kycMinDocumentTypes) {
       errors.kyc = docs.size === 0 ? `Upload any ${s.kycMinDocumentTypes} identity documents` : `Upload ${s.kycMinDocumentTypes - docs.size} more identity document — any ${s.kycMinDocumentTypes} are required`;
     }
@@ -196,8 +213,8 @@ export class RegistrationService {
     if (s.resubmissionLimit !== null && cur.resubmission_count >= s.resubmissionLimit) throw new ApiError('NOT_ALLOWED_IN_STATUS', { reason: 'RESUBMISSION_LIMIT_REACHED' });
 
     const { fields, errors } = validatePartnerFields(body, s, await this.categoryIds());
-    const profile = await this.checkProfileImage(files, s, errors, false);
-    const newDocs = await this.checkKyc(files, s, errors);
+    const profile = await this.checkProfileImage(files, s, errors, false, meta, partnerId);
+    const newDocs = await this.checkKyc(files, s, errors, meta, partnerId);
     const removeRaw = body.removeKycTypes;
     const remove = new Set(
       (Array.isArray(removeRaw) ? removeRaw : typeof removeRaw === 'string' && removeRaw ? removeRaw.split(',') : [])

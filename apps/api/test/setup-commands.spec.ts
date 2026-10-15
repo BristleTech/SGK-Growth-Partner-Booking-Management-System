@@ -39,11 +39,11 @@ describe('Phase 2 — setup commands and start-up checks', () => {
     }
   });
 
-  it('refuses to start in production until partner OTP production delivery is approved', () => {
+  it('refuses to start in production with test OTP delivery (codes would appear in the log)', () => {
     const prev = process.env.APP_ENV;
     process.env.APP_ENV = 'production';
     try {
-      expect(() => loadConfig()).toThrow(/Production is not enabled yet/);
+      expect(() => loadConfig()).toThrow(/OTP_DELIVERY_MODE=test is not allowed in production/);
     } finally {
       process.env.APP_ENV = prev;
     }
