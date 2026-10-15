@@ -26,7 +26,7 @@ test('Admin lands on the Dashboard with today’s Actual and Reserved utilisatio
   await expect(a.getByText('Actual utilisation today')).toBeVisible();
   await expect(a.getByText('Reserved utilisation today')).toBeVisible();
   for (const l of ['Under review', 'Awaiting leadership', 'Awaiting confirmation', 'Pending activation', 'Today’s meetings', 'Checked in', 'Completed today']) await expect(a.getByText(l, { exact: true }).first()).toBeVisible();
-  await expect(a.locator('.admin-bar nav a')).toHaveText(['Dashboard', 'Booking requests', 'Cabin calendar', 'Reception', 'Scan QR pass', 'Growth Partners', 'Guests', 'Booking settings', 'Notification log', 'Reports', 'Audit log', 'System health']);
+  await expect(a.locator('.admin-bar nav a')).toHaveText(['Dashboard', 'Booking requests', 'Cabin calendar', 'Reception', 'Scan QR pass', 'Growth Partners', 'Guests', 'Staff', 'Booking settings', 'Notification log', 'Reports', 'Audit log', 'System health']);
 });
 
 test('Reports: presets, cabin filter, Actual vs Reserved, definitions; no export controls', async ({ browser }) => {
