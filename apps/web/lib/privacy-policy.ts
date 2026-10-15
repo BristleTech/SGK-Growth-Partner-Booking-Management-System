@@ -1,9 +1,9 @@
 /**
  * The public privacy policy shown at /privacy.
  *
- * DRAFT FOR LEGAL REVIEW (2026-10-15). Every "[CONFIRM …]" marks a fact or decision SGK and its lawyer must supply.
- * deploy/scripts/launch-audit.sh FAILS for production while /privacy still contains "[CONFIRM", so the draft cannot
- * be launched by accident. Replace this text with the approved wording only.
+ * Approved by the owner on 15 October 2026 (entity, grievance officer and retention periods supplied by SGK).
+ * deploy/scripts/launch-audit.sh FAILS for production if /privacy ever contains "[CONFIRM" again: change this text only
+ * with approved wording.
  */
 export interface PolicySection {
   heading: string;
@@ -14,15 +14,15 @@ export interface PolicySection {
   after?: string[];
 }
 
-export const POLICY_UPDATED = '[CONFIRM date of approval]';
+export const POLICY_UPDATED = '15 October 2026';
 
 export const POLICY: PolicySection[] = [
   {
     heading: 'Who we are',
     paragraphs: [
-      'Shri Gurukeshav Projects ("SGK", "we") [CONFIRM legal entity name and registered address] runs the SGK Growth Partner platform at growthpartner.shrigurukeshavprojects.com. Growth Partners use it to register, verify their identity and book meeting cabins at SGK’s office. SGK is the Data Fiduciary for the personal data described here.',
+      'Shri Guru Keshav Projects Pvt Ltd ("SGK", "we"), registered office: Survey No 77/1A, 4th Floor, Ammani Doddakera, SP Infra, near Toll Plaza, Hoskote Town, Hoskote Taluk, Karnataka 562114, runs the SGK Growth Partner platform at growthpartner.shrigurukeshavprojects.com. Growth Partners use it to register, verify their identity and book meeting cabins at SGK’s office. SGK is the Data Fiduciary for the personal data described here.',
       'This policy covers the Growth Partner platform only. It does not cover other SGK websites or offline dealings.',
-      'Grievance Officer: [CONFIRM name], [CONFIRM email], [CONFIRM postal address]. We respond within [CONFIRM] days.',
+      'Grievance Officer: M. Murali, muralicp101@gmail.com, at the registered office above. We respond within 30 days.',
     ],
   },
   {
@@ -46,7 +46,7 @@ export const POLICY: PolicySection[] = [
   },
   {
     heading: 'Why we use it',
-    paragraphs: ['We use your data on the basis of the consent you give at registration, and for legitimate uses the DPDP Act allows, such as complying with law and keeping the office secure [CONFIRM lawful bases].'],
+    paragraphs: ['We use your data on the basis of the consent you give at registration, and for legitimate uses the DPDP Act allows, such as complying with law and keeping the office secure.'],
     table: {
       head: ['Purpose', 'Data used'],
       rows: [
@@ -82,9 +82,8 @@ export const POLICY: PolicySection[] = [
     table: {
       head: ['Provider', 'What they do', 'Data involved'],
       rows: [
-        ['Hostinger (hosting)', 'Runs the servers that store the platform and its encrypted backups [CONFIRM data centre country]', 'All platform data, stored encrypted where described below'],
+        ['Hostinger (hosting)', 'Runs the server that stores the platform and its encrypted backups', 'All platform data, stored encrypted where described below'],
         ['Hostinger (email)', 'Sends one-time sign-in codes', 'Your email address and the code'],
-        ['[CONFIRM off-server backup provider]', 'Keeps encrypted backup copies', 'Encrypted backup files only; the provider cannot read them'],
       ],
     },
     after: ['Inside SGK, access depends on role: Admin reviews registrations and identity documents; leadership sees only meeting requests addressed to them; reception sees the day’s bookings and guests. We disclose data to authorities only when the law requires it. We do not sell or rent personal data.'],
@@ -96,7 +95,7 @@ export const POLICY: PolicySection[] = [
       'Malware scanning: every uploaded file is scanned before it is stored. Files that fail the scan are refused and not kept.',
       'Access control: staff have only the permissions their role needs. Staff sign in with a password plus an authenticator app. Documents open only through links that expire within minutes and are never cached.',
       'Monitoring: sign-ins, registrations, document views and booking changes are recorded in an audit log. Repeated sign-in attempts are limited and accounts are locked after repeated wrong codes.',
-      'Backups: encrypted daily backups are kept on the server and copied to a separate provider.',
+      'Backups: encrypted daily backups are kept on the server, protected by a separate passphrase.',
     ],
     after: ['If a personal data breach occurs, we will inform the Data Protection Board of India and affected people as the DPDP Act requires.'],
   },
@@ -107,11 +106,11 @@ export const POLICY: PolicySection[] = [
       head: ['Data', 'Kept for'],
       rows: [
         ['Account and profile of an active Growth Partner', 'While the account is active'],
-        ['Identity documents', '[CONFIRM period]'],
-        ['Rejected registrations and their documents', '[CONFIRM period]'],
-        ['Bookings, guest details and check-in records', '[CONFIRM period]'],
-        ['Security and audit records', '[CONFIRM period]'],
-        ['Encrypted backups', '30 days on the server; [CONFIRM] off-server'],
+        ['Identity documents', '12 months after the account is closed'],
+        ['Rejected registrations and their documents', '6 months after rejection'],
+        ['Bookings, guest details and check-in records', '3 years after the meeting date'],
+        ['Security and audit records', '3 years'],
+        ['Encrypted backups', '30 days'],
       ],
     },
     after: ['After these periods we delete the data or make it anonymous.'],
@@ -128,7 +127,7 @@ export const POLICY: PolicySection[] = [
       'Nominate a person to exercise these rights if you die or become unable to.',
       'Raise a grievance with our Grievance Officer, and then with the Data Protection Board of India if you are not satisfied.',
     ],
-    after: ['To use these rights, email the Grievance Officer from the email address on your account [CONFIRM address]. We may ask you to confirm your identity first.'],
+    after: ['To use these rights, email the Grievance Officer at muralicp101@gmail.com from the email address on your account. We may ask you to confirm your identity first.'],
   },
   {
     heading: 'Guests, children and changes',
