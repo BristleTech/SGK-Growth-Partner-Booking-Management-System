@@ -125,7 +125,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Lint the deployment scripts
-        run: shellcheck -x -S warning deploy/scripts/*.sh
+        run: shellcheck -x -S warning deploy/scripts/*.sh deploy/tests/*.sh
+      - name: Backup verification tests (valid backups pass; truncated / corrupted ones fail)
+        run: |
+          [ -x /usr/lib/postgresql/16/bin/initdb ] || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends postgresql-16; }
+          PG_BIN=/usr/lib/postgresql/16/bin deploy/tests/backup-verify.test.sh
       - name: Prepare a throw-away staging env file (random secrets, this run only)
         run: |
           cp deploy/env/staging.env.example deploy/env/staging.env

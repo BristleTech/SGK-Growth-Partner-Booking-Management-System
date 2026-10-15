@@ -12,18 +12,14 @@ PASS="${BACKUP_PASSPHRASE_FILE:?BACKUP_PASSPHRASE_FILE is not set}"
 [ -s "$PASS" ] || die "passphrase file $PASS is missing or empty (create it: openssl rand -base64 48 > $PASS; chmod 600 $PASS)"
 [ "$(stat -c '%a' "$PASS")" = "600" ] || [ "$(stat -c '%a' "$PASS")" = "400" ] || die "$PASS must be chmod 600"
 ENC=(openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$PASS")
+# shellcheck disable=SC2034 # used by verify_backup (backup-verify.sh)
 DEC=(openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$PASS")
 
-verify() {
-  local dir="$1"
-  ( cd "$dir" && sha256sum -c --quiet SHA256SUMS ) || die "checksum mismatch in $dir"
-  "${DEC[@]}" -in "$dir/database.dump.enc" | dc exec -T postgres pg_restore --list >/dev/null \
-    || die "database dump in $dir cannot be decrypted or read"
-  "${DEC[@]}" -in "$dir/files.tar.gz.enc" | tar -tzf - >/dev/null || die "file archive in $dir cannot be decrypted or read"
-  say "backup $dir verified: checksums OK, database dump readable ($(du -h "$dir/database.dump.enc" | cut -f1)), file archive readable ($("${DEC[@]}" -in "$dir/files.tar.gz.enc" | tar -tzf - | grep -vc '/$') files)"
-}
+# Reads the whole archive (every table's data) and writes the SQL nowhere; nothing reaches the database.
+pg_read_archive() { dc exec -T postgres pg_restore -f /dev/null; }
+. "$(dirname "$0")/backup-verify.sh"
 
-if [ "${2:-}" = "--verify" ]; then verify "${3:?--verify needs a backup folder}"; exit 0; fi
+if [ "${2:-}" = "--verify" ]; then verify_backup "${3:?--verify needs a backup folder}"; exit 0; fi
 
 umask 077
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -36,7 +32,7 @@ say "KYC / profile files → $dir/files.tar.gz.enc"
 dc run --rm --no-deps -T --entrypoint tar ops -C /data/files -czf - . | "${ENC[@]}" -out "$dir/files.tar.gz.enc"
 ( cd "$dir" && sha256sum database.dump.enc files.tar.gz.enc > SHA256SUMS )
 printf 'environment=%s\nrunning_image_tag=%s\ncreated_utc=%s\n' "$APP_ENV" "$(cat "$DEPLOY_DIR/.deployed-$ENV_NAME" 2>/dev/null || echo none)" "$stamp" > "$dir/BACKUP-INFO"
-verify "$dir"
+verify_backup "$dir"
 if [ -n "${BACKUP_KEEP_DAYS:-}" ]; then
   find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*Z' -mtime "+$BACKUP_KEEP_DAYS" -print -exec rm -rf {} + | sed 's/^/removed old backup: /'
 fi

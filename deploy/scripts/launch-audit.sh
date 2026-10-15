@@ -165,7 +165,7 @@ info "inbox delivery cannot be proven from the server: send one code to an SGK t
 
 echo "8. Backups and files holding secrets"
 perm="$(stat -c '%a %U' "$ENV_FILE")"; [[ "$perm" == 600* ]] && pass "environment file mode $perm" || fail "environment file mode $perm (expected 600)"
-if [ -n "${BACKUP_DIR:-}" ] && [ -d "$BACKUP_DIR" ] && ! [ -r "$BACKUP_DIR" -a -x "$BACKUP_DIR" ]; then
+if [ -n "${BACKUP_DIR:-}" ] && [ -d "$BACKUP_DIR" ] && ! { [ -r "$BACKUP_DIR" ] && [ -x "$BACKUP_DIR" ]; }; then
   skip "backup folder $BACKUP_DIR is not readable by $(id -un) (run with sudo)"
 elif [ -n "${BACKUP_DIR:-}" ] && [ -d "$BACKUP_DIR" ]; then
   last="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)"

@@ -69,6 +69,18 @@ Bootstrap is done; the password should be removed from the env file (and rotated
 `/var/backups/sgk-staging` (root, 700) and `/etc/sgk` (root:sgkadmin, 710) differ from the guide (`chown $USER`), so
 backups run as root and the operator cannot inspect them without sudo. Fine if intentional; document it.
 
+### F9 — HIGH (found 2026-10-15, fixed on this branch): backup verification failed on every real backup
+Root audit 2026-10-15: `backup.sh --verify` on the newest backup (checksums OK) stopped with `error writing output
+file` / "database dump … cannot be decrypted or read". Cause: the check piped the decrypted dump into
+`pg_restore --list`, which reads only the table of contents and exits; with `pipefail` (lib.sh) openssl's broken pipe
+failed the check for any dump larger than a pipe buffer (staging: 606 KB). CI never saw it (its database is tiny).
+Consequences: nightly backups were written but always "failed" verification (cron output goes to a log file), and
+`deploy.sh` — which takes a verified backup before migrations — would have stopped at that step. Reproduced with real
+PostgreSQL 16.15: openssl exit 1, pg_restore exit 0. Fix: `pg_restore -f /dev/null` reads every table's data
+(nothing is written anywhere); verification moved to `deploy/scripts/backup-verify.sh`; new test
+`deploy/tests/backup-verify.test.sh` (12 cases, in CI). The existing staging backups still need the fixed check run
+against them (read-only) before deployment.
+
 ## 3. Launch blockers
 
 Staging (before UAT continues):

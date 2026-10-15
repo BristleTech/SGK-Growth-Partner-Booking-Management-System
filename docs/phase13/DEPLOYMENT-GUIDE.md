@@ -206,7 +206,9 @@ deploy/scripts/backup.sh staging --verify <folder>     # re-verify a backup
 # 30 2 * * * cd /home/deploy/sgk && deploy/scripts/backup.sh staging >> /var/log/sgk-backup.log 2>&1
 ```
 
-Each folder holds `database.dump.enc`, `files.tar.gz.enc`, `SHA256SUMS`, `BACKUP-INFO`. Copy folders **off the server**
+Each folder holds `database.dump.enc`, `files.tar.gz.enc`, `SHA256SUMS`, `BACKUP-INFO`. Verification (after every backup, and with
+`--verify`) checks the checksums, decrypts both files and reads the whole database archive (`pg_restore -f /dev/null`,
+every table's data) and the file archive's listing; it writes nothing. Test: `deploy/tests/backup-verify.test.sh`. Copy folders **off the server**
 (owner decision: e.g. Hostinger object storage or another provider in India) — a backup on the same VPS does not survive
 the loss of that VPS.
 
