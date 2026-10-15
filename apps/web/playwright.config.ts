@@ -19,7 +19,8 @@ export default defineConfig({
   timeout: 90_000,
   workers: 1,
   fullyParallel: false,
-  reporter: [['list'], ['json', { outputFile: 'test-results/results.json' }], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
+  // On GitHub, failures are also published as annotations (readable without downloading logs).
+  reporter: [['list'], ['json', { outputFile: 'test-results/results.json' }], ['html', { open: 'never', outputFolder: 'playwright-report' }], ...(process.env.GITHUB_ACTIONS ? [['github'] as ['github']] : [])],
   use: { baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     ...Object.entries(BROWSERS).flatMap(([name, device]) =>
