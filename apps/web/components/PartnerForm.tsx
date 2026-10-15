@@ -56,6 +56,10 @@ export function PartnerForm(props: {
   );
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Readiness marker for browser tests (as on the login form): effects run only after React has hydrated this form, so
+  // data-hydrated="true" means typing now reaches the form. Changes nothing a person sees or does.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
 
   useEffect(() => {
     api<Category[]>('/categories').then(setCategories).catch(() => setCategories([]));
@@ -128,7 +132,7 @@ export function PartnerForm(props: {
   const fieldClass = (k: string) => `input${errors[k] ? ' is-invalid' : ''}`;
 
   return (
-    <form className="form" onSubmit={submit} noValidate>
+    <form className="form" onSubmit={submit} noValidate data-hydrated={hydrated ? 'true' : 'false'}>
       <div className="field">
         <label className="label" htmlFor="r-name">Full name<em aria-hidden="true">*</em></label>
         <input id="r-name" className={fieldClass('fullName')} autoComplete="name" value={v.fullName} onChange={set('fullName')} />

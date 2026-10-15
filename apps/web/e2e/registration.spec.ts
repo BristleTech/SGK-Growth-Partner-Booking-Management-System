@@ -12,6 +12,9 @@ test.describe.configure({ mode: 'serial' });
 test('a new Growth Partner registers, is activated by Admin and sees their GP ID', async ({ page, browser }) => {
   const mobile = `98${String(Date.now()).slice(-8)}`;
   await page.goto('/register');
+  // WebKit CI (run 38684704457): "Full name" typed while the form was still hydrating was cleared ~20 ms later and Send
+  // OTP showed "Enter your full name". Type only once the form is hydrated (data-hydrated, components/PartnerForm.tsx).
+  await page.locator('form[data-hydrated="true"]').waitFor({ state: 'attached' });
   await page.getByLabel('Full name').fill('E2E Registrant');
   await page.getByLabel('Mobile number').fill(mobile);
   await page.getByLabel('Email').fill(`e2e.${mobile}@example.test`);
@@ -22,6 +25,7 @@ test('a new Growth Partner registers, is activated by Admin and sees their GP ID
   await page.getByLabel('Aadhaar document').setInputFiles({ name: 'aadhaar.pdf', mimeType: 'application/pdf', buffer: PDF });
   await page.getByLabel('PAN document').setInputFiles({ name: 'pan.jpg', mimeType: 'image/jpeg', buffer: JPEG });
   await page.getByRole('checkbox').check();
+  await expect(page.getByLabel('Full name'), 'the full name is still in the form before Send OTP').toHaveValue('E2E Registrant');
   const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
   await expect(page.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
   await enterCode(page, code);
