@@ -50,3 +50,11 @@
 		}
 	}
 }
+
+# OPTIONAL — www redirect. Enable only AFTER DNS has an A record for www.growthpartner.shrigurukeshavprojects.com
+# pointing at this server (otherwise Caddy keeps retrying a certificate it cannot get). Remove the leading "# " from
+# the four lines below, run `caddy validate`, then recreate the Caddy container (single-file bind mount).
+# www.{$SITE_ADDRESS} {
+# 	header -Server
+# 	redir https://{$SITE_ADDRESS}{uri} permanent
+# }
