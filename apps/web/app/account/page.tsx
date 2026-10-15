@@ -64,7 +64,7 @@ export default function Account() {
         ) : who.permissions.includes('partner.view') ? (
           <Link className="btn btn-primary" href="/admin/partners">Growth Partners</Link>
         ) : (
-          <div className="banner banner-info">Your screens are not built yet. They arrive in the next phases.</div>
+          <div className="banner banner-info">No screens are assigned to your role. Please contact SGK admin.</div>
         )}
         {who.permissions.includes('checkin.create') && <Link className="btn btn-outline" href="/scan">Scan QR pass</Link>}
         <button className="btn btn-outline" onClick={logout}>Log out</button>
