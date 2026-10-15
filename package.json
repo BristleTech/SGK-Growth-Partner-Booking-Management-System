@@ -2,13 +2,24 @@
   "name": "sgk-growth-partner-booking-management-system",
   "private": true,
   "version": "0.1.0",
-  "description": "SGK Growth Partner Cabin Booking Platform — Phase 1 foundation",
-  "workspaces": ["apps/api", "apps/web"],
-  "engines": { "node": ">=22" },
+  "description": "SGK Growth Partner Cabin Booking Platform \u2014 Phase 1 foundation",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "db:migrate": "npm run db:migrate --workspace apps/api",
     "test": "npm run test --workspace apps/api",
     "typecheck": "npm run typecheck --workspaces",
     "build": "npm run build --workspaces"
+  },
+  "overrides": {
+    "multer": "2.4.0",
+    "postcss": "8.5.29",
+    "qs": "6.16.0",
+    "body-parser": "1.20.8"
   }
 }

@@ -56,3 +56,11 @@ on their first login at `/staff/login`. Browser tests: `npm run test:e2e --works
 - Rotation: add `2:<new key>` alongside `1:<old key>`, set `QR_SIGNING_ACTIVE_VERSION=2`, redeploy. Old passes keep verifying while key 1 is present;
   remove key 1 only after every pass signed with it has passed its meeting day.
 - `PUBLIC_WEB_URL` is the base of the link inside each QR and must be `https://` in staging and production.
+
+## Deployment (Phase 13 — prepared, not deployed)
+
+Container images, Docker Compose, Caddy (HTTPS), environment templates and deployment / backup scripts for one
+Hostinger VPS per environment are in `deploy/`. Read `docs/phase13/DEPLOYMENT-GUIDE.md` first. Staging and production
+use separate servers, env files and secrets; production is refused until production OTP delivery is approved.
+Partner OTP codes are emailed (SMTP over TLS) only to the partner's verified email address; staging refuses test mode.
+`GET /api/v1/health` returns 200 only when PostgreSQL and Redis are reachable (503 otherwise).

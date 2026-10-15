@@ -6,6 +6,7 @@ import { api } from '../../../lib/api';
 import { STATUS_LABEL, statusClass } from '../../../lib/booking';
 import { shortDay } from '../../../lib/ops';
 import { fmtDate } from '../../../lib/labels';
+import { TableScroll } from '../../../components/TableScroll';
 
 interface Row { id: string; name: string; mobile: string; email: string | null; lastSeenAt: string; bookings: number; partners: number; nameDiffers: boolean }
 interface Detail {
@@ -37,7 +38,7 @@ function Guests() {
       <div className="guest-split">
         <section className="panel">
           <div className="field"><label className="label" htmlFor="gs">Search by name or mobile</label><input id="gs" className="input" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          <div className="table-wrap">
+          <TableScroll label="Guests">
             <table className="list">
               <thead><tr><th>Guest</th><th>Mobile</th><th>Bookings</th><th>Partners</th><th>Last seen</th><th /><th /></tr></thead>
               <tbody>
@@ -51,7 +52,7 @@ function Guests() {
                 {!rows.length && <tr><td colSpan={7} className="center" style={{ padding: 24 }}>No guests found.</td></tr>}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </section>
         <section className="panel summary-top">
           {!d ? <p className="help">Choose a guest to see their details.</p> : (

@@ -12,3 +12,7 @@ coverage/
 test-results/
 playwright-report/
 .data/
+# Phase 13 — filled-in environment files, deploy state and backups never enter Git
+deploy/env/*.env
+deploy/.deployed-*
+deploy/backups/

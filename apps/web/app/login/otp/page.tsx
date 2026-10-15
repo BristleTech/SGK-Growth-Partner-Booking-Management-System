@@ -71,7 +71,12 @@ export default function PartnerOtp() {
         <span className="eyebrow">Login</span>
         <h1 className="h2">Enter the code</h1>
         <p className="body-sm">
-          If <b style={{ color: 'var(--text-primary)' }}>{maskMobile(pending.mobile)}</b> is registered, we sent it a 6-digit code.{' '}
+          {TEST_MODE ? (
+            <>If <b style={{ color: 'var(--text-primary)' }}>{maskMobile(pending.mobile)}</b> is registered, we sent it a 6-digit code.{' '}</>
+          ) : (
+            // Phase 13: the code goes only to the verified email address on the account (same text for every number)
+            <>If <b style={{ color: 'var(--text-primary)' }}>{maskMobile(pending.mobile)}</b> is registered and has a verified email address, we will send a 6-digit code to that address.{' '}</>
+          )}
           <button type="button" className="link" onClick={() => router.push('/login')}>
             Change number
           </button>
@@ -84,7 +89,9 @@ export default function PartnerOtp() {
             {error}
           </span>
         ) : (
-          TEST_MODE && <span className="caption center">Test mode: no SMS is sent. The code is in the server log.</span>
+          TEST_MODE
+            ? <span className="caption center">Test mode: no SMS is sent. The code is in the server log.</span>
+            : <span className="caption center">Emails can take a few minutes to arrive. Check your spam or junk folder. If nothing arrives, request a new code, or contact SGK.</span>
         )}
         <button className="btn btn-primary" type="submit" disabled={busy}>
           Log in

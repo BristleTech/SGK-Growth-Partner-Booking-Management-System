@@ -36,6 +36,8 @@ export function PartnerForm(props: {
   existingDocs?: string[];
   existingPhotoUrl?: string | null;
   serverErrors?: Record<string, string>;
+  /** Phase 13: resubmission of an account whose email is verified — the address is shown but cannot be changed. */
+  emailLocked?: boolean;
   busy: boolean;
   submitLabel: string;
   onSubmit: (r: PartnerFormResult) => void;
@@ -54,6 +56,10 @@ export function PartnerForm(props: {
   );
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Readiness marker for browser tests (as on the login form): effects run only after React has hydrated this form, so
+  // data-hydrated="true" means typing now reaches the form. Changes nothing a person sees or does.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
 
   useEffect(() => {
     api<Category[]>('/categories').then(setCategories).catch(() => setCategories([]));
@@ -126,7 +132,7 @@ export function PartnerForm(props: {
   const fieldClass = (k: string) => `input${errors[k] ? ' is-invalid' : ''}`;
 
   return (
-    <form className="form" onSubmit={submit} noValidate>
+    <form className="form" onSubmit={submit} noValidate data-hydrated={hydrated ? 'true' : 'false'}>
       <div className="field">
         <label className="label" htmlFor="r-name">Full name<em aria-hidden="true">*</em></label>
         <input id="r-name" className={fieldClass('fullName')} autoComplete="name" value={v.fullName} onChange={set('fullName')} />
@@ -143,7 +149,12 @@ export function PartnerForm(props: {
         </div>
         <div className="field">
           <label className="label" htmlFor="r-email">Email<em aria-hidden="true">*</em></label>
-          <input id="r-email" type="email" className={fieldClass('email')} autoComplete="email" value={v.email} onChange={set('email')} />
+          <input id="r-email" type="email" className={fieldClass('email')} autoComplete="email" value={v.email} onChange={set('email')}
+            readOnly={!!props.emailLocked} aria-readonly={!!props.emailLocked} aria-describedby={props.emailLocked ? 'r-email-help' : undefined} />
+          {props.emailLocked && <span id="r-email-help" className="help">This is your verified email address. To change it, contact SGK.</span>}
+          {!resubmit && process.env.NEXT_PUBLIC_OTP_TEST_MODE === 'false' && (
+            <span className="help">We will send your one-time codes to this email address.</span>
+          )}
           {err('email')}
         </div>
         <div className="field">
@@ -227,6 +238,7 @@ export function PartnerForm(props: {
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>{CONSENT_TEXT}</span>
       </label>
+      <span className="caption">How SGK handles your data: <a className="link" href="/privacy" target="_blank" rel="noopener">privacy policy</a> (opens in a new tab)</span>
       {err('consent')}
       <button className="btn btn-primary" type="submit" disabled={props.busy}>{props.submitLabel}</button>
       {props.footer}

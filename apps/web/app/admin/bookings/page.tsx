@@ -5,6 +5,7 @@ import { AdminShell } from '../../../components/AdminShell';
 import { api } from '../../../lib/api';
 import { DM_LABEL, STATUS_LABEL, statusClass } from '../../../lib/booking';
 import { clock12, longDate } from '../../../lib/time';
+import { TableScroll } from '../../../components/TableScroll';
 
 interface Row { id: string; referenceId: string; status: string; date: string; cabin: string; slot: { code: string; start: string; end: string }; partnerName: string; decisionMaker: string; guestCount: number; createdByAdmin?: boolean; isReschedule?: boolean }
 // PRD §28 tabs, plus Declined and Rescheduled (P7-10 = A).
@@ -34,16 +35,16 @@ function Requests() {
           {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l} ({data?.tabCounts[k] ?? 0})</button>)}
         </div>
         <div className="filters"><input className="input" placeholder="Reference ID, mobile, partner or guest" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search bookings" /></div>
-        <div className="table-wrap">
+        <TableScroll label="Booking requests">
           <table className="list">
             <thead><tr><th>Reference</th><th>Partner</th><th>Date</th><th>Slot</th><th>Cabin</th><th>Decision maker</th><th>Status</th><th /></tr></thead>
             <tbody>
               {data?.items.map((b) => (
                 <tr key={b.id}>
-                  <td style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}</td>
+                  <td className="nowrap" style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}</td>
                   <td>{b.partnerName}<div className="help">{b.guestCount} guest{b.guestCount > 1 ? 's' : ''}{b.createdByAdmin ? ' · Booked by SGK' : ''}{b.isReschedule ? ' · Reschedule' : ''}</div></td>
                   <td>{longDate(b.date)}</td>
-                  <td>{clock12(b.slot.start)}–{clock12(b.slot.end)}</td>
+                  <td className="nowrap">{clock12(b.slot.start)}–{clock12(b.slot.end)}</td>
                   <td>{b.cabin}</td>
                   <td>{DM_LABEL[b.decisionMaker]}</td>
                   <td><span className={statusClass(b.status)}>{STATUS_LABEL[b.status]}</span></td>
@@ -53,7 +54,7 @@ function Requests() {
               {data && !data.items.length && <tr><td colSpan={8} className="center" style={{ padding: 32 }}>No requests here.</td></tr>}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </div>
     </>
   );

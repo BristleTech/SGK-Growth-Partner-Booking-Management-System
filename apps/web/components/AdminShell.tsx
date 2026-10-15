@@ -1,5 +1,6 @@
 'use client';
 import { ReactNode, useEffect, useState } from 'react';
+import { useActiveLinkInView } from './nav-scroll';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api } from '../lib/api';
@@ -13,6 +14,7 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
   const path = usePathname();
   const [me, setMe] = useState<Staff | null>(null);
   const [denied, setDenied] = useState(false);
+  const nav = useActiveLinkInView(path, !!me);
 
   useEffect(() => {
     api<Staff | { actorType: string }>('/auth/me')
@@ -36,7 +38,7 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
       <header className="admin-bar">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={50} height={36} />
-        <nav>
+        <nav ref={nav} aria-label="Main">
           {/* P11-19: Admin menu order (Scan QR pass kept from Phase 8) */}
           {me.permissions.includes('reports.view') && <Link href="/admin" className={path === '/admin' ? 'on' : ''}>Dashboard</Link>}
           {me.permissions.includes('booking.view.all') && <Link href="/admin/bookings" className={path?.startsWith('/admin/bookings') ? 'on' : ''}>Booking requests</Link>}
@@ -52,10 +54,12 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
           {me.permissions.includes('audit.view') && <Link href="/admin/system" className={path?.startsWith('/admin/system') ? 'on' : ''}>System health</Link>}
         </nav>
         <span className="spacer" />
-        {/* N19: Reception has no notification bell in Phase 9 */}
-        {me.role !== 'RECEPTION' && <NotificationBell allHref="/admin/inbox" panel active={path?.startsWith('/admin/inbox')} />}
-        <span className="who">{me.fullName}</span>
-        <button className="btn btn-sm" onClick={logout}>Log out</button>
+        <div className="bar-actions">
+          {/* N19: Reception has no notification bell in Phase 9 */}
+          {me.role !== 'RECEPTION' && <NotificationBell allHref="/admin/inbox" panel active={path?.startsWith('/admin/inbox')} />}
+          <span className="who">{me.fullName}</span>
+          <button className="btn btn-sm" onClick={logout}>Log out</button>
+        </div>
       </header>
       <main className="admin-main">
         {denied ? <div className="banner banner-error">You do not have permission to see this page.</div> : children(me)}

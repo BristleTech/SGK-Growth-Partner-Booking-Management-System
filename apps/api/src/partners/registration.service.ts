@@ -4,6 +4,7 @@ import { Pool, PoolClient } from 'pg';
 import { AuditService } from '../audit/audit.service';
 import { RequestMeta } from '../auth/auth-context';
 import { OtpChallengeService } from '../auth/otp-challenge.service';
+import { isDeliverableEmail } from '../auth/otp-delivery';
 import { IssuedSession, SessionService } from '../auth/session.service';
 import { normaliseIndianMobile } from '../common/mobile';
 import { PG_POOL } from '../database/database.module';
@@ -14,6 +15,9 @@ import { PartnerSettings, SettingsService } from '../settings/settings.service';
 import { CONSENT_TEXT } from './consent';
 import { KYC_TYPES, KycType, PartnerFields, consentGiven, validatePartnerFields } from './partner-input';
 import { CheckedFile, checkUpload } from './uploads';
+
+/** Phase 13: shown under the email field when a rejected partner tries to replace a verified address at resubmission. */
+export const VERIFIED_EMAIL_LOCKED = "Your verified email address can't be changed here. To change it, contact SGK.";
 
 export type UploadedFiles = Record<string, Array<{ buffer: Buffer; originalname: string; size: number }> | undefined>;
 
@@ -42,16 +46,23 @@ export class RegistrationService {
     return new Set(rows.map((r) => r.id));
   }
 
-  /** P3-1 = B: same answer whether or not the number is registered; a code is sent only to new numbers. */
-  async requestOtp(rawMobile: unknown, meta: RequestMeta) {
+  /**
+   * P3-1 = B: same answer whether or not the number is registered; a code is sent only to new numbers (an email already
+   * in use still gets the code; registration then ends with the same generic answer, as before).
+   * Phase 13: the code is emailed to the address entered on the form; the challenge is bound to that address, so a
+   * successful registration proves the partner controls it (email_verified_at). Only a single plain address is accepted.
+   */
+  async requestOtp(rawMobile: unknown, rawEmail: unknown, meta: RequestMeta) {
     const mobile = normaliseIndianMobile(rawMobile);
     if (!mobile) throw new ApiError('INVALID_MOBILE_FORMAT');
+    const email = typeof rawEmail === 'string' ? rawEmail.trim() : '';
+    if (!isDeliverableEmail(email)) throw new ApiError('VALIDATION_FAILED', { fields: { email: 'Enter a valid email address' } });
     const existing = await this.pool.query('SELECT 1 FROM partner.growth_partners WHERE mobile_e164 = $1', [mobile]);
-    return this.otp.issue(mobile, 'GP_REGISTRATION', existing.rows.length === 0, meta);
+    return this.otp.issue(mobile, 'GP_REGISTRATION', existing.rows.length === 0 ? email : null, meta, { targetHash: this.otp.targetHashFor(email) });
   }
 
   /** Checks the KYC files in the request. Returns the checked files by type, plus field errors. */
-  private async checkKyc(files: UploadedFiles, s: PartnerSettings, errors: Record<string, string>): Promise<Map<KycType, CheckedFile>> {
+  private async checkKyc(files: UploadedFiles, s: PartnerSettings, errors: Record<string, string>, meta: RequestMeta, partnerId: string | null): Promise<Map<KycType, CheckedFile>> {
     const out = new Map<KycType, CheckedFile>();
     for (const t of KYC_TYPES) {
       const f = files[`kyc_${t}`]?.[0];
@@ -59,13 +70,13 @@ export class RegistrationService {
       try {
         out.set(t, await checkUpload(f, s.kycAllowedTypes, s.kycMaxBytes, this.scanner, 'KYC'));
       } catch (e) {
-        errors[`kyc_${t}`] = (e as Error).message;
+        errors[`kyc_${t}`] = await this.uploadError(e, `kyc_${t}`, f.originalname, meta, partnerId);
       }
     }
     return out;
   }
 
-  private async checkProfileImage(files: UploadedFiles, s: PartnerSettings, errors: Record<string, string>, required: boolean): Promise<CheckedFile | null> {
+  private async checkProfileImage(files: UploadedFiles, s: PartnerSettings, errors: Record<string, string>, required: boolean, meta: RequestMeta, partnerId: string | null): Promise<CheckedFile | null> {
     const f = files.profileImage?.[0];
     if (!f) {
       if (required) errors.profileImage = 'Add a profile picture';
@@ -74,9 +85,26 @@ export class RegistrationService {
     try {
       return await checkUpload(f, s.profileImageAllowedTypes, s.profileImageMaxBytes, this.scanner, 'PROFILE');
     } catch (e) {
-      errors.profileImage = (e as Error).message;
+      errors.profileImage = await this.uploadError(e, 'profileImage', f.originalname, meta, partnerId);
       return null;
     }
+  }
+
+  /**
+   * A rejected file becomes a field message. P3-20: a scanner outage aborts the whole request (503, nothing stored);
+   * a file with malware is recorded in the security audit log (signature, hash, address) — the uploader sees only
+   * the generic message.
+   */
+  private async uploadError(e: unknown, field: string, filename: string, meta: RequestMeta, partnerId: string | null): Promise<string> {
+    if (e instanceof ApiError && e.code === 'UPLOAD_SCAN_UNAVAILABLE') throw e;
+    if (e instanceof ApiError && e.code === 'FILE_REJECTED_BY_SCAN') {
+      await this.audit.record({
+        category: 'SECURITY', actorType: partnerId ? 'GROWTH_PARTNER' : 'PUBLIC', actorId: partnerId, action: 'UPLOAD_MALWARE_BLOCKED', entityType: 'upload',
+        metadata: { field, filename: (filename || 'document').replace(/[^\w.\- ()]/g, '_').slice(0, 255), signature: e.details?.signature ?? null, sha256: e.details?.sha256 ?? null },
+        ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      });
+    }
+    return (e as Error).message;
   }
 
   private async storeAll(partnerId: string, docs: Map<KycType, CheckedFile>, profile: CheckedFile | null) {
@@ -122,17 +150,18 @@ export class RegistrationService {
   async register(body: Record<string, unknown>, files: UploadedFiles, meta: RequestMeta): Promise<{ session: IssuedSession; partner: Record<string, unknown> }> {
     const s = await this.settings.partner();
     const { fields, errors } = validatePartnerFields(body, s, await this.categoryIds());
-    const profile = await this.checkProfileImage(files, s, errors, true);
-    const docs = await this.checkKyc(files, s, errors);
+    const profile = await this.checkProfileImage(files, s, errors, true, meta, null);
+    const docs = await this.checkKyc(files, s, errors, meta, null);
     if (!errors.kyc_AADHAAR && !errors.kyc_PAN && !errors.kyc_DRIVING_LICENCE && !errors.kyc_VOTER_ID && docs.size < s.kycMinDocumentTypes) {
       errors.kyc = docs.size === 0 ? `Upload any ${s.kycMinDocumentTypes} identity documents` : `Upload ${s.kycMinDocumentTypes - docs.size} more identity document — any ${s.kycMinDocumentTypes} are required`;
     }
     if (!consentGiven(body)) errors.consent = 'Please agree so SGK can verify your identity';
     if (Object.keys(errors).length) throw new ApiError('VALIDATION_FAILED', { fields: errors });
 
+    // Phase 13: the code must be the one emailed to THIS address (a code sent elsewhere counts as a wrong code).
     const { mobile } = await this.otp.check(body.challengeId, body.code, 'GP_REGISTRATION', meta, {
       channel: 'GP_REGISTRATION', failedAction: 'REGISTRATION_OTP_FAILED',
-    });
+    }, { targetHash: this.otp.targetHashFor(fields.email) });
 
     // P3-1 = B: an existing mobile or email gives the same generic answer.
     const dup = await this.pool.query(
@@ -148,8 +177,9 @@ export class RegistrationService {
       await client.query('BEGIN');
       await client.query(
         `INSERT INTO partner.growth_partners
-           (id, full_name, mobile_e164, email, age, gender, category_id, category_other, profile_image_key, consent_given_at, consent_text)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10)`,
+           (id, full_name, mobile_e164, email, age, gender, category_id, category_other, profile_image_key, consent_given_at, consent_text,
+            email_verified_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10, now())`,
         [partnerId, fields.fullName, mobile, fields.email, fields.age, fields.gender, fields.categoryId, fields.categoryOther, profileKey, CONSENT_TEXT],
       );
       await this.audit.record({
@@ -183,8 +213,8 @@ export class RegistrationService {
     if (s.resubmissionLimit !== null && cur.resubmission_count >= s.resubmissionLimit) throw new ApiError('NOT_ALLOWED_IN_STATUS', { reason: 'RESUBMISSION_LIMIT_REACHED' });
 
     const { fields, errors } = validatePartnerFields(body, s, await this.categoryIds());
-    const profile = await this.checkProfileImage(files, s, errors, false);
-    const newDocs = await this.checkKyc(files, s, errors);
+    const profile = await this.checkProfileImage(files, s, errors, false, meta, partnerId);
+    const newDocs = await this.checkKyc(files, s, errors, meta, partnerId);
     const removeRaw = body.removeKycTypes;
     const remove = new Set(
       (Array.isArray(removeRaw) ? removeRaw : typeof removeRaw === 'string' && removeRaw ? removeRaw.split(',') : [])
@@ -199,6 +229,12 @@ export class RegistrationService {
       errors.kyc = `Keep or upload at least ${s.kycMinDocumentTypes} different identity documents`;
     }
     if (!consentGiven(body)) errors.consent = 'Please agree so SGK can verify your identity';
+    // Phase 13: a VERIFIED email cannot be replaced here — it is where login codes go, and replacing it without proving
+    // the new address could lock the partner out. (A "change my email" flow with its own verification is not built yet.)
+    // An account without a verified email (none exist on new systems) may still correct it.
+    if (cur.email_verified_at && !errors.email && String(cur.email).toLowerCase() !== fields.email.toLowerCase()) {
+      errors.email = VERIFIED_EMAIL_LOCKED;
+    }
     if (Object.keys(errors).length) throw new ApiError('VALIDATION_FAILED', { fields: errors });
 
     const dup = await this.pool.query('SELECT 1 FROM partner.growth_partners WHERE lower(email) = lower($1) AND id <> $2', [fields.email, partnerId]);

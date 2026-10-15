@@ -38,8 +38,15 @@ jobs:
       - run: npm run build
 
   e2e:
+    # Phase 12 (T8 = C): 3 browsers x 4 approved viewports = 12 jobs, each with its own fresh database.
+    name: e2e (${{ matrix.browser }} ${{ matrix.viewport }})
     runs-on: ubuntu-latest
     needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox]
+        viewport: [1366x768, 1440x900, 834x1112, 390x844]
     services:
       postgres:
         image: postgres:16
@@ -68,6 +75,8 @@ jobs:
       FILE_STORAGE_DIR: /tmp/sgk-e2e-files
       FIRST_ADMIN_PASSWORD: E2E-admin-password-1
       REDIS_URL: redis://localhost:6379
+      # The browser tests sign in many times from one address; servers refuse this and use the approved request limits.
+      RATE_LIMIT_SCALE: "50"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -84,10 +93,75 @@ jobs:
       - run: npm run create-test-partner --workspace apps/api -- --mobile 9000000001 --name "E2E Partner" --active
       - run: npm run create-test-partner --workspace apps/api -- --mobile 9000000002 --name "E2E Partner B" --active
       - run: npm run create-test-partner --workspace apps/api -- --mobile 9000000003 --name "E2E Partner C" --active
+      # Phase 12: partners used only by reception.spec.ts (deterministic: never booked by another spec on the same day)
+      - run: npm run create-test-partner --workspace apps/api -- --mobile 9000000004 --name "E2E Partner D" --active
+      - run: npm run create-test-partner --workspace apps/api -- --mobile 9000000005 --name "E2E Partner E" --active
       - run: npm run create-first-admin --workspace apps/api -- --name "E2E Admin" --email e2e.admin@sgk.test
       - run: npm run build
       - run: (cd apps/api && node dist/src/main.js &) && (cd apps/api && node dist/src/worker.js &) && (cd apps/web && npx next start -p 3000 &) && sleep 8
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
         working-directory: apps/web
-      - run: npx playwright test --project=desktop
+      - run: npx playwright test --project=${{ matrix.browser }}-${{ matrix.viewport }}
         working-directory: apps/web
+      - name: Keep the report, screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ matrix.browser }}-${{ matrix.viewport }}
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 14
+
+  deploy-images:
+    # Phase 13: the deployment kit itself. Builds the images from deploy/docker/Dockerfile and runs the real staging
+    # scripts on this throw-away runner (official postgres:16 / redis:7 images, secrets generated per run, never stored):
+    # env check → images → migrations (as owner) → least-privilege app login → integrity → api / worker / web → smoke
+    # test with Redis and PostgreSQL failure drills → first Admin → encrypted backup + verify. No deployment anywhere;
+    # Caddy (HTTPS) is only validated, not started (no public domain here).
+    name: deploy kit (images + staging scripts)
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint the deployment scripts
+        run: shellcheck -x -S warning deploy/scripts/*.sh deploy/tests/*.sh
+      - name: Backup verification tests (valid backups pass; truncated / corrupted ones fail)
+        run: |
+          [ -x /usr/lib/postgresql/16/bin/initdb ] || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends postgresql-16; }
+          PG_BIN=/usr/lib/postgresql/16/bin deploy/tests/backup-verify.test.sh
+      - name: Prepare a throw-away staging env file (random secrets, this run only)
+        run: |
+          cp deploy/env/staging.env.example deploy/env/staging.env
+          chmod 600 deploy/env/staging.env
+          HASH="$(docker run --rm caddy:2 caddy hash-password --plaintext "$(openssl rand -hex 16)")"
+          sed -i "s|^ACME_EMAIL=.*|ACME_EMAIL=ci@example.invalid|; s|^STAGING_GATE_HASH=.*|STAGING_GATE_HASH='${HASH}'|; s|^FIRST_ADMIN_NAME=.*|FIRST_ADMIN_NAME='CI Admin'|; s|^FIRST_ADMIN_EMAIL=.*|FIRST_ADMIN_EMAIL=ci.admin@example.invalid|; s|^FIRST_ADMIN_PASSWORD=.*|FIRST_ADMIN_PASSWORD=$(openssl rand -hex 16)|; s|^BACKUP_DIR=.*|BACKUP_DIR=${RUNNER_TEMP}/sgk-backups|; s|^BACKUP_PASSPHRASE_FILE=.*|BACKUP_PASSPHRASE_FILE=${RUNNER_TEMP}/backup.passphrase|; s|^SMTP_HOST=.*|SMTP_HOST=smtp.example.invalid|; s|^SMTP_USER=.*|SMTP_USER=otp@example.invalid|; s|^SMTP_PASSWORD=.*|SMTP_PASSWORD='$(openssl rand -hex 16)'|; s|^OTP_EMAIL_FROM=.*|OTP_EMAIL_FROM='SGK CI <otp@example.invalid>'|" deploy/env/staging.env
+          deploy/scripts/generate-secrets.sh deploy/env/staging.env
+          openssl rand -base64 48 > "$RUNNER_TEMP/backup.passphrase" && chmod 600 "$RUNNER_TEMP/backup.passphrase"
+      - name: Production environment checks (complete file passes; unsafe or non-isolated settings refused)
+        run: deploy/tests/check-env.test.sh
+      - name: Off-server backup copy (throw-away SSH server; pinned host key; checksum proof)
+        run: |
+          command -v sshd >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends openssh-server rsync; }
+          sudo deploy/tests/backup-offsite.test.sh
+      - name: Validate the Caddy configurations
+        run: |
+          H="$(docker run --rm caddy:2 caddy hash-password --plaintext "$(openssl rand -hex 16)")"
+          for f in staging production; do
+            docker run --rm -e SITE_ADDRESS=example.invalid -e ACME_EMAIL=ci@example.invalid -e WEB_PORT=3000 \
+              -e STAGING_GATE_USER=u -e STAGING_GATE_HASH="$H" \
+              -v "$PWD/deploy/caddy/Caddyfile.$f:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          done
+      - name: Deploy script (build, migrate, start, smoke test incl. real ClamAV EICAR detection)
+        run: deploy/scripts/deploy.sh staging
+      - name: Failure drills (Redis, PostgreSQL)
+        run: deploy/scripts/smoke-test.sh staging --failure-drills
+      - name: First Admin, backup and backup verification
+        run: |
+          deploy/scripts/bootstrap.sh staging
+          deploy/scripts/backup.sh staging
+      - name: Container state and logs on failure
+        if: failure()
+        run: |
+          docker ps -a
+          for s in api worker web postgres redis clamav; do docker logs --tail 80 "sgk-staging-$s-1" || true; done

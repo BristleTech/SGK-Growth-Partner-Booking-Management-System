@@ -1,3 +1,4 @@
+import { ACTION_LABEL } from './audit-labels';
 export interface Decision { decision: string; role: string; by: string | null; at: string; reason: string | null; note?: string | null; partnerResponse: string | null;
   suggested: { date: string; cabinCode: string; slotCode: string; expiresAt: string | null } | null }
 export interface SuggestedSlot { date: string; cabin: { code: string; name: string }; slot: { code: string; start: string; end: string }; expiresAt: string; note: string | null; suggestedBy: string }
@@ -25,3 +26,14 @@ export const HISTORY_LABEL: Record<string, string> = {
   ALTERNATIVE_SLOT_DECLINED: 'Partner declined the suggested slot', BOOKING_CONFIRMED: 'Confirmed by SGK admin', BOOKING_REJECTED: 'Rejected by SGK admin',
   BOOKING_CANCELLED: 'Cancelled by the partner', BOOKING_EXPIRED: 'Expired',
 };
+
+/**
+ * Phase 12 (D-11): the History line for one audit event.
+ * - BOOKING_CANCELLED by SGK staff reads "Cancelled" (approved prototype: Admin cancel = "Cancelled · <reason>", actor
+ *   shown beside it); "Cancelled by the partner" only when the partner cancelled.
+ * - Events without a History label use the approved plain-English action labels (P11-16) instead of the raw code.
+ */
+export function historyText(h: { action: string; actorType: string }): string {
+  if (h.action === 'BOOKING_CANCELLED' && h.actorType !== 'GROWTH_PARTNER') return 'Cancelled';
+  return HISTORY_LABEL[h.action] ?? ACTION_LABEL[h.action] ?? h.action;
+}

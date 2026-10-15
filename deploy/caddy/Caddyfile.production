@@ -1,0 +1,60 @@
+# PRODUCTION edge for growthpartner.shrigurukeshavprojects.com (launch steps: docs/phase13/PRODUCTION-LAUNCH.md).
+# Partner sign-in is by emailed one-time code (approved 2026-10-15).
+# Differences from staging: no access gate, search-engine rules left to the site, otherwise identical.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Larger than anything the API accepts (5 files × 10 MB ceiling); the API's own messages apply below this.
+	request_body {
+		max_size 60MB
+	}
+
+	# Baseline security headers as DEFAULTS only ("?" = set when the response has none), so the website's and the API's
+	# own per-page values win (see Caddyfile.staging for why a plain set breaks QR scanning and the KYC viewer).
+	header {
+		-Server
+		?X-Content-Type-Options "nosniff"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?X-Frame-Options "DENY"
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:{$WEB_PORT}
+	}
+
+	# Errors produced by Caddy itself get the same header rules.
+	handle_errors {
+		header {
+			-Server
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			X-Frame-Options "DENY"
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
+		respond "{err.status_code} {err.status_text}"
+	}
+
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "(/p/|/api/v1/files/)[^?]*|(\?).*" "${1}${2}REDACTED"
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
+# OPTIONAL — www redirect. Enable only AFTER DNS has an A record for www.growthpartner.shrigurukeshavprojects.com
+# pointing at this server (otherwise Caddy keeps retrying a certificate it cannot get). Remove the leading "# " from
+# the four lines below, run `caddy validate`, then recreate the Caddy container (single-file bind mount).
+# www.{$SITE_ADDRESS} {
+# 	header -Server
+# 	redir https://{$SITE_ADDRESS}{uri} permanent
+# }

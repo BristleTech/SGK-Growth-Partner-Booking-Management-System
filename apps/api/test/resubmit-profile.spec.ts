@@ -44,7 +44,8 @@ describe('Phase 3 — resubmission and profile', () => {
     const { res, jar, mobile } = await register(app, { kyc: { AADHAAR: { buf: PDF, name: 'a.pdf' }, PAN: { buf: JPEG, name: 'p.jpg' }, VOTER_ID: { buf: PNG, name: 'v.png' } } });
     const id = res.body.partner.id;
     await reject(id);
-    const r = await resubmit(jar, { fullName: 'Ravi Kumar Reddy', removeKycTypes: 'VOTER_ID', mobile: '9999999999' }, { kyc_PAN: { buf: PDF, name: 'pan-clear.pdf' }, profileImage: { buf: JPEG, name: 'new.jpg' } });
+    // Phase 13: the verified email stays the same (a verified address cannot be replaced at resubmission)
+    const r = await resubmit(jar, { fullName: 'Ravi Kumar Reddy', email: `ravi.${mobile}@example.test`, removeKycTypes: 'VOTER_ID', mobile: '9999999999' }, { kyc_PAN: { buf: PDF, name: 'pan-clear.pdf' }, profileImage: { buf: JPEG, name: 'new.jpg' } });
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ status: 'PENDING_ACTIVATION', kycStatus: 'RESUBMITTED_AWAITING_REVIEW' });
     const p = (await pool.query('SELECT full_name, mobile_e164, resubmission_count, category_id FROM partner.growth_partners WHERE id = $1', [id])).rows[0];
@@ -72,21 +73,24 @@ describe('Phase 3 — resubmission and profile', () => {
     const other = await register(app);
     const { res, jar } = await register(app);
     await reject(res.body.partner.id);
+    // Phase 13: only an account without a verified email (created before email OTP) can still change its email
+    await pool.query('UPDATE partner.growth_partners SET email_verified_at = NULL WHERE id = $1', [res.body.partner.id]);
     const r = await resubmit(jar, { email: `ravi.${other.mobile}@example.test` });
     expect(r.body.error.code).toBe('REGISTRATION_NOT_COMPLETED');
   });
 
   it('has no resubmission limit by default, and applies one if the setting is changed (D07)', async () => {
-    const { res, jar } = await register(app);
+    const { res, jar, mobile } = await register(app);
     const id = res.body.partner.id;
+    const same = { email: `ravi.${mobile}@example.test` }; // Phase 13: the verified email is kept
     for (let i = 0; i < 2; i++) {
       await reject(id);
-      expect((await resubmit(jar, {})).status).toBe(200);
+      expect((await resubmit(jar, same)).status).toBe(200);
     }
     await pool.query(`UPDATE platform.system_settings SET value = '2' WHERE key = 'gp_resubmission_limit'`);
     try {
       await reject(id);
-      const blocked = await resubmit(jar, {});
+      const blocked = await resubmit(jar, same);
       expect(blocked.body.error).toMatchObject({ code: 'NOT_ALLOWED_IN_STATUS', details: { reason: 'RESUBMISSION_LIMIT_REACHED' } });
     } finally {
       await pool.query(`UPDATE platform.system_settings SET value = 'null' WHERE key = 'gp_resubmission_limit'`);

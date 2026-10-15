@@ -1,9 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, Page, expect, test } from '@playwright/test';
-import { authenticator } from 'otplib';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /** Phase 7 journeys (GitHub CI): Admin manual booking → confirm → cancel; partner reschedule of a confirmed booking. */
-const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
 const PARTNER_C = process.env.E2E_PARTNER_C_MOBILE ?? '9000000003';
 const PARTNER_B = process.env.E2E_PARTNER_B_MOBILE ?? '9000000002';
@@ -14,11 +12,7 @@ async function adminLogin(browser: Browser): Promise<Page> {
   await page.getByLabel('Email').fill(process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test');
   await page.getByLabel('Password').fill(process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForTimeout(500);
-  const setup = page.locator('.secret');
-  if (await setup.count()) writeFileSync(ADMIN_SECRET, ((await setup.textContent()) ?? '').trim());
-  await page.getByLabel('Digit 1').fill(authenticator.generate(readFileSync(ADMIN_SECRET, 'utf8').trim()));
-  await page.getByRole('button', { name: /log in/i }).click();
+  await staffSecondFactor(page, ADMIN_SECRET);
   await expect(page.getByRole('heading', { name: /Signed in as|^Good (morning|afternoon|evening),/ })).toBeVisible(); // Phase 11: Admin lands on the Dashboard
   return page;
 }
@@ -26,11 +20,8 @@ async function adminLogin(browser: Browser): Promise<Page> {
 async function partnerLogin(browser: Browser, mobile: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(mobile);
-  await page.getByRole('button', { name: 'Send OTP' }).click();
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${mobile} `))?.split(' ')[1])).toBeTruthy();
-  await page.getByLabel('Digit 1').fill(code!);
+  const code = await requestPartnerOtp(page, mobile);
+  await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
   return page;
@@ -62,6 +53,13 @@ test('Admin creates a manual booking for an active partner, confirms it, then ca
   await admin.getByLabel('Office closure').check();
   await admin.getByRole('dialog').getByRole('button', { name: 'Cancel booking' }).click();
   await expect(admin.getByText(/Cancelled by SGK/)).toBeVisible();
+  // D-11: History attributes the cancellation to SGK (not the partner) and shows plain-English labels, not action codes
+  const history = admin.locator('section', { has: admin.getByRole('heading', { name: 'History' }) });
+  await expect(history).toContainText('Manual booking created');
+  await expect(history).toContainText('QR pass issued');
+  await expect(history).toContainText('Cancelled');
+  await expect(history).not.toContainText('Cancelled by the partner');
+  await expect(history).not.toContainText(/BOOKING_CREATED_MANUAL|QR_PASS_ISSUED|QR_PASS_REVOKED/);
 });
 
 test('a partner reschedules a confirmed booking; the original stays reserved until SGK confirms', async ({ browser }) => {
@@ -75,9 +73,15 @@ test('a partner reschedules a confirmed booking; the original stays reserved unt
     holdId: hold.holdId, guests: [{ name: 'E2E Guest', mobile: `97${String(Date.now()).slice(-8)}` }], purposeCode: 'LAND_DEAL',
     agenda: 'Discuss joint development of a 2-acre plot near the ring road and next steps.', requestedDecisionMaker: 'NONE', specialRequirements: [] } })).json();
   const admin = await adminLogin(browser);
+  expect(b.referenceId, 'the reschedule request was created').toMatch(/^SGK-GP-\d{4}-\d{6}$/);
   await admin.goto('/admin/bookings');
   await admin.getByLabel('Search bookings').fill(b.referenceId);
-  await admin.getByRole('link', { name: 'Review' }).first().click();
+  // open the row whose reference cell is exactly this booking (not the first Review link of a possibly unfiltered list)
+  const row = admin.locator('tbody tr').filter({ has: admin.getByRole('cell', { name: b.referenceId, exact: true }) });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('link', { name: 'Review' }).click();
+  await expect(admin).toHaveURL(/\/admin\/bookings\/[0-9a-f-]+$/);
+  await expect(admin.locator('.ref').first()).toHaveText(b.referenceId);
   await admin.getByRole('button', { name: 'Approve & confirm' }).click();
   await admin.getByLabel('I have verified these details').check();
   await admin.getByRole('dialog').getByRole('button', { name: 'Approve & confirm' }).click();

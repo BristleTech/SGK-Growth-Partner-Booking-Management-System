@@ -1,6 +1,8 @@
 /**
  * DEVELOPMENT / TEST ONLY (P2-1 = A): inserts a test Growth Partner so partner OTP login can be tried
  * before registration exists (Phase 3). Refuses to run when APP_ENV is staging or production.
+ * Phase 13: its placeholder address (test+<mobile>@example.invalid, a reserved domain) is marked verified so test-mode
+ * login works; staging accounts are made through the real registration flow instead (DEPLOYMENT-GUIDE §11).
  *
  *   DATABASE_URL=... npm run create-test-partner -- --mobile 9876543210 --name "Test Partner" [--active]
  */
@@ -18,10 +20,12 @@ export async function createTestPartner(databaseUrl: string, mobileInput: string
     const n = active ? (await client.query(`SELECT nextval('partner.gp_number_seq') AS n`)).rows[0].n : null;
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO partner.growth_partners
-         (full_name, mobile_e164, email, age, gender, category_id, profile_image_key, status, kyc_status, gp_number, gp_id, activated_at)
+         (full_name, mobile_e164, email, age, gender, category_id, profile_image_key, status, kyc_status, gp_number, gp_id, activated_at,
+          email_verified_at)
        VALUES ($1, $2, $3, 35, 'PREFER_NOT_TO_SAY', 19, 'test/profile-placeholder', $4, $5, $6,
                CASE WHEN $6::bigint IS NULL THEN NULL ELSE 'SGP-GP-' || lpad($6::text, 6, '0') END,
-               CASE WHEN $6::bigint IS NULL THEN NULL ELSE now() END)
+               CASE WHEN $6::bigint IS NULL THEN NULL ELSE now() END,
+               now())
        RETURNING id`,
       [name || 'Test Partner', mobile, `test+${mobile.slice(3)}@example.invalid`, active ? 'ACTIVE' : 'PENDING_ACTIVATION',
        active ? 'VERIFIED' : 'SUBMITTED_AWAITING_REVIEW', n],

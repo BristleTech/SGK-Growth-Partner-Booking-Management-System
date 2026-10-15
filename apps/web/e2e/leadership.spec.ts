@@ -1,12 +1,11 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { Browser, BrowserContext, Page, expect, test } from '@playwright/test';
-import { authenticator } from 'otplib';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /**
  * Phase 6 journeys (run on GitHub CI): CEO approve → Admin confirm; No specific person → Approve & confirm;
  * CEO suggests a slot → partner accepts; CEO suggests → partner declines.
  */
-const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
 const CEO_SECRET = '/tmp/e2e-ceo-totp-secret.txt';
 const CEO_EMAIL = 'e2e.ceo@sgk.test';
@@ -19,11 +18,7 @@ async function staffLogin(browser: Browser, email: string, password: string, sec
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForTimeout(500);
-  const setup = page.locator('.secret');
-  if (await setup.count()) writeFileSync(secretFile, ((await setup.textContent()) ?? '').trim());
-  await page.getByLabel('Digit 1').fill(authenticator.generate(readFileSync(secretFile, 'utf8').trim()));
-  await page.getByRole('button', { name: /log in/i }).click();
+  await staffSecondFactor(page, secretFile);
   await expect(page.getByRole('heading', { name: /Signed in as|^Good (morning|afternoon|evening),/ })).toBeVisible(); // Phase 11: Admin lands on the Dashboard
   return page;
 }
@@ -32,11 +27,8 @@ async function partnerContext(browser: Browser): Promise<{ ctx: BrowserContext; 
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto('/login');
-  await page.getByLabel('Mobile number').fill(PARTNER);
-  await page.getByRole('button', { name: 'Send OTP' }).click();
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${PARTNER} `))?.split(' ')[1])).toBeTruthy();
-  await page.getByLabel('Digit 1').fill(code!);
+  const code = await requestPartnerOtp(page, PARTNER);
+  await enterCode(page, code);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
   return { ctx, page };
@@ -59,9 +51,16 @@ async function book(page: Page, dm: string, slotCode = 'SGK-02'): Promise<string
 }
 
 async function openRequestAsAdmin(admin: Page, ref: string) {
+  expect(ref, 'the booking request was created').toMatch(/^SGK-GP-\d{4}-\d{6}$/);
   await admin.goto('/admin/bookings');
   await admin.getByLabel('Search bookings').fill(ref);
-  await admin.getByRole('link', { name: /Review|Confirm|View/ }).first().click();
+  // The search runs asynchronously: wait for the row whose reference cell is exactly this booking, then open it from
+  // that row (never the first link of a list that may not be filtered yet).
+  const row = admin.locator('tbody tr').filter({ has: admin.getByRole('cell', { name: ref, exact: true }) });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('link', { name: /Review|Confirm|View/ }).click();
+  await expect(admin).toHaveURL(/\/admin\/bookings\/[0-9a-f-]+$/);
+  await expect(admin.locator('.ref').first()).toHaveText(ref); // the booking opened is the intended request
 }
 
 test.describe.configure({ mode: 'serial' });

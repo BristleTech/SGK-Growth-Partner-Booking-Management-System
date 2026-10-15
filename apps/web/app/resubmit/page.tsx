@@ -52,6 +52,7 @@ export default function Resubmit() {
         existingDocs={me.kycDocuments.map((d) => d.documentType)}
         existingPhotoUrl={me.profileImageUrl}
         serverErrors={serverErrors}
+        emailLocked={!!me.emailVerified}
         busy={busy}
         submitLabel="Resubmit for activation"
         onSubmit={submit}

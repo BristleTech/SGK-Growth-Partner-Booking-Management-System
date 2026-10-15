@@ -1,9 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, Page, expect, test } from '@playwright/test';
-import { authenticator } from 'otplib';
+import { enterCode, requestPartnerOtp, staffSecondFactor } from './support/auth';
 
 /** Phase 9 journeys (GitHub CI). Staff passwords are generated per run; no real credentials. */
-const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
 const PARTNER = process.env.E2E_PARTNER_B_MOBILE ?? '9000000002';
 const RUN = String(Date.now());
@@ -17,17 +15,11 @@ async function staffLogin(browser: Browser, email: string, password: string, sec
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForTimeout(500);
   if (secretFile || secretHolder) {
-    const setup = page.locator('.secret');
-    if (await setup.count()) {
-      const sec = ((await setup.textContent()) ?? '').trim();
-      if (secretFile) writeFileSync(secretFile, sec);
-      if (secretHolder) secretHolder.secret = sec;
-    }
-    const sec = secretFile ? readFileSync(secretFile, 'utf8').trim() : secretHolder!.secret;
-    await page.getByLabel('Digit 1').fill(authenticator.generate(sec));
-    await page.getByRole('button', { name: /log in/i }).click();
+    await staffSecondFactor(page, secretFile ?? secretHolder!);
+    // wait for the landing (Admin: /admin dashboard after the /account redirect; leaders: /account) so a following goto
+    // is not interrupted by the app's own redirect
+    await expect(page.getByRole('heading', { name: /Signed in as|^Good (morning|afternoon|evening),/ })).toBeVisible();
   }
   return page;
 }
@@ -44,11 +36,8 @@ test('a partner request appears in the Admin bell and opens the Admin booking; t
   }
   const partner = await (await browser.newContext()).newPage();
   await partner.goto('/login');
-  await partner.getByLabel('Mobile number').fill(PARTNER);
-  await partner.getByRole('button', { name: 'Send OTP' }).click();
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${PARTNER} `))?.split(' ')[1])).toBeTruthy();
-  await partner.getByLabel('Digit 1').fill(code!);
+  const code = await requestPartnerOtp(partner, PARTNER);
+  await enterCode(partner, code);
   await partner.getByRole('button', { name: 'Log in' }).click();
   await expect(partner.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
   const months = [0, 1].map((k) => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() + k, 1); return d.toISOString().slice(0, 7); });
@@ -84,12 +73,11 @@ test('after confirmation the partner sees "Booking confirmed", opens it and mark
   expect((await admin.request.post(`/api/v1/admin/bookings/${bookingId}/confirm`, { headers: { 'X-CSRF-Token': await csrf(admin) }, data: { verified: true } })).ok()).toBe(true);
   const partner = await (await browser.newContext()).newPage();
   await partner.goto('/login');
-  await partner.getByLabel('Mobile number').fill(PARTNER);
-  await partner.getByRole('button', { name: 'Send OTP' }).click();
-  let code: string | undefined;
-  await expect.poll(() => (code = readFileSync(OUTBOX, 'utf8').trim().split('\n').reverse().find((l) => l.startsWith(`+91${PARTNER} `))?.split(' ')[1])).toBeTruthy();
-  await partner.getByLabel('Digit 1').fill(code!);
+  const code = await requestPartnerOtp(partner, PARTNER);
+  await enterCode(partner, code);
   await partner.getByRole('button', { name: 'Log in' }).click();
+  // wait for sign-in to finish (approved landing) — navigating away earlier can cancel the sign-in request
+  await expect(partner.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
   await partner.goto('/dashboard');
   await partner.getByRole('link', { name: /Notifications, \d+ unread/ }).click();
   await expect(partner.locator('.ntf', { hasText: 'Booking confirmed' }).first()).toBeVisible();
@@ -111,6 +99,7 @@ test('the Admin notification log shows Sent in-app rows and Skipped · Channel i
   await expect(panel.getByText('No delivery attempted.')).toBeVisible();
   await expect(panel).not.toContainText('+91');
   const rec = await staffLogin(browser, REC.email, REC.password);
-  await expect(rec.getByRole('heading', { name: 'Scan QR pass' }).first()).toBeVisible();
+  await expect(rec).toHaveURL(/\/reception$/); // R24 (Phase 10): Reception lands on the Reception board
+  await expect(rec.getByRole('heading', { name: 'Reception', level: 1 })).toBeVisible();
   await expect(rec.getByRole('button', { name: /Notifications/ })).toHaveCount(0);
 });

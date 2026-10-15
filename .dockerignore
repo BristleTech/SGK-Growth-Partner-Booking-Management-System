@@ -1,0 +1,21 @@
+# Phase 13 — keep the image build context small and free of secrets, local data and test output.
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/*.log
+.git
+.github
+.data
+**/.data
+docs
+tools
+deploy/env/*.env
+deploy/backups
+.env
+.env.*
+**/.env
+**/.env.*

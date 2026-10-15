@@ -4,6 +4,7 @@ export interface PartnerMe {
   fullName: string;
   mobile: string;
   email: string;
+  emailVerified?: boolean; // Phase 13: verified addresses are locked at resubmission
   age: number;
   gender: string;
   categoryId: number;

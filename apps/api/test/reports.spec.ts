@@ -23,10 +23,18 @@ describe('Phase 11 — reports M1–M17 (exact values), filters, limits, privacy
   const b: Record<string, { id: string; ref: string; p: { jar: Record<string, string>; id?: string } }> = {};
   const guestNames: string[] = [];
   const rep = (key: string, extra = '') => A(app, s.admin).get(`/api/v1/admin/reports/${key}?from=2027-06-07&to=2027-06-12${extra}`);
+  /** Staff accounts left active by earlier test files; switched off for this file only and restored afterwards. */
+  let parkedStaff: string[] = [];
 
   beforeAll(async () => {
     app = await createTestApp(clock);
     pool = testPool();
+    // Isolation: the shared test database keeps every staff account earlier test files created (20+ Admins by the
+    // time this file runs). Each booking event notifies EVERY active Admin / role holder (in-app + email), so the setup
+    // below would write ~3,500 notification rows and its time would depend on test-file order (measured 3 s alone,
+    // 5–6 s late in the run: the intermittent timeout). Reports never read staff or notification data, so this file
+    // runs with only its own five staff accounts active; product behaviour is unchanged.
+    parkedStaff = (await pool.query<{ id: string }>(`UPDATE identity.staff_users SET is_active = false WHERE is_active RETURNING id`)).rows.map((r) => r.id);
     s = await staffJars(app, pool);
     const jobs = new JobsService(pool, clock, app.get(AuditService));
     // Isolation: requests left pending by other test files would otherwise expire inside this report's range.
@@ -78,6 +86,7 @@ describe('Phase 11 — reports M1–M17 (exact values), filters, limits, privacy
     at('08', '18:05'); await jobs.expirePendingBookings();
   });
   afterAll(async () => {
+    if (parkedStaff.length) await pool.query(`UPDATE identity.staff_users SET is_active = true WHERE id = ANY($1::uuid[])`, [parkedStaff]);
     await app.close();
     await pool.end();
   });

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ApiError } from '../errors/api-error';
 import { DetectedType, MIME, detectFileType } from '../files/file-type';
-import { UploadScanner } from '../files/upload-scanner';
+import { ScannerUnavailableError, UploadScanner } from '../files/upload-scanner';
 
 export interface CheckedFile {
   content: Buffer;
@@ -25,8 +25,12 @@ export async function checkUpload(
   if (file.size > maxBytes) throw new ApiError(kind === 'KYC' ? 'KYC_FILE_TOO_LARGE' : 'FILE_TOO_LARGE');
   const detected = detectFileType(file.buffer);
   if (!detected || !allowed.includes(detected) || file.size === 0) throw new ApiError(kind === 'KYC' ? 'KYC_FILE_INVALID' : 'FILE_INVALID');
-  const scan = await scanner.scan(file.buffer, file.originalname);
-  if (!scan.clean) throw new ApiError(kind === 'KYC' ? 'KYC_FILE_INVALID' : 'FILE_INVALID', { reason: 'SCAN_FAILED' });
+  // P3-20: malware scan before anything is stored. Fail closed: no verdict → the whole request is refused (503).
+  const scan = await scanner.scan(file.buffer, file.originalname).catch((e) => {
+    if (e instanceof ScannerUnavailableError) throw new ApiError('UPLOAD_SCAN_UNAVAILABLE', { reason: e.reason });
+    throw e;
+  });
+  if (!scan.clean) throw new ApiError('FILE_REJECTED_BY_SCAN', { reason: 'MALWARE', signature: scan.signature, sha256: createHash('sha256').update(file.buffer).digest('hex') });
   return {
     content: file.buffer,
     mimeType: MIME[detected as DetectedType],

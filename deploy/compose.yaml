@@ -1,0 +1,225 @@
+# Phase 13 — SGK Growth Partner platform on ONE Hostinger VPS per environment (staging or production).
+#
+# Always run through deploy/scripts/*.sh, or as:
+#   docker compose -f deploy/compose.yaml --env-file deploy/env/<environment>.env -p sgk-<environment> <command>
+#
+# Network layout (see docs/phase13/DEPLOYMENT-GUIDE.md §2):
+# - caddy, web, api and worker use the HOST network. The API trusts forwarded client addresses only from the same machine
+#   (Express "trust proxy: loopback"), so Caddy → website → API must all talk over 127.0.0.1 for audit records and OTP
+#   requests to store the real visitor address. web and api bind to 127.0.0.1 only; Caddy alone listens publicly (80/443).
+# - postgres and redis run on a private bridge network and are published on 127.0.0.1 ONLY — never on a public address.
+# Secrets come only from the env file on the server (chmod 600, never committed). Each container receives only the
+# variables it needs.
+
+name: sgk-${APP_ENV:?APP_ENV must be set in the env file}
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+# Everything the API and the worker read at start-up (apps/api/src/config/app-config.ts).
+x-app-env: &app-env
+  APP_ENV: ${APP_ENV}
+  NODE_ENV: production
+  DATABASE_URL: postgresql://${POSTGRES_APP_USER:?}:${POSTGRES_APP_PASSWORD:?}@127.0.0.1:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?}@127.0.0.1:${REDIS_PORT:-6379}/0
+  # Phase 13: partner OTP by email (SMTP over TLS). The API refuses "test" (codes in the log) in staging.
+  OTP_DELIVERY_MODE: ${OTP_DELIVERY_MODE:?}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_SECURE: ${SMTP_SECURE:-true}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  OTP_EMAIL_FROM: ${OTP_EMAIL_FROM:-}
+  OTP_HMAC_KEY: ${OTP_HMAC_KEY:?}
+  SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:?}
+  TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?}
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  FILE_STORAGE_DIR: /data/files
+  FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:?}
+  QR_SIGNING_KEYS: ${QR_SIGNING_KEYS:?}
+  QR_SIGNING_ACTIVE_VERSION: ${QR_SIGNING_ACTIVE_VERSION:-1}
+  PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:?}
+  NOTIFY_SMS_DRIVER: ${NOTIFY_SMS_DRIVER:-none}
+  NOTIFY_WHATSAPP_DRIVER: ${NOTIFY_WHATSAPP_DRIVER:-none}
+  NOTIFY_EMAIL_DRIVER: ${NOTIFY_EMAIL_DRIVER:-none}
+  # P3-20: every upload is scanned by the clamav service below before it is stored (the API refuses "none" on servers).
+  UPLOAD_SCAN_MODE: clamav
+  CLAMAV_HOST: 127.0.0.1
+  CLAMAV_PORT: ${CLAMAV_PORT:-3310}
+  TZ: Asia/Kolkata
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_OWNER_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    networks: [data]
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\" -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7}
+    restart: unless-stopped
+    # Redis holds no business data (job scheduling only). noeviction is what BullMQ requires.
+    command: ["sh", "-c", "exec redis-server --requirepass \"$${REDIS_PASSWORD}\" --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction --protected-mode yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    volumes:
+      - redisdata:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  # P3-20: ClamAV malware scanner (clamd on 3310, signatures updated by freshclam inside the container). Published on
+  # 127.0.0.1 ONLY. It holds no data except the signature database; uploads are streamed to it and never written to disk.
+  # First start downloads the signatures (a few minutes); deploy.sh waits until it is healthy.
+  clamav:
+    image: ${CLAMAV_IMAGE:-clamav/clamav:1.4}
+    restart: unless-stopped
+    volumes:
+      - clamavdb:/var/lib/clamav
+    ports:
+      - "127.0.0.1:${CLAMAV_PORT:-3310}:3310"
+    networks: [scan]
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 600s
+    logging: *logging
+
+  # One-off: applies pending migrations (as the database OWNER), then exits. Run by deploy.sh before api/worker start.
+  migrate:
+    image: sgk-api:${IMAGE_TAG:?}
+    profiles: [ops]
+    network_mode: host
+    restart: "no"
+    command: ["node", "dist/scripts/migrate.js"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_OWNER_USER:?}:${POSTGRES_OWNER_PASSWORD:?}@127.0.0.1:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?}
+    logging: *logging
+
+  # One-off operations (integrity check, first Admin, QR backfill) as the database owner. Used by the deploy scripts.
+  ops:
+    image: sgk-api:${IMAGE_TAG:?}
+    profiles: [ops]
+    network_mode: host
+    restart: "no"
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql://${POSTGRES_OWNER_USER:?}:${POSTGRES_OWNER_PASSWORD:?}@127.0.0.1:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?}
+    volumes:
+      - kycfiles:/data/files
+    logging: *logging
+
+  api:
+    image: sgk-api:${IMAGE_TAG:?}
+    restart: unless-stopped
+    network_mode: host
+    init: true
+    environment:
+      <<: *app-env
+      API_HOST: 127.0.0.1
+      API_PORT: ${API_PORT:-4000}
+    volumes:
+      - kycfiles:/data/files
+    healthcheck:
+      # 200 only when PostgreSQL AND Redis are reachable (503 otherwise) — apps/api/src/health.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.API_PORT||4000)+'/api/v1/health').then(r=>process.exit(r.status===200?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
+  worker:
+    image: sgk-api:${IMAGE_TAG:?}
+    restart: unless-stopped
+    network_mode: host
+    init: true
+    command: ["node", "dist/src/worker.js"]
+    environment:
+      <<: *app-env
+    volumes:
+      - kycfiles:/data/files
+    healthcheck:
+      # Healthy when the worker has started a job within the last 2 minutes (it runs one every 15 s).
+      test: ["CMD", "node", "dist/scripts/worker-healthcheck.js", "120"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
+  web:
+    image: sgk-web:${IMAGE_TAG:?}
+    restart: unless-stopped
+    network_mode: host
+    init: true
+    environment:
+      WEB_HOST: 127.0.0.1
+      WEB_PORT: ${WEB_PORT:-3000}
+    healthcheck:
+      # The website itself (sign-in page). Database / Redis state is reported by the api container, not here.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.WEB_PORT||3000)+'/login').then(r=>process.exit(r.status===200?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
+  # Public entry point: HTTPS (automatic certificates), security headers, staging access gate. Profile "edge" so it can
+  # be left out where there is no public domain (CI, local verification).
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2}
+    profiles: [edge]
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+      WEB_PORT: ${WEB_PORT:-3000}
+      STAGING_GATE_USER: ${STAGING_GATE_USER:-}
+      STAGING_GATE_HASH: ${STAGING_GATE_HASH:-}
+    volumes:
+      - ./caddy/Caddyfile.${APP_ENV}:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    logging: *logging
+
+networks:
+  data:
+    driver: bridge
+  scan:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:
+  kycfiles:
+  caddydata:
+  caddyconfig:
+  clamavdb:

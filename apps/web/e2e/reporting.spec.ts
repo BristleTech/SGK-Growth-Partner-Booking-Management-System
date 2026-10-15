@@ -1,6 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, Page, expect, test } from '@playwright/test';
-import { authenticator } from 'otplib';
+import { staffSecondFactor } from './support/auth';
 
 /** Phase 11 journeys (GitHub CI): Dashboard landing, Reports, Audit log, System health; no access for other roles. */
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
@@ -14,11 +13,7 @@ async function adminLogin(browser: Browser): Promise<Page> {
   await page.getByLabel('Email').fill(process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test');
   await page.getByLabel('Password').fill(process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForTimeout(500);
-  const setup = page.locator('.secret');
-  if (await setup.count()) writeFileSync(ADMIN_SECRET, ((await setup.textContent()) ?? '').trim());
-  await page.getByLabel('Digit 1').fill(authenticator.generate(readFileSync(ADMIN_SECRET, 'utf8').trim()));
-  await page.getByRole('button', { name: /log in/i }).click();
+  await staffSecondFactor(page, ADMIN_SECRET);
   await expect(page).toHaveURL(/\/admin$/);
   return page;
 }
@@ -43,7 +38,7 @@ test('Reports: presets, cabin filter, Actual vs Reserved, definitions; no export
     await expect(a.getByRole('heading', { name: h, exact: true })).toBeVisible();
   }
   await expect(a.getByText('Do not compare one with the other.').first()).toBeVisible();
-  await a.getByLabel('Cabin').selectOption('CAB-LOTUS');
+  await a.getByLabel('Cabin', { exact: true }).selectOption('CAB-LOTUS');
   await expect(a.locator('table', { hasText: 'Available cabin-slots' }).locator('tbody tr')).toHaveCount(1);
   await expect(a.getByRole('button', { name: /export|download|csv/i })).toHaveCount(0);
   await expect(a.getByRole('link', { name: /export|download|csv/i })).toHaveCount(0);

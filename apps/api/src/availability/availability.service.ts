@@ -5,7 +5,7 @@ import { ApiError } from '../errors/api-error';
 import { BookingSettings, SettingsService } from '../settings/settings.service';
 import { addDays, daysInMonth, istInstant, istToday, isValidDate, weekdayOf } from './business-time';
 import { CLOCK, Clock } from './clock';
-import { OCCUPIED_CELLS, OccupiedCellsSource, cellKey } from './occupied-cells';
+import { OCCUPIED_CELLS, OccupiedCell, OccupiedCellsSource, cellKey } from './occupied-cells';
 
 export type DateState = 'AVAILABLE' | 'FULLY_BOOKED' | 'HOLIDAY' | 'NON_WORKING' | 'OUTSIDE_WINDOW' | 'ALREADY_BOOKED_BY_YOU';
 export type SlotState = 'AVAILABLE' | 'UNAVAILABLE' | 'HELD_BY_YOU';
@@ -133,27 +133,62 @@ export class AvailabilityService {
     const blocked = new Set((closure ? [] : await this.activeBlocks(date)).map((b) => cellKey(date, b.cabinCode, b.slotCode)));
     const occupied = closure ? new Map() : await this.occupied.occupiedOn(date);
     const dayTaken = !closure && viewerPartnerId ? await this.occupied.partnerDayTaken(viewerPartnerId, date, opts.excludeBookingId ?? null) : false;
+    return this.computeDay({ date, now, s, cabins, slots, holiday, closure, blocked, occupied, dayTaken, viewerPartnerId, ignoreResourceId: opts.ignoreResourceId });
+  }
+
+  /** The cell and date rules, shared unchanged by dayGrid and the batched month calendar (Phase 12, D-06). */
+  private computeDay(x: {
+    date: string; now: Date; s: BookingSettings; cabins: CabinRow[]; slots: SlotRow[]; holiday: string | null;
+    closure: DateState | null; blocked: Set<string>; occupied: Map<string, OccupiedCell>; dayTaken: boolean; viewerPartnerId?: string; ignoreResourceId?: string;
+  }) {
+    const { date, now, s, cabins, slots, holiday, closure, blocked, occupied, dayTaken, viewerPartnerId } = x;
     const grid = cabins.map((c) => {
       const cells = slots.map((sl) => {
         const k = cellKey(date, c.code, sl.code);
         const open = !closure && !dayTaken && this.slotOpenForBooking(date, sl, s, now) && !blocked.has(k);
         const found = occupied.get(k);
-        const occ = found && opts.ignoreResourceId && found.resourceId === opts.ignoreResourceId ? undefined : found;
+        const occ = found && x.ignoreResourceId && found.resourceId === x.ignoreResourceId ? undefined : found;
         const mine = occ?.kind === 'HOLD' && viewerPartnerId && occ.partnerId === viewerPartnerId;
         const state: SlotState = open && !occ ? 'AVAILABLE' : open && mine ? 'HELD_BY_YOU' : 'UNAVAILABLE';
         return { code: sl.code, start: sl.start, end: sl.end, state };
       });
-      return { cabin: c, slots: cells, availableSlotCount: cells.filter((x) => x.state !== 'UNAVAILABLE').length };
+      return { cabin: c, slots: cells, availableSlotCount: cells.filter((y) => y.state !== 'UNAVAILABLE').length };
     });
     const free = grid.reduce((n, g) => n + g.availableSlotCount, 0);
     const state: DateState = closure ?? (dayTaken ? 'ALREADY_BOOKED_BY_YOU' : free === 0 ? 'FULLY_BOOKED' : 'AVAILABLE');
     return { date, state, holidayName: holiday, grid, availableCount: free };
   }
 
+  /**
+   * Month calendar. Phase 12 (D-06): the month's settings, cabins, slots, holidays, blocks, occupied cells and the
+   * partner's taken days are loaded ONCE, then each day goes through the same computeDay rules as dayGrid.
+   * Falls back to per-day loading when the occupied-cells source has no batch methods.
+   */
   async monthStates(month: unknown, viewerPartnerId?: string) {
     if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ApiError('INVALID_DATE');
-    const out: Array<{ date: string; state: DateState }> = [];
-    for (const d of daysInMonth(month)) out.push({ date: d, state: (await this.dayGrid(d, viewerPartnerId)).state });
-    return out;
+    const days = daysInMonth(month);
+    const src = this.occupied;
+    if (!src.occupiedBetween || (viewerPartnerId && !src.partnerDaysTaken)) {
+      const out: Array<{ date: string; state: DateState }> = [];
+      for (const d of days) out.push({ date: d, state: (await this.dayGrid(d, viewerPartnerId)).state });
+      return out;
+    }
+    const from = days[0];
+    const to = days[days.length - 1];
+    const now = this.now();
+    const [s, cabins, slots] = await Promise.all([this.settings.booking(), this.cabins(), this.slots()]);
+    const holidays = new Map((await this.pool.query(`SELECT holiday_date::text AS d, name FROM master.holidays WHERE holiday_date BETWEEN $1 AND $2`, [from, to])).rows
+      .map((r) => [r.d as string, r.name as string]));
+    const blocked = new Set((await this.pool.query(
+      `SELECT b.booking_date::text AS d, c.code AS cabin, s.code AS slot FROM booking.cabin_blocks b JOIN master.cabins c ON c.id = b.cabin_id JOIN master.slots s ON s.id = b.slot_id
+        WHERE b.booking_date BETWEEN $1 AND $2 AND b.released_at IS NULL`, [from, to])).rows.map((r) => cellKey(r.d, r.cabin, r.slot)));
+    const occupied = await src.occupiedBetween(from, to);
+    const taken = viewerPartnerId && src.partnerDaysTaken ? await src.partnerDaysTaken(viewerPartnerId, from, to) : new Set<string>();
+    return days.map((date) => {
+      const holiday = holidays.get(date) ?? null;
+      const closure = this.dayClosure(date, s, holiday, now);
+      const dayTaken = !closure && !!viewerPartnerId && taken.has(date);
+      return { date, state: this.computeDay({ date, now, s, cabins, slots, holiday, closure, blocked, occupied, dayTaken, viewerPartnerId }).state };
+    });
   }
 }

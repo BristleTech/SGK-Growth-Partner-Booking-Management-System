@@ -1,0 +1,1 @@
+{"scenario":"availability","base":"http://localhost:4000","workers":50,"seconds":60,"at":"2026-10-06T10:32:31.193Z","results":[{"name":"calendar","requests":4548,"rps":76,"errors":0,"p50":323,"p95":410,"max":501},{"name":"day grid","requests":4551,"rps":76,"errors":0,"p50":324,"p95":408,"max":498},{"name":"ALL","requests":9099,"rps":152,"errors":0,"p50":324,"p95":409,"max":501}]}

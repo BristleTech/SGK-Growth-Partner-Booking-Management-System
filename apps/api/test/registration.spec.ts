@@ -43,8 +43,8 @@ describe('Phase 3 — registration', () => {
     const existing = uniqueMobile();
     await createPartner(pool, existing);
     const fresh = uniqueMobile();
-    const a = await http().post('/api/v1/growth-partners/register/request-otp').send({ mobile: existing });
-    const b = await http().post('/api/v1/growth-partners/register/request-otp').send({ mobile: fresh });
+    const a = await http().post('/api/v1/growth-partners/register/request-otp').send({ mobile: existing, email: `a${existing}@example.test` });
+    const b = await http().post('/api/v1/growth-partners/register/request-otp').send({ mobile: fresh, email: `b${fresh}@example.test` });
     expect([a.status, b.status]).toEqual([200, 200]);
     expect(Object.keys(a.body).sort()).toEqual(Object.keys(b.body).sort());
     const outbox = app.get(OtpDeliveryService).testOutbox;
@@ -116,6 +116,8 @@ describe('Phase 3 — registration', () => {
   it('gives the same generic answer for an email already in use (P3-1)', async () => {
     const first = await register(app);
     expect(first.res.status).toBe(201);
+    // Phase 13: the 60-second resend wait also applies per email address (any letter case) — let it pass first
+    await pool.query(`UPDATE identity.otp_challenges SET created_at = now() - interval '2 minutes' WHERE mobile_e164 = $1`, [`+91${first.mobile}`]);
     const dup = await register(app, { email: `RAVI.${first.mobile}@EXAMPLE.TEST` });
     expect(dup.res.status).toBe(422);
     expect(dup.res.body.error.code).toBe('REGISTRATION_NOT_COMPLETED');
@@ -132,7 +134,7 @@ describe('Phase 3 — registration', () => {
 
   it('applies the same OTP rules as login: 60-second resend, wrong code, lockout after 5 (P3-14)', async () => {
     const m = uniqueMobile();
-    const ask = () => http().post('/api/v1/growth-partners/register/request-otp').send({ mobile: m });
+    const ask = () => http().post('/api/v1/growth-partners/register/request-otp').send({ mobile: m, email: `x${m}@example.test` });
     const first = await ask();
     expect((await ask()).body.error.code).toBe('OTP_RESEND_COOLDOWN');
     const real = app.get(OtpDeliveryService).testOutbox.get(`+91${m}`)!;

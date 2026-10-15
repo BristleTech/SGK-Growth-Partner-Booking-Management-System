@@ -7,3 +7,6 @@ export function normaliseMobile(input: string): string | null {
 }
 
 export const maskMobile = (d: string): string => `+91 ${d.slice(0, 2)}xxx xx${d.slice(-3)}`;
+
+/** Phase 13: masks an email address for display — "r•••@example.com". */
+export const maskEmail = (e: string): string => { const [l, d] = e.split('@'); return `${(l ?? '').slice(0, 1)}•••@${d ?? ''}`; };

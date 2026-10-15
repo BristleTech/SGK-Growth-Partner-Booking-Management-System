@@ -23,6 +23,7 @@ interface Hold { holdId: string; holdExpiresAt: string }
 
 const STEPS = ['Date', 'Cabin', 'Slot', 'Meeting details', 'Review'];
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DOW_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const emptyGuest = (): Guest => ({ name: '', mobile: '', email: '' });
 
 /**
@@ -226,6 +227,19 @@ function BookFlow({ me }: { me: PartnerMe }) {
     const thisMonth = istToday().slice(0, 7);
     const lastMonth = addDays(istToday(), 31).slice(0, 7);
     const stateLabel: Record<string, string> = { AVAILABLE: '', FULLY_BOOKED: 'Full', HOLIDAY: 'Holiday', NON_WORKING: 'Closed', OUTSIDE_WINDOW: '', ALREADY_BOOKED_BY_YOU: 'Booked' };
+    const cells: Array<(typeof days)[number] | null> = [...Array.from({ length: lead }, () => null), ...days];
+    const weeks = Array.from({ length: Math.ceil(cells.length / 7) }, (_, w) => cells.slice(w * 7, w * 7 + 7));
+    const bookable = days.filter((d) => d.state === 'AVAILABLE').map((d) => d.date);
+    const calendarKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const from = (e.target as HTMLElement).dataset?.date;
+      const delta = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 } as Record<string, number>)[e.key];
+      if (!from || !delta) return;
+      e.preventDefault();
+      const target = addDays(from, delta);
+      // the target date if bookable, otherwise the nearest bookable date further in the same direction
+      const to = delta > 0 ? bookable.find((d) => d >= target) : [...bookable].reverse().find((d) => d <= target);
+      if (to) e.currentTarget.querySelector<HTMLButtonElement>(`button[data-date="${to}"]`)?.focus();
+    };
     body = (
       <section className="panel">
         <h1 className="section-title">When would you like to meet?</h1>
@@ -234,15 +248,26 @@ function BookFlow({ me }: { me: PartnerMe }) {
           <b>{new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' })}</b>
           <button className="btn btn-ghost btn-sm" disabled={month >= lastMonth} onClick={() => setMonth(addDays(`${month}-28`, 7).slice(0, 7))} aria-label="Next month">›</button>
         </div>
-        <div className="cal" role="grid" aria-label="Choose a date">
-          {DOW.map((d) => <span key={d} className="dow">{d}</span>)}
-          {Array.from({ length: lead }, (_, i) => <span key={`b${i}`} className="day blank" />)}
-          {days.map((d) => (
-            <button key={d.date} className={`day${d.state === 'AVAILABLE' ? ' ok' : ''}${date === d.date ? ' sel' : ''}`} disabled={d.state !== 'AVAILABLE'}
-              aria-label={`${longDate(d.date)}${d.state === 'AVAILABLE' ? '' : `, ${stateLabel[d.state] || 'not available'}`}`}
-              onClick={() => { setDate(d.date); setCabinCode(null); setSlotCode(null); setMsg(null); setStep(2); }}>
-              <span>{Number(d.date.slice(8))}<small>{stateLabel[d.state]}</small></span>
-            </button>
+        {/* Phase 12 (D-10): proper grid semantics — grid > row > columnheader / gridcell > button. Tab still reaches every
+            bookable date as before; arrow keys also move between bookable dates (←/→ day, ↑/↓ week). */}
+        <div className="cal" role="grid" aria-label="Choose a date" onKeyDown={calendarKeys}>
+          <div className="cal-row" role="row">
+            {DOW.map((d, i) => <span key={d} className="dow" role="columnheader" aria-label={DOW_FULL[i]}>{d}</span>)}
+          </div>
+          {weeks.map((week, w) => (
+            <div key={w} className="cal-row" role="row">
+              {week.map((d, i) => d === null ? (
+                <span key={`b${i}`} className="cal-cell" role="gridcell"><span className="day blank" /></span>
+              ) : (
+                <span key={d.date} className="cal-cell" role="gridcell" aria-selected={date === d.date}>
+                  <button className={`day${d.state === 'AVAILABLE' ? ' ok' : ''}${date === d.date ? ' sel' : ''}`} disabled={d.state !== 'AVAILABLE'} data-date={d.date}
+                    aria-label={`${longDate(d.date)}${d.state === 'AVAILABLE' ? '' : `, ${stateLabel[d.state] || 'not available'}`}`}
+                    onClick={() => { setDate(d.date); setCabinCode(null); setSlotCode(null); setMsg(null); setStep(2); }}>
+                    <span>{Number(d.date.slice(8))}<small>{stateLabel[d.state]}</small></span>
+                  </button>
+                </span>
+              ))}
+            </div>
           ))}
         </div>
         <p className="help">Bookable up to 30 days ahead, Monday to Saturday. One booking per day.</p>
@@ -423,7 +448,7 @@ function BookFlow({ me }: { me: PartnerMe }) {
       {msg && <div className={`banner ${msg.kind === 'error' ? 'banner-error' : 'banner-info'}`} role="alert">{msg.text}</div>}
       <div className="flow">
         <div style={{ minWidth: 0 }}>{body}</div>
-        <aside className="panel summary" aria-label="Your booking">
+        <aside className="panel summary summary-first" aria-label="Your booking">
           <h2 className="section-title">Your booking</h2>
           <dl>
             <div><dt>Date</dt><dd>{date ? shortDate(date) : '—'}</dd></div>

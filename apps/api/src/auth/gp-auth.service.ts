@@ -11,6 +11,9 @@ import { IssuedSession, SessionService } from './session.service';
 /**
  * Growth Partner OTP login (TS §22, Schema V1.2 §14.3). The response never reveals whether a mobile
  * number is registered (P2-5): a challenge is always created, but a code is sent only to registered partners.
+ * Phase 13: the mobile number stays the login identity; the code is emailed ONLY to the partner's own VERIFIED email
+ * address (never to an address supplied in the request). A registered partner without a verified address gets the
+ * same answer and no code; that case is recorded in the audit log (after the response).
  */
 @Injectable()
 export class GpAuthService {
@@ -24,8 +27,17 @@ export class GpAuthService {
   async requestOtp(rawMobile: unknown, meta: RequestMeta) {
     const mobile = normaliseIndianMobile(rawMobile);
     if (!mobile) throw new ApiError('INVALID_MOBILE_FORMAT');
-    const partner = await this.pool.query('SELECT 1 FROM partner.growth_partners WHERE mobile_e164 = $1', [mobile]);
-    return this.otp.issue(mobile, 'GP_LOGIN', partner.rows.length > 0, meta);
+    const { rows } = await this.pool.query<{ id: string; email: string; email_verified_at: Date | null }>(
+      'SELECT id, email, email_verified_at FROM partner.growth_partners WHERE mobile_e164 = $1', [mobile]);
+    const p = rows[0];
+    const result = await this.otp.issue(mobile, 'GP_LOGIN', p?.email_verified_at ? p.email : null, meta);
+    if (p && !p.email_verified_at) {
+      void this.audit.record({
+        category: 'SECURITY', actorType: 'PUBLIC', action: 'OTP_NOT_DELIVERED', entityType: 'growth_partner', entityId: p.id,
+        metadata: { purpose: 'GP_LOGIN', reason: 'NO_VERIFIED_EMAIL' }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }).catch(() => undefined);
+    }
+    return result;
   }
 
   async verifyOtp(challengeId: unknown, rawCode: unknown, meta: RequestMeta): Promise<{ session: IssuedSession; partner: Record<string, unknown> }> {

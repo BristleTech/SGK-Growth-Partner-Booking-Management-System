@@ -7,6 +7,7 @@ import { PartnerContext, RequestMeta } from '../auth/auth-context';
 import { setSessionCookies } from '../auth/cookies';
 import { Auth, AuthGuard, Meta, RequireActor } from '../auth/guards';
 import { PartnerProfileService } from './partner-profile.service';
+import { RateLimitGuard, RateLimited } from '../security/rate-limit';
 import { RegistrationService, UploadedFiles as Files } from './registration.service';
 
 /** Multipart fields for registration and resubmission. Hard ceiling 10 MB per file; the approved 5 MB limit is checked in code. */
@@ -31,12 +32,16 @@ export class PartnersController {
   ) {}
 
   @Post('register/request-otp')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('registration-otp')
   @HttpCode(200)
-  requestOtp(@Body() body: { mobile?: unknown }, @Meta() meta: RequestMeta) {
-    return this.registration.requestOtp(body?.mobile, meta);
+  requestOtp(@Body() body: { mobile?: unknown; email?: unknown }, @Meta() meta: RequestMeta) {
+    return this.registration.requestOtp(body?.mobile, body?.email, meta);
   }
 
   @Post('register')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('registration-submit')
   @HttpCode(201)
   @UseInterceptors(UPLOAD_FIELDS)
   async register(@Body() body: Record<string, unknown>, @UploadedFiles() files: Files, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {

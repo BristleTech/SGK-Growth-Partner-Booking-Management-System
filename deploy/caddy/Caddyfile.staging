@@ -1,0 +1,76 @@
+# Phase 13 — STAGING edge (growthpartner-staging.shrigurukeshavprojects.com once DNS points at the staging VPS).
+# HTTPS with automatic certificates, an access gate for testers, no search-engine indexing, no client-supplied
+# X-Forwarded-For (Caddy replaces it with the real visitor address; no trusted_proxies are configured).
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Registration uploads: profile picture + up to 4 KYC files. The API enforces the approved 5 MB per file (hard
+	# ceiling 10 MB × 5 files) with its own messages; only requests larger than anything the API accepts stop here.
+	request_body {
+		max_size 60MB
+	}
+
+	# Baseline security headers as DEFAULTS only ("?" = set when the response has none). The website and the API set
+	# their own, stricter-per-page values that must win: camera=(self) for Reception → Scan QR pass, no-referrer on the
+	# QR-pass pages, X-Frame-Options SAMEORIGIN so the admin KYC viewer can frame its files. A plain set here would
+	# replace them (header operations are deferred because of "-Server") and break all three.
+	header {
+		-Server
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		?X-Content-Type-Options "nosniff"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?X-Frame-Options "DENY"
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	# Search engines: nothing on staging may be indexed.
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+" 200
+	}
+
+	# Uptime monitors reach the health check without the tester password (it reveals only up/down).
+	handle /api/v1/health {
+		reverse_proxy 127.0.0.1:{$WEB_PORT}
+	}
+
+	# Everything else: staging testers only (bcrypt hash made with `caddy hash-password`).
+	handle {
+		basic_auth {
+			{$STAGING_GATE_USER} {$STAGING_GATE_HASH}
+		}
+		reverse_proxy 127.0.0.1:{$WEB_PORT}
+	}
+
+	# Errors produced by Caddy itself (e.g. 401 from the access gate) get the same header rules.
+	handle_errors {
+		header {
+			-Server
+			X-Robots-Tag "noindex, nofollow, noarchive"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			X-Frame-Options "DENY"
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
+		respond "{err.status_code} {err.status_text}"
+	}
+
+	# Access log on stdout (rotated by Docker). Cookies and Authorization are redacted by Caddy by default; QR-pass
+	# links (/p/…), signed file links (/api/v1/files/…) and every query string (search terms, mobiles) are redacted
+	# here — TS §37 "never log … signed storage URLs, tokens".
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "(/p/|/api/v1/files/)[^?]*|(\?).*" "${1}${2}REDACTED"
+				request>headers>Referer delete
+			}
+		}
+	}
+}
