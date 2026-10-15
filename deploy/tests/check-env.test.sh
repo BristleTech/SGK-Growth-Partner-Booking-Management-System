@@ -31,7 +31,16 @@ expect_refused() { # <name> <message fragment>
 
 echo "check-env.sh — production"
 fresh; expect_ok "complete production env file is accepted"
-fresh; touch "$D/env/staging.env"; expect_refused "staging env file on the same server" "must run on separate servers"
+fresh; touch "$D/env/staging.env"; expect_refused "staging env file in the same checkout" "need separate checkouts"
+fresh; set_kv REDIS_PORT 5433; expect_refused "two services on one port" "must all differ"
+if command -v ss >/dev/null && docker info >/dev/null 2>&1 && command -v python3 >/dev/null; then
+  fresh; set_kv WEB_PORT 39100
+  python3 -c 'import socket,time; s=socket.socket(); s.bind(("127.0.0.1",39100)); s.listen(); time.sleep(20)' & LP=$!; sleep 1
+  expect_refused "port already used by another service (e.g. staging)" "WEB_PORT 39100 is already in use"
+  kill "$LP" 2>/dev/null || true
+else echo "  SKIP  port-in-use check (needs ss, docker, python3)"; fi
+fresh; set_kv BACKUP_OFFSITE_TARGET DEFERRED; expect_ok "off-server copy deferred by the owner (warning only)"
+out="$(run 2>&1 || true)"; grep -q "WARNING: off-server backup copy is DEFERRED" <<<"$out" && ok "deferral prints a warning" || bad "deferral warning missing"
 fresh; set_kv SITE_ADDRESS growthpartner-staging.example.test; set_kv PUBLIC_WEB_URL https://growthpartner-staging.example.test
 expect_refused "staging hostname" "production SITE_ADDRESS must not be a staging hostname"
 fresh; set_kv POSTGRES_DB sgk_staging; expect_refused "staging database name" "production POSTGRES_DB must not contain 'staging'"

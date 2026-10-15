@@ -1,0 +1,94 @@
+# SHARED EDGE for one VPS that runs BOTH staging and production (srv2050532).
+# Only one process can own the public ports 80/443, so this single Caddy serves both hostnames, each proxied to its
+# own, separate application instance on 127.0.0.1 (separate ports, databases, secrets, storage and backups).
+#   staging    → 127.0.0.1:{$STAGING_WEB_PORT}    (tester gate, noindex — identical rules to caddy/Caddyfile.staging)
+#   production → 127.0.0.1:{$PRODUCTION_WEB_PORT} (public, no gate — identical rules to caddy/Caddyfile.production)
+# HTTPS with automatic certificates; HTTP redirects to HTTPS. No trusted_proxies: Caddy replaces any client-supplied
+# X-Forwarded-For with the real visitor address. Managed by deploy/scripts/edge.sh (never start a per-environment
+# "edge" profile Caddy on this server as well: it would compete for ports 80/443).
+{
+	email {$ACME_EMAIL}
+}
+
+# Shared by both sites. Security headers are DEFAULTS only ("?"): the website and the API set stricter per-page values
+# that must win (camera=(self) on Scan QR pass, no-referrer on QR pages, SAMEORIGIN for the admin KYC viewer).
+(app_defaults) {
+	encode zstd gzip
+	request_body {
+		max_size 60MB
+	}
+	header {
+		-Server
+		?X-Content-Type-Options "nosniff"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?X-Frame-Options "DENY"
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+	# QR-pass links, signed file links and every query string are redacted; Referer is dropped (TS §37).
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "(/p/|/api/v1/files/)[^?]*|(\?).*" "${1}${2}REDACTED"
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
+(error_headers) {
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+}
+
+# ---------------------------------------------------------------- PRODUCTION (public)
+{$PRODUCTION_SITE_ADDRESS} {
+	import app_defaults
+	handle {
+		reverse_proxy 127.0.0.1:{$PRODUCTION_WEB_PORT}
+	}
+	handle_errors {
+		import error_headers
+		respond "{err.status_code} {err.status_text}"
+	}
+}
+
+# OPTIONAL — www redirect for production. Enable only after DNS has an A record for www.<production site>: remove the
+# leading "# " from the four lines below, then `deploy/scripts/edge.sh reload`.
+# www.{$PRODUCTION_SITE_ADDRESS} {
+# 	header -Server
+# 	redir https://{$PRODUCTION_SITE_ADDRESS}{uri} permanent
+# }
+
+# ---------------------------------------------------------------- STAGING (testers only)
+{$STAGING_SITE_ADDRESS} {
+	import app_defaults
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+" 200
+	}
+	# Uptime monitors reach the health check without the tester password (it reveals only up/down).
+	handle /api/v1/health {
+		reverse_proxy 127.0.0.1:{$STAGING_WEB_PORT}
+	}
+	handle {
+		basic_auth {
+			{$STAGING_GATE_USER} {$STAGING_GATE_HASH}
+		}
+		reverse_proxy 127.0.0.1:{$STAGING_WEB_PORT}
+	}
+	handle_errors {
+		import error_headers
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		respond "{err.status_code} {err.status_text}"
+	}
+}

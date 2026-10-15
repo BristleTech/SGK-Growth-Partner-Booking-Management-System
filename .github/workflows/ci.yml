@@ -152,6 +152,8 @@ jobs:
               -e STAGING_GATE_USER=u -e STAGING_GATE_HASH="$H" \
               -v "$PWD/deploy/caddy/Caddyfile.$f:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           done
+      - name: Shared edge for a VPS running staging and production (routing, gate, headers, HTTPS redirect)
+        run: deploy/tests/edge.test.sh caddy:2
       - name: Deploy script (build, migrate, start, smoke test incl. real ClamAV EICAR detection)
         run: deploy/scripts/deploy.sh staging
       - name: Failure drills (Redis, PostgreSQL)

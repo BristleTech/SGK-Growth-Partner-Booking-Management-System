@@ -45,7 +45,7 @@ Only Caddy listens publicly. `smoke-test.sh` fails if the web, API, PostgreSQL o
 
 ## 3. Server prerequisites (staging VPS)
 
-- A **separate** Hostinger VPS (KVM) for staging; production later on its own VPS. Indian data-centre region if offered.
+- Hostinger VPS srv2050532 runs staging and production side by side (separate Compose projects, ports and data; shared HTTPS edge: `deploy/edge`).
   Suggested minimum for staging: 2 vCPU, 8 GB RAM, 100 GB disk (images build on the server).
 - Ubuntu 24.04 LTS, automatic security updates, time sync (`timedatectl`), SSH keys only, no root SSH login.
 - Docker Engine 25 or newer with the Compose plugin (`docker compose version`), BuildKit (default).
@@ -63,7 +63,7 @@ server that holds the other's env file or containers.
 
 | | Staging | Production |
 |---|---|---|
-| Server | own VPS | own VPS |
+| Server | srv2050532 (ports 3000/4000/5432/6379/3310) | srv2050532 (ports 3100/4100/5433/6380/3311) |
 | Hostname | growthpartner-staging.shrigurukeshavprojects.com | growthpartner.shrigurukeshavprojects.com |
 | Env file | `deploy/env/staging.env` (on staging VPS only) | `deploy/env/production.env` (on production VPS only) |
 | Database | `sgk_staging` | `sgk_production` |

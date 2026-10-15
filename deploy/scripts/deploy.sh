@@ -13,6 +13,9 @@ EDGE=0; SKIP_BACKUP=0
 for a in "$@"; do case "$a" in --edge) EDGE=1;; --skip-backup) SKIP_BACKUP=1;; *) die "unknown option $a";; esac; done
 
 [ -n "${SGK_SKIP_ENV_CHECK:-}" ] || "$DEPLOY_DIR/scripts/check-env.sh" "$ENV_NAME"
+if [ "$EDGE" = 1 ] && docker ps -q --filter label=com.docker.compose.project=sgk-edge | grep -q .; then
+  die "this VPS uses the shared edge (deploy/scripts/edge.sh): deploy without --edge"
+fi
 [ -z "$(git -C "$REPO_DIR" status --porcelain --untracked-files=no)" ] || die "the repository has uncommitted changes; deploy only committed code"
 IMAGE_TAG="$(current_tag)"; export IMAGE_TAG
 say "deploying $(git -C "$REPO_DIR" log -1 --format='%h %s') to $APP_ENV as image tag $IMAGE_TAG"

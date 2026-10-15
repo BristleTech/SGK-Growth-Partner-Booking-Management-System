@@ -44,19 +44,35 @@ for v in NOTIFY_SMS_DRIVER NOTIFY_WHATSAPP_DRIVER NOTIFY_EMAIL_DRIVER; do [ "${!
 [ -n "${BACKUP_DIR:-}" ] || p "BACKUP_DIR is required"
 [ -n "${BACKUP_PASSPHRASE_FILE:-}" ] || p "BACKUP_PASSPHRASE_FILE is required"
 
-# Isolation: staging and production never share a server, database, backups or secrets.
+# Isolation: staging and production may share one VPS, but never a checkout, env file, database, Redis, scanner,
+# storage volume, port, secret or backup folder. (Docker Compose keeps containers, networks and volumes apart per
+# project: sgk-staging_* / sgk-production_*.)
 other="$([ "${APP_ENV:-}" = production ] && echo staging || echo production)"
-[ ! -e "$DEPLOY_DIR/env/$other.env" ] || p "deploy/env/$other.env exists on this server: $APP_ENV and $other must run on separate servers"
-if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
-  [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=sgk-$other")" ] || p "sgk-$other containers exist on this server: $APP_ENV and $other must run on separate servers"
+[ ! -e "$DEPLOY_DIR/env/$other.env" ] || p "deploy/env/$other.env is in this checkout: $APP_ENV and $other need separate checkouts (e.g. /opt/sgk-$APP_ENV/app)"
+ports=("${WEB_PORT:-}" "${API_PORT:-}" "${POSTGRES_PORT:-}" "${REDIS_PORT:-}" "${CLAMAV_PORT:-3310}")
+[ "$(printf '%s\n' "${ports[@]}" | sort -u | wc -l)" = 5 ] || p "WEB_PORT, API_PORT, POSTGRES_PORT, REDIS_PORT and CLAMAV_PORT must all differ"
+# A port already in use on this server must belong to this environment's own containers (re-deploy), never to the other's.
+if command -v ss >/dev/null && command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+  own_running() { docker ps -q --filter "label=com.docker.compose.project=sgk-$APP_ENV" --filter "label=com.docker.compose.service=$1" | grep -q .; }
+  for pair in "WEB_PORT:web" "API_PORT:api" "POSTGRES_PORT:postgres" "REDIS_PORT:redis" "CLAMAV_PORT:clamav"; do
+    v="${pair%%:*}"; svc="${pair#*:}"; port="${!v:-}"; [ "$v" = CLAMAV_PORT ] && port="${CLAMAV_PORT:-3310}"
+    [ -n "$(ss -Hltn "sport = :$port" 2>/dev/null)" ] || continue
+    owner="$(docker ps --filter "publish=$port" --format '{{.Label "com.docker.compose.project"}}' | head -1)"
+    if [ -n "$owner" ]; then [ "$owner" = "sgk-$APP_ENV" ] || p "$v $port is already used by ${owner}: choose a free port"
+    else own_running "$svc" || p "$v $port is already in use on this server by something else: choose a free port"; fi
+  done
 fi
 if [ "${APP_ENV:-}" = "production" ]; then
   [[ "${SITE_ADDRESS:-}" != *staging* ]] || p "production SITE_ADDRESS must not be a staging hostname"
   [[ "${POSTGRES_DB:-}" != *staging* ]] || p "production POSTGRES_DB must not contain 'staging'"
   [[ "${BACKUP_DIR:-}${BACKUP_PASSPHRASE_FILE:-}" != *staging* ]] || p "production backups must not use staging paths"
   [ -z "${STAGING_GATE_USER:-}${STAGING_GATE_HASH:-}" ] || p "STAGING_GATE_USER / STAGING_GATE_HASH must be empty in production"
-  [[ "${BACKUP_OFFSITE_TARGET:-}" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:/[A-Za-z0-9._/-]+$ ]] || p "BACKUP_OFFSITE_TARGET must be user@host:/path (off-server backup copy)"
-  [ -n "${BACKUP_OFFSITE_SSH_KEY:-}" ] && [ -n "${BACKUP_OFFSITE_KNOWN_HOSTS:-}" ] || p "BACKUP_OFFSITE_SSH_KEY and BACKUP_OFFSITE_KNOWN_HOSTS are required in production"
+  if [ "${BACKUP_OFFSITE_TARGET:-}" = DEFERRED ]; then
+    echo "WARNING: off-server backup copy is DEFERRED (owner decision): backups stay on this VPS only until it is configured" >&2
+  else
+    [[ "${BACKUP_OFFSITE_TARGET:-}" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:/[A-Za-z0-9._/-]+$ ]] || p "BACKUP_OFFSITE_TARGET must be user@host:/path (off-server backup copy), or DEFERRED"
+    [ -n "${BACKUP_OFFSITE_SSH_KEY:-}" ] && [ -n "${BACKUP_OFFSITE_KNOWN_HOSTS:-}" ] || p "BACKUP_OFFSITE_SSH_KEY and BACKUP_OFFSITE_KNOWN_HOSTS are required in production"
+  fi
 fi
 if [ "${APP_ENV:-}" = "staging" ]; then
   [[ "${SITE_ADDRESS:-}" == *staging* ]] || p "staging SITE_ADDRESS must be the staging hostname"

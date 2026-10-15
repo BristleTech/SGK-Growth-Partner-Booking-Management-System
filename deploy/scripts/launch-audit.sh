@@ -33,6 +33,8 @@ g() { git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" "$@"; }
 docker_ok=0; docker info >/dev/null 2>&1 && docker_ok=1
 is_root=0; [ "$(id -u)" = 0 ] && is_root=1
 svc_id() { dc ps -q "$1" 2>/dev/null; }
+# Shared VPS: the public edge may be the shared Caddy (deploy/edge, project sgk-edge) instead of this environment's own.
+edge_id() { docker ps -q --filter label=com.docker.compose.project=sgk-edge --filter label=com.docker.compose.service=caddy 2>/dev/null; }
 # Read-only SQL inside the PostgreSQL container (its own credentials stay inside the container; the session refuses writes).
 in_pg() {
   local id; id="$(svc_id postgres)"; [ -n "$id" ] || return 1
@@ -68,6 +70,9 @@ if [ -f "$REPO_DIR/apps/api/src/security/rate-limit.ts" ]; then pass "request li
 echo "2. Services"
 [ "$docker_ok" = 1 ] || skip "cannot reach Docker as $(id -un): container, database, Redis and log checks below are skipped (run with sudo)"
 for s in postgres redis clamav api worker web caddy; do
+  if [ "$s" = caddy ] && [ "$docker_ok" = 1 ] && [ -z "$(svc_id caddy)" ] && [ -n "$(edge_id)" ]; then
+    pass "caddy: shared edge (sgk-edge) is running and serves this environment"; continue
+  fi
   [ "$docker_ok" = 1 ] || break
   id="$(svc_id "$s")"
   if [ -z "$id" ]; then fail "$s is not running"; continue; fi
@@ -97,10 +102,12 @@ elif [ "$is_root" = 1 ]; then
 else skip "firewall state needs root (run with sudo)"; fi
 
 echo "4. Edge (Caddy) and HTTPS"
-CF="$DEPLOY_DIR/caddy/Caddyfile.$ENV_NAME"
+CF="$DEPLOY_DIR/caddy/Caddyfile.$ENV_NAME"; SHARED_EDGE=0
+if [ "$docker_ok" = 1 ] && [ -n "$(edge_id)" ] && [ -f "$DEPLOY_DIR/edge/Caddyfile" ]; then CF="$DEPLOY_DIR/edge/Caddyfile"; SHARED_EDGE=1; info "public edge: shared Caddy (deploy/edge/Caddyfile)"; fi
 if grep -qE '^[^#]*trusted_proxies' "$CF"; then fail "Caddyfile sets trusted_proxies: visitors could forge their address"; else pass "Caddyfile trusts no proxy (a visitor's own X-Forwarded-For is replaced)"; fi
-if [ "$ENV_NAME" = staging ]; then grep -q basic_auth "$CF" && pass "staging access gate (basic_auth) configured" || fail "staging access gate missing from the Caddyfile"; fi
-if [ "$ENV_NAME" = production ]; then grep -qE '^[^#]*basic_auth' "$CF" && fail "production Caddyfile has an access gate" || pass "production Caddyfile has no access gate"; fi
+# (shared edge: the gate is checked over HTTPS below — staging 401, production pages 200)
+if [ "$ENV_NAME" = staging ] && [ "$SHARED_EDGE" = 0 ]; then grep -q basic_auth "$CF" && pass "staging access gate (basic_auth) configured" || fail "staging access gate missing from the Caddyfile"; fi
+if [ "$ENV_NAME" = production ] && [ "$SHARED_EDGE" = 0 ]; then grep -qE '^[^#]*basic_auth' "$CF" && fail "production Caddyfile has an access gate" || pass "production Caddyfile has no access gate"; fi
 health_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$SITE/api/v1/health")"
 [ "$health_code" = 200 ] && pass "public health over HTTPS: 200" || fail "public health over HTTPS: $health_code"
 if [ "$ENV_NAME" = staging ]; then

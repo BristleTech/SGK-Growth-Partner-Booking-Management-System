@@ -1,0 +1,29 @@
+# Shared HTTPS edge for a VPS running both staging and production. Run only through deploy/scripts/edge.sh.
+# The whole deploy/edge folder is mounted (not the single file), so `edge.sh reload` always sees the current Caddyfile.
+name: sgk-edge
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2}
+    restart: unless-stopped
+    network_mode: host
+    command: ["caddy", "run", "--config", "/etc/caddy/edge/Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?}
+      PRODUCTION_SITE_ADDRESS: ${PRODUCTION_SITE_ADDRESS:?}
+      PRODUCTION_WEB_PORT: ${PRODUCTION_WEB_PORT:?}
+      STAGING_SITE_ADDRESS: ${STAGING_SITE_ADDRESS:?}
+      STAGING_WEB_PORT: ${STAGING_WEB_PORT:?}
+      STAGING_GATE_USER: ${STAGING_GATE_USER:?}
+      STAGING_GATE_HASH: ${STAGING_GATE_HASH:?}
+    volumes:
+      - ./:/etc/caddy/edge:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  caddydata:
+  caddyconfig:
