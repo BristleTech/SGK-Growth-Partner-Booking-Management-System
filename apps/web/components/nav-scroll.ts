@@ -10,13 +10,18 @@ import { useEffect, useRef } from 'react';
 export function useActiveLinkInView(path: string | null, ready: boolean) {
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
+    // Where this hook last left the menu. If the person (or anything else) has scrolled the menu since then, the later
+    // re-checks (fonts loaded, resize) leave it alone instead of snapping it back under their finger or cursor.
+    let lastSet: number | null = null;
     const reveal = () => {
       const el = nav.current;
       if (!el || el.scrollWidth <= el.clientWidth) return;
+      if (lastSet !== null && Math.abs(el.scrollLeft - lastSet) > 1) return;
       const on = el.querySelector<HTMLElement>('a.on');
       if (!on) return;
       const left = on.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft;
       if (left < el.scrollLeft || left + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, left - 16);
+      lastSet = el.scrollLeft;
     };
     reveal();
     let live = true;
