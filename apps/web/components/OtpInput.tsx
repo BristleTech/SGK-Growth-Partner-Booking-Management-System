@@ -71,10 +71,15 @@ export function OtpInput({ value, onChange, label }: { value: string; onChange: 
             if (v && i < 5) focus(i + 1);
           }}
           onKeyDown={(e) => {
-            // Backspace in an empty box clears the box before it and moves there.
-            if (e.key === 'Backspace' && !digits[i] && i > 0) {
+            if (e.key !== 'Backspace') return;
+            // Handled here rather than left to the browser: Safari can put the cursor before the digit after a tap,
+            // and then a native backspace deletes nothing.
+            if (digits[i]) {
               e.preventDefault();
-              set(i - 1, '');
+              set(i, ''); // backspace in a filled box clears it
+            } else if (i > 0) {
+              e.preventDefault();
+              set(i - 1, ''); // in an empty box: clears the box before it and moves there
               focus(i - 1);
             }
           }}

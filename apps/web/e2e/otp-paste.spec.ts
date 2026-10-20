@@ -24,13 +24,17 @@ async function expectCode(page: Page, code: string): Promise<void> {
   for (let i = 0; i < 6; i++) await expect(box(page, i + 1), `digit ${i + 1}`).toHaveValue(code[i] ?? '');
 }
 
-/** A paste as the browser delivers it (the same event a long-press "Paste" or Ctrl/Cmd+V produces). */
+/**
+ * A paste as the browser delivers it (the event a long-press "Paste" or Ctrl/Cmd+V produces), with the pasted text in
+ * clipboardData. Built as a plain event with clipboardData attached, because Firefox and Safari ignore clipboardData
+ * passed to the ClipboardEvent constructor in scripts (real pastes always carry it).
+ */
 async function paste(page: Page, n: number, text: string): Promise<void> {
   await box(page, n).focus();
   await box(page, n).evaluate((el, t) => {
-    const data = new DataTransfer();
-    data.setData('text/plain', t);
-    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: { types: ['text/plain'], getData: (type: string) => (type.startsWith('text') ? t : '') } });
+    el.dispatchEvent(event);
   }, text);
 }
 
