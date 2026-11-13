@@ -34,6 +34,7 @@ const MATRIX: Array<[string, string, string, Role[]]> = [
   ['POST', '/api/v1/auth/staff/login', '/api/v1/auth/staff/login', ALL],
   ['POST', '/api/v1/auth/staff/second-factor/setup', '/api/v1/auth/staff/second-factor/setup', []], // only for a password-verified staff session awaiting 2FA
   ['POST', '/api/v1/auth/staff/second-factor', '/api/v1/auth/staff/second-factor', []],
+  ['POST', '/api/v1/auth/staff/change-password', '/api/v1/auth/staff/change-password', ['ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM']],
   ['POST', '/api/v1/auth/refresh', '/api/v1/auth/refresh', SIGNED_IN],
   ['POST', '/api/v1/auth/logout', '/api/v1/auth/logout', SIGNED_IN],
   ['GET', '/api/v1/auth/me', '/api/v1/auth/me', SIGNED_IN],
@@ -145,7 +146,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(93);
+    expect(routes).toHaveLength(94);
   });
 
   const results: string[] = [];

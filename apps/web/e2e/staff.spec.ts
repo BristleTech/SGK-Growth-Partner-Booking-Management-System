@@ -87,3 +87,43 @@ test('Admin creates an MD account; the MD sets up the authenticator; Admin edits
   await row(admin, MD.name).getByRole('button', { name: `Activate ${MD.name}` }).click();
   await expect(row(admin, MD.name)).toContainText('Active');
 });
+
+test('A staff member changes their own password from the top bar', async ({ browser }) => {
+  const R = { name: `E2E Reception ${RUN}`, email: `e2e.staff.rc.${RUN}@sgk.test`, password: `E2E-staff-rc-${RUN}`, next: `E2E-new-rc-${RUN}` };
+  const admin = await adminLogin(browser);
+  await admin.goto('/admin/staff');
+  await admin.getByLabel('Full name').last().fill(R.name);
+  await admin.getByLabel('Work email (used to sign in)').fill(R.email);
+  await admin.getByLabel('Role').last().selectOption('RECEPTION');
+  await admin.getByLabel('Password').fill(R.password);
+  await admin.getByRole('button', { name: 'Create account' }).click();
+  await expect(admin.getByRole('status')).toContainText(`${R.name} (Reception) can now sign in`);
+
+  const rc = await (await browser.newContext()).newPage();
+  const login = async (password: string) => {
+    await rc.goto('/staff/login');
+    await rc.getByLabel('Email').fill(R.email);
+    await rc.getByLabel('Password').fill(password);
+    await rc.getByRole('button', { name: 'Log in' }).click();
+  };
+  await login(R.password);
+  await expect(rc).toHaveURL(/\/reception/);
+  await rc.getByRole('link', { name: 'Change password' }).click();
+  await expect(rc.getByRole('heading', { level: 1, name: 'Change password' })).toBeVisible();
+
+  await rc.getByLabel('Current password').fill('not-the-password');
+  await rc.getByLabel('New password', { exact: true }).fill(R.next);
+  await rc.getByLabel('New password again').fill(R.next);
+  await rc.getByRole('button', { name: 'Change password' }).click();
+  await expect(rc.getByText('Your current password is incorrect')).toBeVisible();
+
+  await rc.getByLabel('Current password').fill(R.password);
+  await rc.getByRole('button', { name: 'Change password' }).click();
+  await expect(rc.getByRole('heading', { level: 1, name: 'Password changed' })).toBeVisible();
+
+  await rc.context().clearCookies();
+  await login(R.password);
+  await expect(rc.getByText('The email or password is incorrect.')).toBeVisible();
+  await login(R.next);
+  await expect(rc).toHaveURL(/\/reception/);
+});

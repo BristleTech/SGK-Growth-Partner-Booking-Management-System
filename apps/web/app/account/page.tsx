@@ -67,6 +67,7 @@ export default function Account() {
           <div className="banner banner-info">No screens are assigned to your role. Please contact SGK admin.</div>
         )}
         {who.permissions.includes('checkin.create') && <Link className="btn btn-outline" href="/scan">Scan QR pass</Link>}
+        <Link className="btn btn-outline" href="/staff/change-password">Change password</Link>
         <button className="btn btn-outline" onClick={logout}>Log out</button>
       </AuthCard>
     );

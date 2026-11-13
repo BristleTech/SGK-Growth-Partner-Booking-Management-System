@@ -7,11 +7,12 @@ import { AuditService } from '../audit/audit.service';
 import { AuthContext, RequestMeta } from './auth-context';
 import { COOKIE, clearAuthCookies, setSecondFactorCookie, setSessionCookies } from './cookies';
 import { GpAuthService } from './gp-auth.service';
-import { Auth, AuthGuard, Meta, assertCsrf } from './guards';
+import { Auth, AuthGuard, Meta, RequireActor, assertCsrf } from './guards';
 import { IssuedSession, SessionService } from './session.service';
 import { StaffAuthService, StaffLoginResult } from './staff-auth.service';
 import { RateLimitGuard, RateLimited } from '../security/rate-limit';
 import { SECOND_FACTOR_TOKEN_SECONDS } from './tokens';
+import { ApiError } from '../errors/api-error';
 
 /** Schema V1.2 §20.1 plus GET /auth/me (P2-7) and the authenticator set-up step (C11). */
 @Controller('auth')
@@ -79,6 +80,16 @@ export class AuthController {
   @HttpCode(200)
   async secondFactor(@Req() req: Request, @Body() body: { code?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
     return this.staffResponse(res, await this.staff.verifySecondFactor(req.cookies?.[COOKIE.secondFactor], body?.code, meta));
+  }
+
+  @Post('staff/change-password')
+  @UseGuards(RateLimitGuard, AuthGuard)
+  @RateLimited('staff-change-password')
+  @RequireActor('STAFF')
+  @HttpCode(204)
+  async changeStaffPassword(@Auth() auth: AuthContext, @Body() body: { currentPassword?: unknown; newPassword?: unknown }, @Meta() meta: RequestMeta): Promise<void> {
+    if (auth.actorType !== 'STAFF') throw new ApiError('FORBIDDEN');
+    await this.staff.changePassword(auth.staffId, auth.sessionId, body?.currentPassword, body?.newPassword, meta);
   }
 
   @Post('refresh')

@@ -59,6 +59,7 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
           {/* N19: Reception has no notification bell in Phase 9 */}
           {me.role !== 'RECEPTION' && <NotificationBell allHref="/admin/inbox" panel active={path?.startsWith('/admin/inbox')} />}
           <span className="who">{me.fullName}</span>
+          <Link className="btn btn-sm" href="/staff/change-password">Change password</Link>
           <button className="btn btn-sm" onClick={logout}>Log out</button>
         </div>
       </header>

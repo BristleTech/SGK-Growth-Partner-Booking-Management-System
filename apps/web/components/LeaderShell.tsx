@@ -31,6 +31,7 @@ export function LeaderShell({ children }: { children: (me: Staff) => ReactNode }
         <div className="bar-actions">
           <NotificationBell allHref="/leader/notifications" panel />
           <span className="who">{me.fullName} · {me.role}</span>
+          <Link className="btn btn-sm" href="/staff/change-password">Change password</Link>
           <button className="btn btn-sm" onClick={logout}>Log out</button>
         </div>
       </header>
