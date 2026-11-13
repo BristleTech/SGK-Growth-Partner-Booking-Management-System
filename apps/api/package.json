@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest --runInBand",
     "create-first-admin": "ts-node scripts/create-first-admin.ts",
+    "reset-staff-password": "ts-node scripts/reset-staff-password.ts",
     "create-test-partner": "ts-node scripts/create-test-partner.ts",
     "start:worker": "node dist/src/worker.js",
     "start:worker:dev": "ts-node src/worker.ts",
