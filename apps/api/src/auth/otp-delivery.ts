@@ -3,11 +3,14 @@ import { Inject, Injectable, Logger, OnApplicationShutdown } from '@nestjs/commo
 import { createTransport, Transporter } from 'nodemailer';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 
-/** Where a code goes. `email` is the partner's verified address (login) or the address being registered. */
+/**
+ * Where a code goes. `email` is the partner's verified address (login), the address being registered, or a staff
+ * member's sign-in address (password reset). `mobileE164` is the test-outbox key (for staff: the lower-cased email).
+ */
 export interface OtpDestination {
   mobileE164: string;
   email: string;
-  purpose: 'GP_LOGIN' | 'GP_REGISTRATION';
+  purpose: 'GP_LOGIN' | 'GP_REGISTRATION' | 'STAFF_PASSWORD_RESET';
 }
 
 /** A delivery failure reduced to a safe category: never the SMTP server's text, the address, the code or credentials. */
@@ -40,6 +43,7 @@ export function maskEmail(email: string): string {
 }
 
 export const OTP_EMAIL_SUBJECT = 'Your SGK Growth Partner one-time code';
+export const STAFF_RESET_EMAIL_SUBJECT = 'Your SGK staff password reset code';
 
 /**
  * The code lifetime as written in the email. It comes from the same setting that sets the challenge's expires_at
@@ -56,7 +60,9 @@ export function otpLifetimeText(ttlSeconds: number): string {
 export function otpEmailBody(code: string, purpose: OtpDestination['purpose'], ttlSeconds: number): string {
   const intro = purpose === 'GP_REGISTRATION'
     ? 'Use this one-time code to finish your SGK Growth Partner registration:'
-    : 'Use this one-time code to log in to your SGK Growth Partner account:';
+    : purpose === 'STAFF_PASSWORD_RESET'
+      ? 'Use this one-time code to set a new password for your SGK staff account:'
+      : 'Use this one-time code to log in to your SGK Growth Partner account:';
   return [
     'Hello,',
     '',
@@ -67,7 +73,9 @@ export function otpEmailBody(code: string, purpose: OtpDestination['purpose'], t
     `The code expires in ${otpLifetimeText(ttlSeconds)} and can be used only once.`,
     'Do not share this code with anyone. SGK staff will never ask for it.',
     '',
-    'If you did not request this code, you can safely ignore this email.',
+    purpose === 'STAFF_PASSWORD_RESET'
+      ? 'If you did not ask to reset your password, ignore this email; your password stays the same.'
+      : 'If you did not request this code, you can safely ignore this email.',
     '',
     'Shri Gurukeshav Projects',
     'This is an automated email. Please do not reply.',
@@ -122,7 +130,7 @@ export class OtpDeliveryService implements OnApplicationShutdown {
     if (!isDeliverableEmail(to.email)) throw new OtpDeliveryError('INVALID_ADDRESS');
     if (this.config.otpDeliveryMode === 'email') {
       try {
-        await this.smtp().sendMail({ from: this.config.smtp!.from, to: to.email, subject: OTP_EMAIL_SUBJECT, text: otpEmailBody(code, to.purpose, ttlSeconds) });
+        await this.smtp().sendMail({ from: this.config.smtp!.from, to: to.email, subject: to.purpose === 'STAFF_PASSWORD_RESET' ? STAFF_RESET_EMAIL_SUBJECT : OTP_EMAIL_SUBJECT, text: otpEmailBody(code, to.purpose, ttlSeconds) });
       } catch (e) {
         throw e instanceof OtpDeliveryError ? e : new OtpDeliveryError(deliveryFailureCategory(e));
       }

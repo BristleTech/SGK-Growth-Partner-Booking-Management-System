@@ -1,5 +1,6 @@
 'use client';
 import { FormEvent, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { safeNext } from '../../../lib/safe-next';
@@ -71,6 +72,7 @@ function StaffLogin() {
         <button className="btn btn-primary" type="submit" disabled={busy}>
           Log in
         </button>
+        <Link className="link" href="/staff/forgot-password">Forgot password?</Link>
       </form>
     </AuthCard>
   );

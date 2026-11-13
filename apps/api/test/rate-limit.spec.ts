@@ -58,6 +58,8 @@ describe('Pre-launch — request limits (Redis-backed, spoof-resistant)', () => 
       'staff-login': [{ dimension: 'ip', limit: 20, windowSeconds: 900 }, { dimension: 'email', limit: 10, windowSeconds: 900 }],
       'staff-second-factor': [{ dimension: 'ip', limit: 20, windowSeconds: 900 }],
       'staff-change-password': [{ dimension: 'ip', limit: 10, windowSeconds: 900 }],
+      'staff-password-reset-request': [{ dimension: 'ip', limit: 10, windowSeconds: 900 }, { dimension: 'email', limit: 5, windowSeconds: 3600 }],
+      'staff-password-reset': [{ dimension: 'ip', limit: 20, windowSeconds: 900 }],
       'session-refresh': [{ dimension: 'ip', limit: 300, windowSeconds: 900 }],
     });
   });
