@@ -120,7 +120,7 @@ jobs:
     # test with Redis and PostgreSQL failure drills → first Admin → encrypted backup + verify. No deployment anywhere;
     # Caddy (HTTPS) is only validated, not started (no public domain here).
     name: deploy kit (images + staging scripts)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # PostgreSQL 16 (backup verification) is in this release; ubuntu-latest moved to 26.04 without it
     needs: test
     steps:
       - uses: actions/checkout@v4
