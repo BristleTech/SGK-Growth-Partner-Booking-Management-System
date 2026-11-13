@@ -6,7 +6,7 @@ import { ApiError } from '../errors/api-error';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { RequestMeta } from './auth-context';
-import { burnPasswordCheck, verifyPassword } from './password';
+import { burnPasswordCheck, checkPasswordPolicy, hashPassword, verifyPassword } from './password';
 import { IssuedSession, SessionService } from './session.service';
 import { SECOND_FACTOR_TOKEN_SECONDS, signToken, verifyToken } from './tokens';
 import { decryptSecret, encryptSecret, generateTotpSecret, otpauthUri, verifyTotp } from './totp';
@@ -41,7 +41,7 @@ export class StaffAuthService {
   }
 
   /** Counts a failed password or authenticator code; locks the account at the limit (P2-4). */
-  private async recordFailure(staff: { id: string; role: string }, meta: RequestMeta, reason: string): Promise<never> {
+  private async recordFailure(staff: { id: string; role: string }, meta: RequestMeta, reason: string, wrongError?: ApiError): Promise<never> {
     const s = await this.settings.auth();
     const { rows } = await this.pool.query<{ locked: boolean }>(
       `UPDATE identity.staff_users
@@ -57,7 +57,51 @@ export class StaffAuthService {
       throw new ApiError('ACCOUNT_LOCKED');
     }
     await this.audit.record({ ...base, action: 'LOGIN_FAILED', metadata: { channel: 'STAFF', reason } });
-    throw new ApiError(reason === 'WRONG_SECOND_FACTOR' ? 'OTP_INVALID' : 'INVALID_CREDENTIALS');
+    throw wrongError ?? new ApiError(reason === 'WRONG_SECOND_FACTOR' ? 'OTP_INVALID' : 'INVALID_CREDENTIALS');
+  }
+
+  /**
+   * A signed-in staff member changes their own password. The current password is required; a wrong one counts
+   * towards the same lockout as a wrong login. Every other session of this account is signed out.
+   */
+  async changePassword(staffId: string, sessionId: string, currentPassword: unknown, newPassword: unknown, meta: RequestMeta): Promise<void> {
+    const fields: Record<string, string> = {};
+    if (typeof currentPassword !== 'string' || !currentPassword) fields.currentPassword = 'Enter your current password';
+    const s = await this.settings.auth();
+    const policy = checkPasswordPolicy(newPassword, s.staffPasswordMinLength);
+    if (policy) fields.newPassword = policy;
+    else if (newPassword === currentPassword) fields.newPassword = 'Choose a password different from the current one';
+    if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
+
+    const staff = await this.loadStaff('u.id = $1', staffId);
+    if (!staff || !staff.is_active) throw new ApiError('UNAUTHENTICATED');
+    if (staff.locked_until && staff.locked_until > new Date()) throw new ApiError('ACCOUNT_LOCKED');
+    if (!(await verifyPassword(staff.password_hash, currentPassword as string))) {
+      return this.recordFailure(staff, meta, 'WRONG_PASSWORD', new ApiError('VALIDATION_FAILED', { fields: { currentPassword: 'Your current password is incorrect' } }));
+    }
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'UPDATE identity.staff_users SET password_hash = $2, failed_login_count = 0, updated_at = now() WHERE id = $1',
+        [staff.id, await hashPassword(newPassword as string)],
+      );
+      await client.query(
+        `UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'PASSWORD_CHANGED'
+          WHERE subject_type = 'STAFF' AND subject_id = $1 AND id <> $2 AND revoked_at IS NULL`,
+        [staff.id, sessionId],
+      );
+      await this.audit.record({
+        ...this.sec(meta), actorType: 'STAFF', actorId: staff.id, actorRole: staff.role, action: 'STAFF_PASSWORD_CHANGED',
+        entityType: 'staff_user', entityId: staff.id, metadata: { otherSessionsSignedOut: true },
+      }, client);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
   }
 
   private async startSession(staff: { id: string; role: string; full_name: string; email: string }, meta: RequestMeta, secondFactor: boolean): Promise<StaffLoginResult> {

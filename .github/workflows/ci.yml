@@ -5,9 +5,11 @@ on:
   push:
   pull_request:
 
+# Runners are pinned to Ubuntu 24.04: ubuntu-latest moved to 26.04, which has no postgresql-16 package and lacks
+# libraries the Playwright WebKit install needs.
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -40,7 +42,7 @@ jobs:
   e2e:
     # Phase 12 (T8 = C): 3 browsers x 4 approved viewports = 12 jobs, each with its own fresh database.
     name: e2e (${{ matrix.browser }} ${{ matrix.viewport }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: test
     strategy:
       fail-fast: false
@@ -120,7 +122,7 @@ jobs:
     # test with Redis and PostgreSQL failure drills → first Admin → encrypted backup + verify. No deployment anywhere;
     # Caddy (HTTPS) is only validated, not started (no public domain here).
     name: deploy kit (images + staging scripts)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: test
     steps:
       - uses: actions/checkout@v4

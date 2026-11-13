@@ -51,6 +51,8 @@ export const RATE_LIMIT_RULES = {
   ],
   /** Staff authenticator step and its set-up. */
   'staff-second-factor': [{ dimension: 'ip', limit: 20, windowSeconds: 15 * 60 }],
+  /** A signed-in staff member changing their own password. */
+  'staff-change-password': [{ dimension: 'ip', limit: 10, windowSeconds: 15 * 60 }],
   /** Session renewal (normal use renews about every 15 minutes per open tab). */
   'session-refresh': [{ dimension: 'ip', limit: 300, windowSeconds: 15 * 60 }],
 } satisfies Record<string, RateLimit[]>;

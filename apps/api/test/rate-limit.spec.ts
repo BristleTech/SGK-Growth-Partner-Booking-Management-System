@@ -57,6 +57,7 @@ describe('Pre-launch — request limits (Redis-backed, spoof-resistant)', () => 
       'registration-submit': [{ dimension: 'ip', limit: 10, windowSeconds: 3600 }],
       'staff-login': [{ dimension: 'ip', limit: 20, windowSeconds: 900 }, { dimension: 'email', limit: 10, windowSeconds: 900 }],
       'staff-second-factor': [{ dimension: 'ip', limit: 20, windowSeconds: 900 }],
+      'staff-change-password': [{ dimension: 'ip', limit: 10, windowSeconds: 900 }],
       'session-refresh': [{ dimension: 'ip', limit: 300, windowSeconds: 900 }],
     });
   });

@@ -41,6 +41,8 @@ Tests always rebuild the separate `sgk_test` database; they never touch `sgk_dev
 ```bash
 # one-time: the first Admin (password is read from the environment, minimum 12 characters)
 FIRST_ADMIN_PASSWORD='...' npm run create-first-admin --workspace apps/api -- --name "Full Name" --email admin@example.com
+# forgotten staff password (run on the server; add --reset-authenticator if the phone app was lost too)
+NEW_STAFF_PASSWORD='...' npm run reset-staff-password --workspace apps/api -- --email admin@example.com
 # development/test only: a test Growth Partner, until registration exists (Phase 3)
 npm run create-test-partner --workspace apps/api -- --mobile 9876543210 --name "Test Partner" --active
 ```
