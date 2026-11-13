@@ -10,6 +10,7 @@ import { GpAuthService } from './gp-auth.service';
 import { Auth, AuthGuard, Meta, RequireActor, assertCsrf } from './guards';
 import { IssuedSession, SessionService } from './session.service';
 import { StaffAuthService, StaffLoginResult } from './staff-auth.service';
+import { StaffPasswordResetService } from './staff-password-reset.service';
 import { RateLimitGuard, RateLimited } from '../security/rate-limit';
 import { SECOND_FACTOR_TOKEN_SECONDS } from './tokens';
 import { ApiError } from '../errors/api-error';
@@ -22,6 +23,7 @@ export class AuthController {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly gp: GpAuthService,
     private readonly staff: StaffAuthService,
+    private readonly staffReset: StaffPasswordResetService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
   ) {}
@@ -80,6 +82,24 @@ export class AuthController {
   @HttpCode(200)
   async secondFactor(@Req() req: Request, @Body() body: { code?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
     return this.staffResponse(res, await this.staff.verifySecondFactor(req.cookies?.[COOKIE.secondFactor], body?.code, meta));
+  }
+
+  /** Staff "Forgot password", step 1: email a reset code (same answer whether or not the address is a staff account). */
+  @Post('staff/forgot-password')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('staff-password-reset-request')
+  @HttpCode(200)
+  forgotStaffPassword(@Body() body: { email?: unknown }, @Meta() meta: RequestMeta) {
+    return this.staffReset.request(body?.email, meta);
+  }
+
+  /** Staff "Forgot password", step 2: the emailed code and a new password. */
+  @Post('staff/reset-password')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('staff-password-reset')
+  @HttpCode(204)
+  async resetStaffPassword(@Body() body: { email?: unknown; code?: unknown; newPassword?: unknown }, @Meta() meta: RequestMeta): Promise<void> {
+    await this.staffReset.reset(body?.email, body?.code, body?.newPassword, meta);
   }
 
   @Post('staff/change-password')

@@ -43,6 +43,7 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'identity.role_permissions',
       'identity.roles',
       'identity.sessions',
+      'identity.staff_password_resets',
       'identity.staff_user_roles',
       'identity.staff_users',
       'master.cabins',

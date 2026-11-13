@@ -34,7 +34,7 @@ function renewSession(): Promise<boolean> {
 }
 
 /** Sign-in and renewal addresses answer 401 for wrong credentials — never renew for these. */
-const NO_RENEW = ['/auth/refresh', '/auth/gp/request-otp', '/auth/gp/verify-otp', '/auth/staff/login', '/auth/staff/second-factor'];
+const NO_RENEW = ['/auth/refresh', '/auth/gp/request-otp', '/auth/gp/verify-otp', '/auth/staff/login', '/auth/staff/second-factor', '/auth/staff/forgot-password', '/auth/staff/reset-password'];
 
 async function send(path: string, build: () => RequestInit): Promise<Response> {
   const res = await fetch(`/api/v1${path}`, build());

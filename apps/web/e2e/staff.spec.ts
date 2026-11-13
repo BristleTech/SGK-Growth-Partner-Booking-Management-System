@@ -1,5 +1,6 @@
 import { Browser, Page, expect, test } from '@playwright/test';
-import { staffSecondFactor } from './support/auth';
+import { readFileSync } from 'node:fs';
+import { OUTBOX, enterCode, staffSecondFactor } from './support/auth';
 
 /** Staff management screen (Admin only): create, sign-in with authenticator set-up, edit, deactivate, reactivate. */
 const ADMIN_SECRET = '/tmp/e2e-admin-totp-secret.txt';
@@ -126,4 +127,38 @@ test('A staff member changes their own password from the top bar', async ({ brow
   await expect(rc.getByText('The email or password is incorrect.')).toBeVisible();
   await login(R.next);
   await expect(rc).toHaveURL(/\/reception/);
+});
+
+test('A staff member who forgot their password resets it with a code sent by email', async ({ browser }) => {
+  const F = { name: `E2E Forgetful ${RUN}`, email: `e2e.staff.fp.${RUN}@sgk.test`, password: `E2E-staff-fp-${RUN}`, next: `E2E-reset-fp-${RUN}` };
+  const admin = await adminLogin(browser);
+  await admin.goto('/admin/staff');
+  await admin.getByLabel('Full name').last().fill(F.name);
+  await admin.getByLabel('Work email (used to sign in)').fill(F.email);
+  await admin.getByLabel('Role').last().selectOption('RECEPTION');
+  await admin.getByLabel('Password').fill(F.password);
+  await admin.getByRole('button', { name: 'Create account' }).click();
+  await expect(admin.getByRole('status')).toContainText(`${F.name} (Reception) can now sign in`);
+
+  const page = await (await browser.newContext()).newPage();
+  await page.goto('/staff/login');
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Forgot password' })).toBeVisible();
+  await page.getByLabel('Email').fill(F.email);
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeVisible();
+
+  const codes = () => readFileSync(OUTBOX, 'utf8').split('\n').filter((l) => l.startsWith(`${F.email} `)).map((l) => l.split(' ')[1]);
+  await expect.poll(() => codes().length).toBeGreaterThan(0);
+  await enterCode(page, codes().at(-1)!);
+  await page.getByLabel('New password', { exact: true }).fill(F.next);
+  await page.getByLabel('New password again').fill(F.next);
+  await page.getByRole('button', { name: 'Set new password' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Password reset' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Log in' }).click();
+  await page.getByLabel('Email').fill(F.email);
+  await page.getByLabel('Password').fill(F.next);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page).toHaveURL(/\/reception/);
 });

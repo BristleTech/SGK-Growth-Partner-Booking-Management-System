@@ -53,6 +53,12 @@ export const RATE_LIMIT_RULES = {
   'staff-second-factor': [{ dimension: 'ip', limit: 20, windowSeconds: 15 * 60 }],
   /** A signed-in staff member changing their own password. */
   'staff-change-password': [{ dimension: 'ip', limit: 10, windowSeconds: 15 * 60 }],
+  /** Staff "Forgot password": asking for a reset code, and using it. */
+  'staff-password-reset-request': [
+    { dimension: 'ip', limit: 10, windowSeconds: 15 * 60 },
+    { dimension: 'email', limit: 5, windowSeconds: 60 * 60 },
+  ],
+  'staff-password-reset': [{ dimension: 'ip', limit: 20, windowSeconds: 15 * 60 }],
   /** Session renewal (normal use renews about every 15 minutes per open tab). */
   'session-refresh': [{ dimension: 'ip', limit: 300, windowSeconds: 15 * 60 }],
 } satisfies Record<string, RateLimit[]>;
