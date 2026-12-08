@@ -4,8 +4,8 @@ import { INestApplication } from '@nestjs/common';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { OtpDeliveryService } from '../src/auth/otp-delivery';
-import { CONSENT_TEXT } from '../src/partners/consent';
-import { DEFAULT_KYC, JPEG, PDF, PNG, TEXT_AS_PDF, register } from './fixtures';
+import { REGISTRATION_DECLARATIONS } from '../src/partners/consent';
+import { JPEG, PDF, PNG, TEXT_AS_PDF, attachV2Docs, register, v2Fields } from './fixtures';
 import { cookieHeader, createPartner, createTestApp, uniqueMobile } from './helpers';
 import { testPool } from './test-db';
 
@@ -58,13 +58,21 @@ describe('Phase 3 — registration', () => {
     expect(res.body.partner).toMatchObject({ gpId: null, status: 'PENDING_ACTIVATION', kycStatus: 'SUBMITTED_AWAITING_REVIEW' });
     const p = (await pool.query('SELECT * FROM partner.growth_partners WHERE mobile_e164 = $1', [`+91${mobile}`])).rows[0];
     expect(p.gp_id).toBeNull();
-    expect(p.consent_text).toBe(CONSENT_TEXT);
+    expect(p.consent_text).toBe(Object.values(REGISTRATION_DECLARATIONS).join('\n'));
     expect(p.consent_given_at).toBeInstanceOf(Date);
+    expect(p.age).toBeGreaterThanOrEqual(42); // worked out from the date of birth (1984-05-10)
+    expect([p.company, p.designation, p.location]).toEqual(['Kumar Associates', 'Partner', 'Bengaluru, Karnataka']);
     const docs = (await pool.query('SELECT document_type, verification_status, mime_type FROM partner.kyc_documents WHERE growth_partner_id = $1 ORDER BY document_type', [p.id])).rows;
     expect(docs).toEqual([
       { document_type: 'AADHAAR', verification_status: 'UPLOADED', mime_type: 'application/pdf' },
       { document_type: 'PAN', verification_status: 'UPLOADED', mime_type: 'image/jpeg' },
+      { document_type: 'BANK_PROOF', verification_status: 'UPLOADED', mime_type: 'application/pdf' },
+      { document_type: 'SIGNATURE', verification_status: 'UPLOADED', mime_type: 'image/png' },
     ]);
+    const rd = (await pool.query('SELECT * FROM partner.registration_details WHERE growth_partner_id = $1', [p.id])).rows[0];
+    expect(rd).toMatchObject({ father_name: 'Suresh Kumar', pin_code: '560041', pan_number: 'ABCDE1234F', aadhaar_last4: '1234', nominee_relation: 'Spouse', alt_mobile_e164: null, linkedin: null });
+    expect(rd.terms_accepted_at).toBeInstanceOf(Date);
+    expect(rd.nda_accepted_at).toBeInstanceOf(Date);
     const me = await http().get('/api/v1/growth-partners/me').set('Cookie', cookieHeader(jar));
     expect(me.body).toMatchObject({ status: 'PENDING_ACTIVATION', gpId: null, kycDocumentCount: 2, categoryLabel: 'Lawyer' });
     expect(JSON.stringify(me.body)).not.toMatch(/storage_key|kyc\/[0-9a-f-]{36}\//);
@@ -77,25 +85,38 @@ describe('Phase 3 — registration', () => {
     expect(raw.includes(Buffer.from('%PDF-'))).toBe(false);
   });
 
-  it('requires every field, the age range 18–100, "Please specify" for Others, and consent', async () => {
-    const empty = await register(app, { fields: { fullName: '', email: 'bad', age: '17', gender: 'X', categoryId: '30' }, consent: false, profile: null, kyc: {} });
+  it('requires every field of form V2 (LinkedIn, website and alternate mobile are optional), age 18–100 from the date of birth, and all four ticks', async () => {
+    const blank = Object.fromEntries(Object.keys(v2Fields('9876543210')).map((k) => [k, '']));
+    const empty = await register(app, { fields: { ...blank, fullName: '', email: 'bad', gender: 'X', categoryId: '30' }, profile: null, kyc: { AADHAAR: null, PAN: null, BANK_PROOF: null, SIGNATURE: null } });
     expect(empty.res.status).toBe(400);
-    expect(Object.keys(empty.res.body.error.details.fields).sort()).toEqual(['age', 'category', 'consent', 'email', 'fullName', 'gender', 'kyc', 'profileImage']);
-    const old = await register(app, { fields: { age: '101' } });
-    expect(old.res.body.error.details.fields.age).toBe('Enter your age (18–100)');
+    expect(Object.keys(empty.res.body.error.details.fields).sort()).toEqual([
+      'aadhaarLast4', 'address', 'bankDeclaration', 'category', 'city', 'dateOfBirth', 'declaration', 'designation', 'district', 'email', 'experience',
+      'fatherName', 'fullName', 'gender', 'industry', 'kyc_AADHAAR', 'kyc_BANK_PROOF', 'kyc_PAN', 'kyc_SIGNATURE', 'ndaAccepted', 'nomineeMobile',
+      'nomineeName', 'nomineeRelation', 'organisation', 'panNumber', 'pinCode', 'profileImage', 'qualification', 'state', 'termsAccepted',
+    ]);
+    const young = new Date(Date.now() - 17 * 365.25 * 86400_000).toISOString().slice(0, 10);
+    expect((await register(app, { fields: { dateOfBirth: young } })).res.body.error.details.fields.dateOfBirth).toBe('You must be 18–100 years old');
+    const bad = await register(app, { fields: { panNumber: 'ABCD1234F', aadhaarLast4: '12a4', pinCode: '060001', altMobile: '12345', nomineeRelation: 'Friend' } });
+    expect(Object.keys(bad.res.body.error.details.fields).sort()).toEqual(['aadhaarLast4', 'altMobile', 'nomineeRelation', 'panNumber', 'pinCode']);
     const others = await register(app, { fields: { categoryId: '29' } });
     expect(others.res.body.error.details.fields.categoryOther).toBe('Please specify your category');
-    const ok = await register(app, { fields: { categoryId: '29', categoryOther: 'Agricultural land aggregator', age: '18' } });
+    const ok = await register(app, { fields: { categoryId: '29', categoryOther: 'Agricultural land aggregator', panNumber: 'abcde1234f', linkedin: 'linkedin.com/in/ravi' } });
     expect(ok.res.status).toBe(201);
+    expect((await pool.query('SELECT pan_number FROM partner.registration_details WHERE growth_partner_id = $1', [ok.res.body.partner.id])).rows[0].pan_number).toBe('ABCDE1234F');
   });
 
-  it('needs at least 2 different KYC documents: 0 and 1 refused; 2, 3 and 4 accepted (PRD §06)', async () => {
-    const one = await register(app, { kyc: { PAN: { buf: PDF, name: 'pan.pdf' } } });
-    expect(one.res.body.error.details.fields.kyc).toBe('Upload 1 more identity document — any 2 are required');
-    const three = await register(app, { kyc: { ...DEFAULT_KYC, VOTER_ID: { buf: PNG, name: 'v.png' } } });
-    expect(three.res.status).toBe(201);
-    const four = await register(app, { kyc: { ...DEFAULT_KYC, VOTER_ID: { buf: PNG, name: 'v.png' }, DRIVING_LICENCE: { buf: PDF, name: 'dl.pdf' } } });
-    expect(four.res.status).toBe(201);
+  it('needs PAN, Aadhaar, bank proof and signature; only PAN and Aadhaar count as identity documents', async () => {
+    const noCheque = await register(app, { kyc: { AADHAAR: { buf: PDF, name: 'a.pdf' }, PAN: { buf: PDF, name: 'p.pdf' }, BANK_PROOF: null } });
+    expect(noCheque.res.body.error.details.fields).toEqual({ kyc_BANK_PROOF: 'Please upload this file.' });
+    const { res, jar } = await register(app);
+    expect(res.status).toBe(201);
+    const me = await http().get('/api/v1/growth-partners/me').set('Cookie', cookieHeader(jar));
+    expect(me.body.kycDocumentCount).toBe(2);
+  });
+
+  it('does not accept the old V0.5 form (age and consent only)', async () => {
+    const { res } = await register(app, { consent: false });
+    expect(Object.keys(res.body.error.details.fields).sort()).toEqual(['bankDeclaration', 'declaration', 'ndaAccepted', 'termsAccepted']);
   });
 
   it('checks files by content and size, and never saves an invalid file (D04, P3-5)', async () => {
@@ -141,10 +162,14 @@ describe('Phase 3 — registration', () => {
     const wrong = real === '000000' ? '111111' : '000000';
     const submit = () =>
       http().post('/api/v1/growth-partners/register').field('challengeId', first.body.challengeId).field('code', wrong)
-        .field('fullName', 'Ravi Kumar').field('email', `x${m}@example.test`).field('age', '40').field('gender', 'MALE').field('categoryId', '1').field('consent', 'true')
-        .attach('profileImage', PNG, 'p.png').attach('kyc_AADHAAR', PDF, 'a.pdf').attach('kyc_PAN', JPEG, 'b.jpg');
+        .field('fullName', 'Ravi Kumar').field('email', `x${m}@example.test`).field('gender', 'MALE').field('categoryId', '1');
+    const submitV2 = () => {
+      let r = submit();
+      for (const [k, v] of Object.entries(v2Fields(m))) r = r.field(k, v);
+      return attachV2Docs(r.attach('profileImage', PNG, 'p.png'));
+    };
     const codes: string[] = [];
-    for (let i = 0; i < 5; i++) codes.push((await submit()).body.error.code);
+    for (let i = 0; i < 5; i++) codes.push((await submitV2()).body.error.code);
     expect(codes).toEqual(['OTP_INVALID', 'OTP_INVALID', 'OTP_INVALID', 'OTP_INVALID', 'OTP_ATTEMPTS_EXCEEDED']);
     await pool.query(`UPDATE identity.otp_challenges SET created_at = now() - interval '2 minutes' WHERE mobile_e164 = $1`, [`+91${m}`]);
     expect((await ask()).body.error.code).toBe('ACCOUNT_LOCKED');
@@ -156,6 +181,6 @@ describe('Phase 3 — registration', () => {
       `SELECT action FROM platform.audit_events WHERE category = 'BUSINESS' AND (entity_id = $1 OR metadata->>'partnerId' = $1::text) ORDER BY id`,
       [res.body.partner.id],
     );
-    expect(rows.map((r) => r.action)).toEqual(['PARTNER_REGISTERED', 'KYC_UPLOADED', 'KYC_UPLOADED']);
+    expect(rows.map((r) => r.action)).toEqual(['PARTNER_REGISTERED', 'KYC_UPLOADED', 'KYC_UPLOADED', 'KYC_UPLOADED', 'KYC_UPLOADED']);
   });
 });

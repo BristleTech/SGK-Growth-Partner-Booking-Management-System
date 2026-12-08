@@ -49,7 +49,7 @@ export default function Resubmit() {
           fullName: me.fullName, mobile: me.mobile.replace(/^\+91/, ''), email: me.email, age: String(me.age), gender: me.gender,
           categoryId: String(me.categoryId), categoryOther: me.categoryOther ?? '',
         }}
-        existingDocs={me.kycDocuments.map((d) => d.documentType)}
+        existingDocs={me.kycDocuments.map((d) => d.documentType).filter((t) => t !== 'BANK_PROOF' && t !== 'SIGNATURE')}
         existingPhotoUrl={me.profileImageUrl}
         serverErrors={serverErrors}
         emailLocked={!!me.emailVerified}

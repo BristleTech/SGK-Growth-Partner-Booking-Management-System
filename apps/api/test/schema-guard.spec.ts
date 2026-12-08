@@ -54,6 +54,7 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'master.slots',
       'partner.growth_partners',
       'partner.kyc_documents',
+      'partner.registration_details', // registration form V2 (2026-12)
       'platform.audit_events',
       'platform.job_runs',
       'platform.notification_attempts',

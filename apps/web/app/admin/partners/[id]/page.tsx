@@ -11,14 +11,24 @@ interface Detail {
   id: string; gpId: string | null; fullName: string; mobile: string; email: string; age: number; gender: string;
   categoryLabel: string; categoryOther: string | null; company: string | null; designation: string | null; location: string | null;
   status: string; kycStatus: string; registeredAt: string; activatedAt: string | null; rejectionReason: string | null;
-  profileImageUrl: string | null; kycDocuments: Doc[];
+  profileImageUrl: string | null; kycDocuments: Doc[]; registration: Registration | null;
   history: Array<{ at: string; action: string; actorType: string; actorRole: string | null; metadata: Record<string, unknown> }>;
 }
 interface Reason { code: string; label: string }
+/** Registration form V2 details (partners registered from Dec 2026). */
+interface Registration {
+  fatherName: string; dateOfBirth: string; altMobile: string | null; address: string; city: string; district: string; state: string; pinCode: string;
+  linkedin: string | null; website: string | null; qualification: string; organisation: string; designation: string; industry: string; experience: string;
+  panNumber: string; aadhaarLast4: string; nomineeName: string; nomineeRelation: string; nomineeMobile: string;
+  termsAcceptedAt: string; ndaAcceptedAt: string; bankDeclaredAt: string; declaredAt: string; agreementVersion: string;
+}
+const mob = (m: string | null) => (m ? `+91 ${m.replace(/^\+91/, '')}` : null);
+const dob = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
+const IDENTITY = ['AADHAAR', 'PAN', 'DRIVING_LICENCE', 'VOTER_ID'];
 const HISTORY: Record<string, string> = {
   PARTNER_REGISTERED: 'Registered with OTP · KYC submitted',
-  KYC_UPLOADED: 'KYC document uploaded',
+  KYC_UPLOADED: 'Document uploaded',
   KYC_REPLACED: 'KYC document replaced',
   KYC_REMOVED: 'KYC document removed',
   KYC_ACCESSED: 'KYC document viewed',
@@ -118,10 +128,38 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
               {dl('Activation status', PARTNER_STATUS[p.status])}
             </dl>
           </section>
+          {p.registration && (() => {
+            const r = p.registration;
+            return (
+              <section className="panel">
+                <h2 className="section-title">Registration details</h2>
+                <dl className="kvs">
+                  {dl("Father's name", r.fatherName)}
+                  {dl('Date of birth', dob(r.dateOfBirth))}
+                  {dl('Alternate mobile', mob(r.altMobile))}
+                  {dl('Address', `${r.address}, ${r.city}, ${r.district}, ${r.state} ${r.pinCode}`)}
+                  {dl('Qualification', r.qualification)}
+                  {dl('Organisation', r.organisation)}
+                  {dl('Designation', r.designation)}
+                  {dl('Industry', r.industry)}
+                  {dl('Experience', r.experience)}
+                  {dl('LinkedIn', r.linkedin)}
+                  {dl('Website', r.website)}
+                  {dl('PAN number', r.panNumber)}
+                  {dl('Aadhaar (last 4 digits)', `XXXX XXXX ${r.aadhaarLast4}`)}
+                  {dl('Nominee', `${r.nomineeName} (${r.nomineeRelation}) · ${mob(r.nomineeMobile)}`)}
+                  {dl('Terms of Engagement', `Accepted ${fmtDate(r.termsAcceptedAt)}`)}
+                  {dl('Non-disclosure agreement', `Accepted ${fmtDate(r.ndaAcceptedAt)}`)}
+                  {dl('Bank account declaration', `Ticked ${fmtDate(r.bankDeclaredAt)}`)}
+                  {dl('Declaration of true information', `Ticked ${fmtDate(r.declaredAt)}`)}
+                </dl>
+              </section>
+            );
+          })()}
           <section className="panel">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <h2 className="section-title">KYC documents</h2>
-              <span className="badge badge-neutral">{p.kycDocuments.length} of 4 types · {KYC_STATUS[p.kycStatus]}</span>
+              <span className="badge badge-neutral">{p.kycDocuments.filter((d) => IDENTITY.includes(d.documentType)).length} identity · {KYC_STATUS[p.kycStatus]}</span>
             </div>
             <ul className="kyc">
               {p.kycDocuments.map((d) => (

@@ -6,7 +6,9 @@ import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { FileLinkService } from '../files/file-links';
 import { SettingsService } from '../settings/settings.service';
+import { KYC_TYPES } from './partner-input';
 
+const IDENTITY_TYPES: readonly string[] = KYC_TYPES;
 const PROFILE_LIMITS = { company: 120, designation: 120, location: 200 } as const;
 
 /** The partner's own record (PRD §09). Partners see their KYC status and count, never the files. */
@@ -48,7 +50,7 @@ export class PartnerProfileService {
       location: p.location,
       status: p.status,
       kycStatus: p.kyc_status,
-      kycDocumentCount: docs.length,
+      kycDocumentCount: docs.filter((d) => IDENTITY_TYPES.includes(d.document_type)).length, // identity documents only
       kycDocuments: docs.map((d) => ({ documentType: d.document_type, status: d.verification_status })),
       registeredAt: p.registered_at.toISOString(),
       activatedAt: p.activated_at ? p.activated_at.toISOString() : null,

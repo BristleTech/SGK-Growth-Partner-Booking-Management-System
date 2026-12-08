@@ -12,21 +12,45 @@ test.describe.configure({ mode: 'serial' });
 test('a new Growth Partner registers, is activated by Admin and sees their GP ID', async ({ page, browser }) => {
   const mobile = `98${String(Date.now()).slice(-8)}`;
   await page.goto('/register');
-  // WebKit CI (run 38684704457): "Full name" typed while the form was still hydrating was cleared ~20 ms later and Send
-  // OTP showed "Enter your full name". Type only once the form is hydrated (data-hydrated, components/PartnerForm.tsx).
+  // WebKit CI (run 38684704457): text typed while the form was still hydrating was cleared ~20 ms later. Type only once
+  // the form is hydrated (data-hydrated, app/register/page.tsx).
   await page.locator('form[data-hydrated="true"]').waitFor({ state: 'attached' });
-  await page.getByLabel('Full name').fill('E2E Registrant');
-  await page.getByLabel('Mobile number').fill(mobile);
-  await page.getByLabel('Email').fill(`e2e.${mobile}@example.test`);
-  await page.getByLabel(/^Age\*?$/).fill('39'); // not the consent text ("…manage my bookings…")
+  // Registration form V2 (2026-12-08), Step 1
+  await page.getByLabel('Passport size photo').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByLabel('Full name (as per Aadhaar)').fill('E2E Registrant');
+  await page.getByLabel("Father's name").fill('E2E Father');
+  await page.getByLabel('Date of birth').fill('1987-03-21');
+  await page.getByLabel('Mobile number (WhatsApp)').fill(mobile);
+  await page.getByLabel('Email ID').fill(`e2e.${mobile}@example.test`);
   await page.getByLabel('Gender').selectOption('FEMALE');
   await page.getByLabel('Category').selectOption({ label: 'Architect' });
-  await page.getByLabel('Profile picture').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG });
-  await page.getByLabel('Aadhaar document').setInputFiles({ name: 'aadhaar.pdf', mimeType: 'application/pdf', buffer: PDF });
-  await page.getByLabel('PAN document').setInputFiles({ name: 'pan.jpg', mimeType: 'image/jpeg', buffer: JPEG });
-  await page.getByRole('checkbox').check();
-  await expect(page.getByLabel('Full name'), 'the full name is still in the form before Send OTP').toHaveValue('E2E Registrant');
-  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Send OTP' }).click());
+  await page.getByLabel('Current address: house no., street, area').fill('12, 4th Cross, Jayanagar');
+  await page.getByLabel(/^City\b/).fill('Bengaluru');
+  await page.getByLabel(/^District\b/).fill('Bengaluru Urban');
+  await page.getByLabel(/^State\b/).fill('Karnataka');
+  await page.getByLabel('PIN code').fill('560041');
+  await page.getByLabel('Qualification').fill('B.Arch');
+  await page.getByLabel('Organisation or business name').fill('E2E Studio');
+  await page.getByLabel(/^Designation\b/).fill('Principal');
+  await page.getByLabel('Industry').fill('Architecture');
+  await page.getByLabel('Total professional experience').fill('12 years');
+  await page.getByLabel('PAN card').setInputFiles({ name: 'pan.jpg', mimeType: 'image/jpeg', buffer: JPEG });
+  await page.getByLabel('PAN number').fill('abcde1234f');
+  await page.getByLabel('Aadhaar card').setInputFiles({ name: 'aadhaar.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await page.getByLabel('Aadhaar: last 4 digits').fill('4321');
+  await page.getByLabel('Cancelled cheque / passbook / bank statement').setInputFiles({ name: 'cheque.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await page.getByLabel('Nominee name').fill('E2E Nominee');
+  await page.getByLabel('Nominee relation').selectOption('Spouse');
+  await page.getByLabel('Nominee mobile number').fill(`8${mobile.slice(1)}`);
+  await page.getByLabel(/account is in my own name/).check();
+  await page.getByRole('button', { name: 'Next' }).click();
+  // Step 2
+  await expect(page.getByText('Step 2 of 2')).toBeVisible();
+  await page.getByLabel(/Terms and Conditions of Engagement and accept/).check();
+  await page.getByLabel(/Non-Disclosure Agreement and accept/).check();
+  await page.getByLabel('Signature').setInputFiles({ name: 'sign.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByLabel(/all the information given above is true/).check();
+  const code = await newOtpAfter(page, mobile, () => page.getByRole('button', { name: 'Submit form' }).click());
   await expect(page.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
   await enterCode(page, code);
   await page.getByRole('button', { name: /Verify/ }).click();

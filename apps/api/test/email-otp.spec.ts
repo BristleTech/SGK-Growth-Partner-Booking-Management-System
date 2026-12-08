@@ -5,7 +5,7 @@ import { SMTPServer } from 'smtp-server';
 import request from 'supertest';
 import { loadConfig } from '../src/config/app-config';
 import { OTP_EMAIL_SUBJECT, OtpDeliveryService, deliveryFailureCategory, isDeliverableEmail, maskEmail, otpEmailBody, otpLifetimeText } from '../src/auth/otp-delivery';
-import { JPEG, PDF, PNG } from './fixtures';
+import { PNG, attachV2Docs, v2Fields } from './fixtures';
 import { cookieHeader, createPartner, createStaff, createTestApp, Jar, loginStaff, uniqueMobile } from './helpers';
 import { testPool } from './test-db';
 
@@ -250,8 +250,8 @@ describe('Phase 13 — email OTP delivery', () => {
       const code = codeIn((await mailsTo(email))[0]);
       await age(r.body.challengeId, 301);
       let req = http().post('/api/v1/growth-partners/register');
-      for (const [k, v] of Object.entries({ challengeId: r.body.challengeId, code, fullName: 'Late Test', email, age: '40', gender: 'MALE', categoryId: '1', consent: 'true' })) req = req.field(k, v);
-      const done = await req.attach('profileImage', PNG, 'me.png').attach('kyc_AADHAAR', PDF, 'a.pdf').attach('kyc_PAN', JPEG, 'p.jpg');
+      for (const [k, v] of Object.entries({ challengeId: r.body.challengeId, code, fullName: 'Late Test', email, gender: 'MALE', categoryId: '1', ...v2Fields(mobile) })) req = req.field(k, v);
+      const done = await attachV2Docs(req.attach('profileImage', PNG, 'me.png'));
       expect(done.status).toBe(401);
       expect(done.body.error.code).toBe('OTP_EXPIRED');
       expect((await pool.query('SELECT 1 FROM partner.growth_partners WHERE mobile_e164 = $1', [`+91${mobile}`])).rows).toHaveLength(0);
@@ -282,8 +282,8 @@ describe('Phase 13 — email OTP delivery', () => {
     const askReg = (mobile: string, email: unknown) => http().post('/api/v1/growth-partners/register/request-otp').send({ mobile, email });
     function submit(challengeId: string, code: string, email: string) {
       let r = http().post('/api/v1/growth-partners/register');
-      for (const [k, v] of Object.entries({ challengeId, code, fullName: 'Email Test', email, age: '40', gender: 'MALE', categoryId: '1', consent: 'true' })) r = r.field(k, v);
-      return r.attach('profileImage', PNG, 'me.png').attach('kyc_AADHAAR', PDF, 'a.pdf').attach('kyc_PAN', JPEG, 'p.jpg');
+      for (const [k, v] of Object.entries({ challengeId, code, fullName: 'Email Test', email, gender: 'MALE', categoryId: '1', ...v2Fields('9876543210') })) r = r.field(k, v);
+      return attachV2Docs(r.attach('profileImage', PNG, 'me.png'));
     }
 
     it('the code goes to the entered address; registering proves it (verified), and later logins use it', async () => {

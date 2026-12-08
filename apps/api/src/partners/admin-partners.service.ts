@@ -7,6 +7,7 @@ import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { FileLinkService } from '../files/file-links';
 import { SettingsService } from '../settings/settings.service';
+import { IDENTITY_DOC_SQL } from './partner-input';
 import { profileImageUrl } from './partner-profile.service';
 
 const STATUSES = ['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED'];
@@ -50,7 +51,7 @@ export class AdminPartnersService {
     const total = Number((await this.pool.query(`SELECT count(*) FROM partner.growth_partners p ${w}`, args)).rows[0].count);
     const { rows } = await this.pool.query(
       `SELECT p.id, p.gp_id, p.full_name, p.mobile_e164, p.category_id, c.label AS category_label, p.category_other, p.status, p.kyc_status, p.registered_at,
-              (SELECT count(*) FROM partner.kyc_documents k WHERE k.growth_partner_id = p.id AND k.is_current)::int AS kyc_count
+              (SELECT count(*) FROM partner.kyc_documents k WHERE k.growth_partner_id = p.id AND k.is_current AND k.document_type IN ${IDENTITY_DOC_SQL})::int AS kyc_count
          FROM partner.growth_partners p JOIN master.categories c ON c.id = p.category_id ${w}
         ORDER BY p.registered_at DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
       args,
@@ -80,6 +81,7 @@ export class AdminPartnersService {
       `SELECT id, document_type, original_filename, mime_type, file_size_bytes, verification_status, uploaded_at
          FROM partner.kyc_documents WHERE growth_partner_id = $1 AND is_current ORDER BY document_type`, [id],
     )).rows;
+    const rd = (await this.pool.query('SELECT * FROM partner.registration_details WHERE growth_partner_id = $1', [id])).rows[0];
     const history = (await this.pool.query(
       `SELECT occurred_at, action, actor_type, actor_role, metadata FROM platform.audit_events
         WHERE category = 'BUSINESS' AND (entity_id = $1 OR metadata->>'partnerId' = $1::text) ORDER BY id`, [id],
@@ -93,6 +95,17 @@ export class AdminPartnersService {
       rejectionReason: p.rejection_reason, resubmissionCount: p.resubmission_count,
       consentGivenAt: p.consent_given_at ? p.consent_given_at.toISOString() : null,
       profileImageUrl: profileImageUrl(this.links, p.profile_image_key),
+      // Registration form V2 details (null for partners registered before 2026-12). Admin-only, like the KYC files.
+      registration: rd ? {
+        fatherName: rd.father_name, dateOfBirth: isoDate(rd.date_of_birth), altMobile: rd.alt_mobile_e164,
+        address: rd.address_line, city: rd.city, district: rd.district, state: rd.state, pinCode: rd.pin_code,
+        linkedin: rd.linkedin, website: rd.website, qualification: rd.qualification, organisation: rd.organisation,
+        designation: rd.designation, industry: rd.industry, experience: rd.experience,
+        panNumber: rd.pan_number, aadhaarLast4: rd.aadhaar_last4,
+        nomineeName: rd.nominee_name, nomineeRelation: rd.nominee_relation, nomineeMobile: rd.nominee_mobile_e164,
+        termsAcceptedAt: rd.terms_accepted_at.toISOString(), ndaAcceptedAt: rd.nda_accepted_at.toISOString(),
+        bankDeclaredAt: rd.bank_declared_at.toISOString(), declaredAt: rd.declared_at.toISOString(), agreementVersion: rd.agreement_version,
+      } : null,
       kycDocuments: docs.map((d) => ({
         id: d.id, documentType: d.document_type, originalFilename: d.original_filename, mimeType: d.mime_type,
         sizeBytes: d.file_size_bytes, status: d.verification_status, uploadedAt: d.uploaded_at.toISOString(),
@@ -129,7 +142,7 @@ export class AdminPartnersService {
       if (!p) throw new ApiError('NOT_FOUND');
       if (p.status !== 'PENDING_ACTIVATION') throw new ApiError('INVALID_STATE_TRANSITION');
       const types = Number((await client.query(
-        'SELECT count(DISTINCT document_type) FROM partner.kyc_documents WHERE growth_partner_id = $1 AND is_current', [id],
+        `SELECT count(DISTINCT document_type) FROM partner.kyc_documents WHERE growth_partner_id = $1 AND is_current AND document_type IN ${IDENTITY_DOC_SQL}`, [id],
       )).rows[0].count);
       if (types < s.kycMinDocumentTypes) throw new ApiError('KYC_MINIMUM_NOT_MET');
       const n = (await client.query(`SELECT nextval('partner.gp_number_seq') AS n`)).rows[0].n as string;
@@ -194,4 +207,11 @@ export class AdminPartnersService {
       client.release();
     }
   }
+}
+
+/** A DATE column as YYYY-MM-DD (node-postgres returns it as a local-midnight Date). */
+function isoDate(d: Date | string): string {
+  if (typeof d === 'string') return d.slice(0, 10);
+  const z = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
 }
