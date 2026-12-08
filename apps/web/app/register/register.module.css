@@ -1,0 +1,80 @@
+/* Registration form V2 — Bhargav's design (sgk-growth-partner-form.html, 2026-12-08), scoped to this page. */
+.page {
+  --r-bg: #f4f4f1; --r-card: #fff; --r-ink: #1f2420; --r-mute: #6b706c; --r-line: #c9ccc8; --r-btn: #34501c; --r-gold: #d8a62b;
+  --r-err: #b3261e; --r-soft: #fafaf8;
+  min-height: 100vh; background: var(--r-bg); color: var(--r-ink);
+  font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  padding: 1px 0;
+}
+.page *, .page *::before, .page *::after { box-sizing: border-box; }
+.card { max-width: 620px; margin: 24px auto; background: var(--r-card); border: 1px solid #dcdcd8; border-radius: 10px; padding: 26px 30px 30px; }
+.top { display: grid; grid-template-columns: 1fr minmax(0, 210px) 1fr; align-items: center; gap: 12px; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid #e6e6e2; }
+.co { min-width: 0; height: 64px; display: flex; align-items: center; justify-content: center; }
+.logo { height: 64px; width: auto; max-width: 100%; display: block; justify-self: start; margin: 0 0 0 -4px; }
+.name { width: 100%; max-width: 210px; height: auto; display: block; margin: 0 auto; }
+.phw { width: 124px; text-align: center; justify-self: end; }
+.phbox { position: relative; display: flex; align-items: center; justify-content: center; width: 124px; height: 124px; border: 1.5px dashed var(--r-line); border-radius: 4px; background: var(--r-soft); font-size: .7rem; font-weight: 600; color: var(--r-mute); line-height: 1.25; padding: 6px; cursor: pointer; overflow: hidden; }
+.phbox img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.phbox.has { border-style: solid; }
+.phbox input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.phbox:focus-within { outline: 2px solid var(--r-gold); outline-offset: 1px; }
+.phw .msg { font-size: .68rem; }
+.stp { margin: 0 0 4px; color: var(--r-btn); font-weight: 700; font-size: .8rem; }
+.page h1 { margin: 0 0 6px; font: 700 1.85rem/1.25 inherit; font-family: inherit; }
+.page h2 { margin: 0 0 8px; font: 700 1.3rem/1.3 inherit; font-family: inherit; }
+.req { margin: 0 0 16px; color: var(--r-mute); font-size: .8rem; }
+.step { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.full { grid-column: 1 / -1; }
+.f { margin: 0 0 14px; min-width: 0; }
+.l { display: block; font-weight: 600; font-size: .95rem; color: var(--r-ink); margin-bottom: 5px; }
+.l i, .ck i, .ut i, .phbox i { font-style: normal; color: var(--r-ink); }
+.hint { margin: -2px 0 0; color: var(--r-mute); font-size: .8rem; }
+.page input[type=text], .page input[type=email], .page input[type=tel], .page input[type=date], .page select {
+  width: 100%; height: 40px; padding: 8px 10px; border: 1px solid var(--r-line); border-radius: 4px; background: #fff; color: var(--r-ink); font: inherit;
+}
+.page select {
+  appearance: none; padding-right: 34px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23222' stroke-width='2.2'/%3E%3C/svg%3E") right 12px center no-repeat;
+}
+.page input[readonly] { background: var(--r-soft); }
+.page input:focus, .page select:focus, .page button:focus-visible, .ub:focus-within, .terms:focus { outline: 2px solid var(--r-gold); outline-offset: 1px; }
+.phone { display: flex; border: 1px solid var(--r-line); border-radius: 4px; overflow: hidden; height: 40px; }
+.phone span { display: flex; align-items: center; padding: 0 10px; background: #f1f1ee; border-right: 1px solid var(--r-line); color: #5c615d; font-size: .85rem; }
+.page .phone input { border: 0; border-radius: 0; height: 38px; }
+.upper { text-transform: uppercase; }
+.ub { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 5px 12px; border: 1.5px solid var(--r-btn); border-radius: 3px; color: var(--r-btn); font-weight: 600; font-size: .78rem; cursor: pointer; background: #fff; }
+.ub input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.up { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; border: 1px solid var(--r-line); border-radius: 4px; padding: 10px 12px; }
+.ut { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ut b { font-size: .95rem; }
+.st { font-size: .74rem; color: var(--r-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st.ok { color: var(--r-btn); }
+.un { flex-basis: 100%; }
+.terms { max-height: 200px; overflow: auto; border: 1px solid var(--r-line); border-radius: 4px; padding: 8px 12px; background: var(--r-soft); font-size: .78rem; margin: 0 0 4px; }
+.terms p { margin: 5px 0; }
+.ck { display: flex; align-items: flex-start; gap: 9px; margin: 8px 0 14px; font-size: .82rem; }
+.ck input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--r-btn); flex: none; }
+.decl .ck { align-items: center; margin: 4px 0 14px; }
+.decl .ck input { margin: 0; }
+.page .bad { border-color: var(--r-err) !important; }
+.ck.bad label { color: var(--r-err); }
+.msg { color: var(--r-err); font-size: .75rem; margin-top: 3px; }
+.ck + .msg { margin: -10px 0 12px; }
+.banner { border: 1px solid var(--r-err); background: #fdf1f0; color: var(--r-err); border-radius: 4px; padding: 10px 12px; margin: 0 0 14px; font-size: .85rem; }
+.pri { width: 100%; padding: 12px; border: 0; border-bottom: 3px solid var(--r-gold); border-radius: 3px; background: var(--r-btn); color: #fff; font: 600 .95rem inherit; font-family: inherit; cursor: pointer; }
+.pri:disabled { opacity: .6; cursor: default; }
+.alt { text-align: center; margin: 12px 0 0; font-size: .8rem; color: var(--r-mute); }
+.link { background: none; border: 0; padding: 0; color: var(--r-btn); text-decoration: underline; font: inherit; cursor: pointer; }
+.otp { max-width: 360px; margin: 0 auto; display: grid; gap: 14px; }
+.center { text-align: center; }
+@media (max-width: 560px) {
+  .card { margin: 0; border-radius: 0; border: 0; padding: 20px 16px 24px; }
+  .step { grid-template-columns: 1fr; }
+  .phw, .phbox { width: 96px; }
+  .phbox { height: 96px; font-size: .66rem; }
+  .top { gap: 8px; grid-template-columns: 1fr minmax(0, 130px) 1fr; }
+  .co { height: 40px; }
+  .logo { height: 40px; margin-left: -2px; }
+  .page h1 { font-size: 1.5rem; }
+}
+@media print { .page button { display: none; } }

@@ -41,21 +41,25 @@ describe('Phase 3 — resubmission and profile', () => {
   });
 
   it('corrects details and KYC, keeps the mobile, and goes back to review as "Resubmitted · awaiting review" (P3-6 = A)', async () => {
-    const { res, jar, mobile } = await register(app, { kyc: { AADHAAR: { buf: PDF, name: 'a.pdf' }, PAN: { buf: JPEG, name: 'p.jpg' }, VOTER_ID: { buf: PNG, name: 'v.png' } } });
+    const { res, jar, mobile } = await register(app);
     const id = res.body.partner.id;
     await reject(id);
     // Phase 13: the verified email stays the same (a verified address cannot be replaced at resubmission)
-    const r = await resubmit(jar, { fullName: 'Ravi Kumar Reddy', email: `ravi.${mobile}@example.test`, removeKycTypes: 'VOTER_ID', mobile: '9999999999' }, { kyc_PAN: { buf: PDF, name: 'pan-clear.pdf' }, profileImage: { buf: JPEG, name: 'new.jpg' } });
+    const r = await resubmit(jar, { fullName: 'Ravi Kumar Reddy', email: `ravi.${mobile}@example.test`, removeKycTypes: 'AADHAAR', mobile: '9999999999' },
+      { kyc_PAN: { buf: PDF, name: 'pan-clear.pdf' }, kyc_VOTER_ID: { buf: PNG, name: 'v.png' }, profileImage: { buf: JPEG, name: 'new.jpg' } });
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ status: 'PENDING_ACTIVATION', kycStatus: 'RESUBMITTED_AWAITING_REVIEW' });
     const p = (await pool.query('SELECT full_name, mobile_e164, resubmission_count, category_id FROM partner.growth_partners WHERE id = $1', [id])).rows[0];
     expect(p).toEqual({ full_name: 'Ravi Kumar Reddy', mobile_e164: `+91${mobile}`, resubmission_count: 1, category_id: 2 });
     const docs = (await pool.query('SELECT document_type, is_current, replaced_at IS NOT NULL AS replaced FROM partner.kyc_documents WHERE growth_partner_id = $1 ORDER BY document_type, uploaded_at', [id])).rows;
+    // bank proof and signature (registration V2) are kept as they are
     expect(docs).toEqual([
-      { document_type: 'AADHAAR', is_current: true, replaced: false },
+      { document_type: 'AADHAAR', is_current: false, replaced: true },
       { document_type: 'PAN', is_current: false, replaced: true },
       { document_type: 'PAN', is_current: true, replaced: false },
-      { document_type: 'VOTER_ID', is_current: false, replaced: true },
+      { document_type: 'VOTER_ID', is_current: true, replaced: false },
+      { document_type: 'BANK_PROOF', is_current: true, replaced: false },
+      { document_type: 'SIGNATURE', is_current: true, replaced: false },
     ]);
     const actions = (await pool.query(`SELECT action FROM platform.audit_events WHERE entity_id = $1::uuid OR metadata->>'partnerId' = $1::text ORDER BY id`, [id])).rows.map((x) => x.action);
     expect(actions).toEqual(expect.arrayContaining(['PARTNER_REJECTED', 'KYC_REPLACED', 'KYC_REMOVED', 'PARTNER_RESUBMITTED']));

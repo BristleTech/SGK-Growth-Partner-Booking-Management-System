@@ -18,8 +18,10 @@ const UPLOAD_FIELDS = FileFieldsInterceptor(
     { name: 'kyc_PAN', maxCount: 1 },
     { name: 'kyc_DRIVING_LICENCE', maxCount: 1 },
     { name: 'kyc_VOTER_ID', maxCount: 1 },
+    { name: 'kyc_BANK_PROOF', maxCount: 1 }, // registration V2
+    { name: 'kyc_SIGNATURE', maxCount: 1 }, // registration V2
   ],
-  { limits: { fileSize: 10 * 1024 * 1024, files: 5, fields: 30, fieldSize: 10_000 } },
+  { limits: { fileSize: 10 * 1024 * 1024, files: 7, fields: 60, fieldSize: 10_000 } },
 );
 
 /** Schema V1.2 §20.3 — Growth Partner registration, own profile and resubmission. */

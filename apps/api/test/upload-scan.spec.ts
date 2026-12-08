@@ -95,14 +95,14 @@ describe('P3-20 — malware scanning of uploads', () => {
   const partnerRows = async (mobile: string) =>
     (await pool.query('SELECT id FROM partner.growth_partners WHERE mobile_e164 = $1', [`+91${mobile}`])).rows.length;
 
-  it('scans every file (profile picture and each KYC document, byte for byte) before storing it', async () => {
+  it('scans every file (profile picture, each KYC document, bank proof and signature, byte for byte) before storing it', async () => {
     const big = Buffer.concat([PDF, Buffer.alloc(3 * 1024 * 1024, 7)]); // several 64 KB INSTREAM chunks
     const { res } = await register(app, { kyc: { AADHAAR: { buf: big, name: 'a.pdf' }, PAN: { buf: JPEG, name: 'p.jpg' } } });
     expect(res.status).toBe(201);
-    expect(clamd.received).toHaveLength(3);
+    expect(clamd.received).toHaveLength(5);
     expect(clamd.received.some((b) => b.equals(big))).toBe(true);
     expect(clamd.received.some((b) => b.equals(JPEG))).toBe(true);
-    expect(puts).toHaveBeenCalledTimes(3);
+    expect(puts).toHaveBeenCalledTimes(5);
   });
 
   it('malware: the request is refused with a field message, nothing is stored, and the security log records it', async () => {

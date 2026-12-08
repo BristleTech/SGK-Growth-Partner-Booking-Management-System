@@ -6,7 +6,8 @@ export const KYC_DOCS: Array<[string, string]> = [
   ['DRIVING_LICENCE', 'Driving Licence'],
   ['VOTER_ID', 'Voter ID'],
 ];
-export const KYC_DOC_LABEL: Record<string, string> = Object.fromEntries(KYC_DOCS);
+/** Registration form V2 also stores the bank proof and signature with the KYC documents (not identity documents). */
+export const KYC_DOC_LABEL: Record<string, string> = { ...Object.fromEntries(KYC_DOCS), BANK_PROOF: 'Bank proof (cheque / passbook / statement)', SIGNATURE: 'Signature' };
 export const PARTNER_STATUS: Record<string, string> = { PENDING_ACTIVATION: 'Pending activation', ACTIVE: 'Active', REJECTED: 'Rejected' };
 export const KYC_STATUS: Record<string, string> = {
   SUBMITTED_AWAITING_REVIEW: 'Submitted · awaiting review',

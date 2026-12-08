@@ -35,7 +35,7 @@ export class DashboardService {
          JOIN master.cabins c ON c.id = b.cabin_id JOIN master.slots s ON s.id = b.slot_id
         WHERE b.status = 'AWAITING_CONFIRMATION' ORDER BY b.booking_date, s.start_time`)).rows;
     const activate = (await this.pool.query(
-      `SELECT p.id, p.full_name, coalesce(p.category_other, k.label) AS category, (SELECT count(*) FROM partner.kyc_documents d WHERE d.growth_partner_id = p.id)::int AS kyc
+      `SELECT p.id, p.full_name, coalesce(p.category_other, k.label) AS category, (SELECT count(*) FROM partner.kyc_documents d WHERE d.growth_partner_id = p.id AND d.document_type IN ('AADHAAR', 'PAN', 'DRIVING_LICENCE', 'VOTER_ID'))::int AS kyc
          FROM partner.growth_partners p LEFT JOIN master.categories k ON k.id = p.category_id WHERE p.status = 'PENDING_ACTIVATION' ORDER BY p.registered_at`)).rows;
     const due = (await this.pool.query(
       `SELECT b.id, b.reference_id, p.full_name, c.name AS cabin, to_char(s.start_time, 'HH24:MI') AS start, to_char(s.end_time, 'HH24:MI') AS "end"

@@ -12,8 +12,10 @@ import { ApiError } from '../errors/api-error';
 import { FILE_STORAGE, FileStorage } from '../files/file-storage';
 import { UPLOAD_SCANNER, UploadScanner } from '../files/upload-scanner';
 import { PartnerSettings, SettingsService } from '../settings/settings.service';
-import { CONSENT_TEXT } from './consent';
-import { KYC_TYPES, KycType, PartnerFields, consentGiven, validatePartnerFields } from './partner-input';
+import { AGREEMENT_VERSION, CONSENT_TEXT, REGISTRATION_DECLARATIONS } from './consent';
+import {
+  KYC_TYPES, KycType, PartnerFields, IDENTITY_DOC_SQL, REGISTRATION_DOC_TYPES, consentGiven, ticked, validatePartnerFields, validateRegistrationDetails,
+} from './partner-input';
 import { CheckedFile, checkUpload } from './uploads';
 
 /** Phase 13: shown under the email field when a rejected partner tries to replace a verified address at resubmission. */
@@ -147,16 +149,41 @@ export class RegistrationService {
     }
   }
 
+  /** Registration form V2: the four required files (PAN, Aadhaar, bank proof, signature). */
+  private async checkRegistrationDocs(files: UploadedFiles, s: PartnerSettings, errors: Record<string, string>, meta: RequestMeta): Promise<Map<KycType, CheckedFile>> {
+    const out = new Map<KycType, CheckedFile>();
+    for (const t of REGISTRATION_DOC_TYPES) {
+      const f = files[`kyc_${t}`]?.[0];
+      if (!f) {
+        errors[`kyc_${t}`] = 'Please upload this file.';
+        continue;
+      }
+      try {
+        out.set(t, await checkUpload(f, s.kycAllowedTypes, s.kycMaxBytes, this.scanner, 'KYC'));
+      } catch (e) {
+        errors[`kyc_${t}`] = await this.uploadError(e, `kyc_${t}`, f.originalname, meta, null);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Registration form V2 (2026-12-08). Step 1: personal, address, professional, KYC, bank and nominee details.
+   * Step 2: Terms of Engagement, NDA, signature and declaration. Then the emailed code (unchanged).
+   * Age is worked out from the date of birth. Category stays (Bhargav, 2026-12-08).
+   */
   async register(body: Record<string, unknown>, files: UploadedFiles, meta: RequestMeta): Promise<{ session: IssuedSession; partner: Record<string, unknown> }> {
     const s = await this.settings.partner();
-    const { fields, errors } = validatePartnerFields(body, s, await this.categoryIds());
+    const extra = validateRegistrationDetails(body, s, normaliseIndianMobile);
+    const { fields, errors } = validatePartnerFields({ ...body, age: extra.age === null ? '' : String(extra.age) }, s, await this.categoryIds());
+    delete errors.age; // reported on the date of birth instead
+    Object.assign(errors, extra.errors);
     const profile = await this.checkProfileImage(files, s, errors, true, meta, null);
-    const docs = await this.checkKyc(files, s, errors, meta, null);
-    if (!errors.kyc_AADHAAR && !errors.kyc_PAN && !errors.kyc_DRIVING_LICENCE && !errors.kyc_VOTER_ID && docs.size < s.kycMinDocumentTypes) {
-      errors.kyc = docs.size === 0 ? `Upload any ${s.kycMinDocumentTypes} identity documents` : `Upload ${s.kycMinDocumentTypes - docs.size} more identity document — any ${s.kycMinDocumentTypes} are required`;
-    }
-    if (!consentGiven(body)) errors.consent = 'Please agree so SGK can verify your identity';
+    const docs = await this.checkRegistrationDocs(files, s, errors, meta);
+    for (const k of Object.keys(REGISTRATION_DECLARATIONS)) if (!ticked(body, k)) errors[k] = 'Please tick to continue.';
     if (Object.keys(errors).length) throw new ApiError('VALIDATION_FAILED', { fields: errors });
+    const details = extra.details;
+    const consentText = Object.values(REGISTRATION_DECLARATIONS).join('\n');
 
     // Phase 13: the code must be the one emailed to THIS address (a code sent elsewhere counts as a wrong code).
     const { mobile } = await this.otp.check(body.challengeId, body.code, 'GP_REGISTRATION', meta, {
@@ -175,17 +202,33 @@ export class RegistrationService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      // company / designation / location are the partner's editable profile fields (D03): start them from the form
       await client.query(
         `INSERT INTO partner.growth_partners
            (id, full_name, mobile_e164, email, age, gender, category_id, category_other, profile_image_key, consent_given_at, consent_text,
-            email_verified_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10, now())`,
-        [partnerId, fields.fullName, mobile, fields.email, fields.age, fields.gender, fields.categoryId, fields.categoryOther, profileKey, CONSENT_TEXT],
+            email_verified_at, company, designation, location)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10, now(), $11, $12, $13)`,
+        [partnerId, fields.fullName, mobile, fields.email, fields.age, fields.gender, fields.categoryId, fields.categoryOther, profileKey, consentText,
+          details.organisation, details.designation, `${details.city}, ${details.state}`.slice(0, 200)],
+      );
+      await client.query(
+        `INSERT INTO partner.registration_details
+           (growth_partner_id, father_name, date_of_birth, alt_mobile_e164, address_line, city, district, state, pin_code, linkedin, website,
+            qualification, organisation, designation, industry, experience, pan_number, aadhaar_last4, nominee_name, nominee_relation,
+            nominee_mobile_e164, bank_declared_at, terms_accepted_at, nda_accepted_at, declared_at, agreement_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, now(), now(), now(), now(), $22)`,
+        [partnerId, details.fatherName, details.dateOfBirth, details.altMobile, details.address, details.city, details.district, details.state,
+          details.pinCode, details.linkedin, details.website, details.qualification, details.organisation, details.designation, details.industry,
+          details.experience, details.panNumber, details.aadhaarLast4, details.nomineeName, details.nomineeRelation, details.nomineeMobile, AGREEMENT_VERSION],
       );
       await this.audit.record({
         category: 'BUSINESS', actorType: 'GROWTH_PARTNER', actorId: partnerId, action: 'PARTNER_REGISTERED', entityType: 'growth_partner', entityId: partnerId,
-        after: { ...fields, mobile, status: 'PENDING_ACTIVATION', kycStatus: 'SUBMITTED_AWAITING_REVIEW', kycDocumentTypes: stored.map((d) => d.type) },
-        metadata: { consent: CONSENT_TEXT }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+        // The PAN and Aadhaar digits are kept out of the audit log; it records only that they were given.
+        after: {
+          ...fields, mobile, status: 'PENDING_ACTIVATION', kycStatus: 'SUBMITTED_AWAITING_REVIEW', kycDocumentTypes: stored.map((d) => d.type),
+          city: details.city, state: details.state, organisation: details.organisation, designation: details.designation,
+        },
+        metadata: { consent: consentText, agreementVersion: AGREEMENT_VERSION, form: 'V2' }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
       }, client);
       await this.insertDocs(client, partnerId, stored, meta, 'KYC_UPLOADED');
       await client.query('COMMIT');
@@ -219,10 +262,10 @@ export class RegistrationService {
     const remove = new Set(
       (Array.isArray(removeRaw) ? removeRaw : typeof removeRaw === 'string' && removeRaw ? removeRaw.split(',') : [])
         .map((x) => String(x).trim())
-        .filter((x): x is KycType => KYC_TYPES.includes(x as KycType)),
+        .filter((x): x is KycType => (KYC_TYPES as readonly string[]).includes(x)),
     );
     const currentDocs = (await this.pool.query<{ id: string; document_type: KycType }>(
-      'SELECT id, document_type FROM partner.kyc_documents WHERE growth_partner_id = $1 AND is_current', [partnerId],
+      `SELECT id, document_type FROM partner.kyc_documents WHERE growth_partner_id = $1 AND is_current AND document_type IN ${IDENTITY_DOC_SQL}`, [partnerId],
     )).rows;
     const finalTypes = new Set<KycType>([...currentDocs.map((d) => d.document_type).filter((t) => !remove.has(t) || newDocs.has(t)), ...newDocs.keys()]);
     if (!Object.keys(errors).some((k) => k.startsWith('kyc_')) && finalTypes.size < s.kycMinDocumentTypes) {
