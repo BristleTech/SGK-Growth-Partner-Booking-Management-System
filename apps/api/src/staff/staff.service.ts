@@ -10,7 +10,12 @@ import { RequestMeta, StaffContext } from '../auth/auth-context';
 import { checkPasswordPolicy, hashPassword } from '../auth/password';
 import { SessionService } from '../auth/session.service';
 
-export const STAFF_ROLES = ['ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM'] as const;
+export const STAFF_ROLES = ['ADMIN', 'SUB_ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM'] as const;
+/** Leaders who can also be given "Sub Admin access" without losing their own leadership decisions (migration 0046–0047). */
+export const SUB_ADMIN_ACCESS_ROLES = ['MD', 'CEO', 'BDM'];
+const ROLE_ERROR = 'Must be one of ADMIN, SUB_ADMIN, RECEPTION, MD, CEO, BDM';
+const MOBILE_NEEDED = 'Sub Admins log in with their mobile number, so a mobile number is required';
+const isSubAdmin = (role: string, access: boolean) => role === 'SUB_ADMIN' || access;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface StaffView {
@@ -19,6 +24,8 @@ export interface StaffView {
   email: string;
   mobile: string | null;
   role: string;
+  /** MD, CEO or BDM who also has the Sub Admin permissions. */
+  subAdminAccess: boolean;
   isActive: boolean;
   secondFactorRequired: boolean;
   secondFactorEnrolled: boolean;
@@ -41,7 +48,7 @@ export class StaffService {
 
   async list(id?: string): Promise<StaffView[]> {
     const { rows } = await this.pool.query(
-      `SELECT u.id, u.full_name, u.email, u.mobile_e164, r.code AS role, u.is_active, u.second_factor_required,
+      `SELECT u.id, u.full_name, u.email, u.mobile_e164, r.code AS role, u.sub_admin_access, u.is_active, u.second_factor_required,
               u.totp_confirmed_at, u.last_login_at
          FROM identity.staff_users u
          JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id
@@ -50,7 +57,7 @@ export class StaffService {
       id ? [id] : [],
     );
     return rows.map((r) => ({
-      id: r.id, fullName: r.full_name, email: r.email, mobile: r.mobile_e164, role: r.role, isActive: r.is_active,
+      id: r.id, fullName: r.full_name, email: r.email, mobile: r.mobile_e164, role: r.role, subAdminAccess: r.sub_admin_access, isActive: r.is_active,
       secondFactorRequired: r.second_factor_required, secondFactorEnrolled: !!r.totp_confirmed_at,
       lastLoginAt: r.last_login_at ? r.last_login_at.toISOString() : null,
     }));
@@ -71,11 +78,18 @@ export class StaffService {
     let mobile: string | null = null;
     if (!fullName) fields.fullName = 'Required';
     if (!EMAIL_RE.test(email)) fields.email = 'Enter a valid email address';
-    if (!STAFF_ROLES.includes(role as never)) fields.role = 'Must be one of ADMIN, RECEPTION, MD, CEO, BDM';
+    if (!STAFF_ROLES.includes(role as never)) fields.role = ROLE_ERROR;
     if (input.mobile !== undefined && input.mobile !== null && input.mobile !== '') {
       mobile = normaliseIndianMobile(input.mobile);
       if (!mobile) fields.mobile = 'Enter a valid Indian mobile number';
     }
+    let subAdminAccess = false;
+    if (input.subAdminAccess !== undefined && input.subAdminAccess !== false) {
+      if (input.subAdminAccess !== true) fields.subAdminAccess = 'Must be true or false';
+      else if (!SUB_ADMIN_ACCESS_ROLES.includes(role)) fields.subAdminAccess = 'Only an MD, CEO or BDM account can be given Sub Admin access';
+      else subAdminAccess = true;
+    }
+    if (!fields.role && !fields.mobile && !mobile && isSubAdmin(role, subAdminAccess)) fields.mobile = MOBILE_NEEDED;
     const pw = checkPasswordPolicy(input.password, s.staffPasswordMinLength);
     if (pw) fields.password = pw;
     if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
@@ -87,9 +101,9 @@ export class StaffService {
       if (dup.rows[0]) throw new ApiError('EMAIL_ALREADY_REGISTERED');
       if (mobile) await this.mobileFree(client, mobile, null);
       const u = await client.query<{ id: string }>(
-        `INSERT INTO identity.staff_users (full_name, email, mobile_e164, password_hash, second_factor_required)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-        [fullName, email, mobile, await hashPassword(input.password as string), s.staffSecondFactorRoles.includes(role)],
+        `INSERT INTO identity.staff_users (full_name, email, mobile_e164, password_hash, second_factor_required, sub_admin_access)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [fullName, email, mobile, await hashPassword(input.password as string), s.staffSecondFactorRoles.includes(role) || subAdminAccess, subAdminAccess],
       );
       await client.query(
         `INSERT INTO identity.staff_user_roles (staff_user_id, role_id, granted_by)
@@ -98,7 +112,7 @@ export class StaffService {
       );
       await this.audit.record({
         category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'STAFF_CREATED',
-        entityType: 'staff_user', entityId: u.rows[0].id, after: { fullName, email, mobile, role, isActive: true },
+        entityType: 'staff_user', entityId: u.rows[0].id, after: { fullName, email, mobile, role, subAdminAccess, isActive: true },
         ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
       }, client);
       await client.query('COMMIT');
@@ -117,7 +131,7 @@ export class StaffService {
     if (!before) throw new ApiError('NOT_FOUND');
     const s = await this.settings.auth();
     const fields: Record<string, string> = {};
-    const next = { fullName: before.fullName, mobile: before.mobile, role: before.role, isActive: before.isActive };
+    const next = { fullName: before.fullName, mobile: before.mobile, role: before.role, subAdminAccess: before.subAdminAccess, isActive: before.isActive };
     if (input.fullName !== undefined) {
       if (typeof input.fullName !== 'string' || !input.fullName.trim()) fields.fullName = 'Required';
       else next.fullName = input.fullName.trim();
@@ -131,25 +145,35 @@ export class StaffService {
       }
     }
     if (input.role !== undefined) {
-      if (!STAFF_ROLES.includes(input.role as never)) fields.role = 'Must be one of ADMIN, RECEPTION, MD, CEO, BDM';
+      if (!STAFF_ROLES.includes(input.role as never)) fields.role = ROLE_ERROR;
       else next.role = input.role as string;
     }
     if (input.isActive !== undefined) {
       if (typeof input.isActive !== 'boolean') fields.isActive = 'Must be true or false';
       else next.isActive = input.isActive;
     }
+    if (input.subAdminAccess !== undefined) {
+      if (typeof input.subAdminAccess !== 'boolean') fields.subAdminAccess = 'Must be true or false';
+      else if (input.subAdminAccess && !SUB_ADMIN_ACCESS_ROLES.includes(next.role)) fields.subAdminAccess = 'Only an MD, CEO or BDM account can be given Sub Admin access';
+      else next.subAdminAccess = input.subAdminAccess;
+    }
+    // Moving to a role that can't hold the add-on (e.g. to Sub Admin itself, or Reception) removes it.
+    if (!SUB_ADMIN_ACCESS_ROLES.includes(next.role)) next.subAdminAccess = false;
+    if (!fields.mobile && !fields.role && !next.mobile && isSubAdmin(next.role, next.subAdminAccess)) fields.mobile = MOBILE_NEEDED;
     if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
 
     if (next.mobile && next.mobile !== before.mobile) await this.mobileFree(this.pool, next.mobile, id);
     const roleChanged = next.role !== before.role;
+    const accessChanged = next.subAdminAccess !== before.subAdminAccess;
     const deactivated = before.isActive && !next.isActive;
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       await client.query(
-        `UPDATE identity.staff_users SET full_name = $2, mobile_e164 = $3, is_active = $4, second_factor_required = $5, updated_at = now()
+        `UPDATE identity.staff_users SET full_name = $2, mobile_e164 = $3, is_active = $4, second_factor_required = $5,
+                sub_admin_access = $6, updated_at = now()
           WHERE id = $1`,
-        [id, next.fullName, next.mobile, next.isActive, s.staffSecondFactorRoles.includes(next.role)],
+        [id, next.fullName, next.mobile, next.isActive, s.staffSecondFactorRoles.includes(next.role) || next.subAdminAccess, next.subAdminAccess],
       );
       if (roleChanged) {
         await client.query('DELETE FROM identity.staff_user_roles WHERE staff_user_id = $1', [id]);
@@ -159,12 +183,16 @@ export class StaffService {
         );
       }
       // New permissions or deactivation apply at once: existing sessions end.
-      if (roleChanged || deactivated) await this.sessions.revokeAllForSubject('STAFF', id, roleChanged ? 'ROLE_CHANGED' : 'ACCOUNT_INACTIVE', client);
-      const action = deactivated ? 'STAFF_DEACTIVATED' : roleChanged ? 'STAFF_ROLE_CHANGED' : 'STAFF_UPDATED';
+      if (roleChanged || accessChanged || deactivated) {
+        await this.sessions.revokeAllForSubject('STAFF', id, deactivated ? 'ACCOUNT_INACTIVE' : 'ROLE_CHANGED', client);
+      }
+      const action = deactivated ? 'STAFF_DEACTIVATED' : roleChanged ? 'STAFF_ROLE_CHANGED'
+        : accessChanged ? 'STAFF_SUB_ADMIN_ACCESS_CHANGED' : 'STAFF_UPDATED';
       await this.audit.record({
         category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action,
         entityType: 'staff_user', entityId: id,
-        before: { fullName: before.fullName, mobile: before.mobile, role: before.role, isActive: before.isActive }, after: next,
+        before: { fullName: before.fullName, mobile: before.mobile, role: before.role, subAdminAccess: before.subAdminAccess, isActive: before.isActive },
+        after: next,
         ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
       }, client);
       await client.query('COMMIT');

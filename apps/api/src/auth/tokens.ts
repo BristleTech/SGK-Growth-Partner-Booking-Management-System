@@ -7,6 +7,8 @@ export interface SignedPayload {
   exp: number; // epoch seconds
   sid?: string;
   staffId?: string;
+  /** Sub Admin mobile + authenticator sign-in (no password): may not be used to set up an authenticator. */
+  mfaOnly?: boolean;
 }
 
 export const ACCESS_TOKEN_SECONDS = 15 * 60;   // technical: every request is also checked against the session row
