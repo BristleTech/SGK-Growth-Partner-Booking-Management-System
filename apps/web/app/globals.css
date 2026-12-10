@@ -474,5 +474,7 @@ details.how p { margin: 6px 0 0; line-height: 1.5; }
 .capacity { gap: 10px; }
 .capacity > span { display: grid; gap: 2px; padding: 10px 14px; min-width: 110px; flex: 1 1 110px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-secondary); }
 .capacity b { color: var(--text-primary); line-height: 28px; }
+/* All five cabin columns the same width (SURYA was twice as wide because of its " · screen" label). */
+.matrix { table-layout: fixed; }
 .matrix th.slot { width: 140px; padding-right: 12px; line-height: 20px; }
 .matrix th.slot small { color: var(--text-muted); font-weight: 500; }
