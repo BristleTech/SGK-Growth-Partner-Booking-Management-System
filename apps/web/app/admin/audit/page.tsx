@@ -6,6 +6,8 @@ import { api, ApiCallError } from '../../../lib/api';
 import { ACTION_LABEL, actionText } from '../../../lib/audit-labels';
 import { istToday } from '../../../lib/time';
 import { TableScroll } from '../../../components/TableScroll';
+import { ExportDialog } from '../../../components/ExportDialog';
+import { ExportFormat, exportDocument, exportedAt } from '../../../lib/report-export';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Row { id: string; occurredAt: string; category: string; action: string; actor: { type: string; name?: string | null; role?: string; gpId?: string | null }; entity: { type: string; id: string | null; referenceId: string | null }; ip: string | null }
@@ -20,19 +22,25 @@ const flat = (o: any, prefix = ''): Array<[string, string]> => {
 const EntityLink = ({ e }: { e: Row['entity'] }) => (e.type === 'booking' && e.id ? <Link className="link" href={`/admin/bookings/${e.id}`}>Booking {e.referenceId ?? ''}</Link>
   : e.type === 'growth_partner' && e.id ? <Link className="link" href={`/admin/partners/${e.id}`}>Growth Partner</Link> : <span>{e.type}</span>);
 
-/** Approved Phase 11 design: Audit log — read-only. Searches and opened records are themselves recorded (P11-9). */
-function Audit() {
+const CATEGORY: Record<string, string> = { BUSINESS: 'Business', SECURITY: 'Security' };
+
+/** Approved Phase 11 design: Audit log — read-only. Searches and opened records are themselves recorded (P11-9).
+ *  Export (PDF / Excel / Word) added from the Dec 2026 bug sheet: every record matching the last search, recorded too. */
+function Audit({ me }: { me: string }) {
   const [f, setF] = useState({ from: istToday(), to: istToday(), category: '', action: '', entityType: '', entity: '', actor: '' });
   const [page, setPage] = useState(1);
   const [actions, setActions] = useState<string[]>([]);
   const [res, setRes] = useState<{ items: Row[]; total: number; pageSize: number } | null>(null);
   const [sel, setSel] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** The filters of the list on screen (the last search), which is what Export downloads. */
+  const [applied, setApplied] = useState(f);
+  const [exporting, setExporting] = useState(false);
   /** `submitted` = an explicit Search or page change (recorded as AUDIT_LOG_SEARCHED); the initial page load is not. */
   async function run(p: number, submitted: boolean) {
     setErr(null);
     const qs = new URLSearchParams({ page: String(p), ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), ...(submitted ? { submitted: 'true' } : {}) });
-    try { setRes(await api(`/admin/audit?${qs}`)); setPage(p); } catch (e) { setErr(e instanceof ApiCallError ? e.message : 'Something went wrong.'); }
+    try { setRes(await api(`/admin/audit?${qs}`)); setPage(p); setApplied(f); } catch (e) { setErr(e instanceof ApiCallError ? e.message : 'Something went wrong.'); }
   }
   useEffect(() => {
     api<string[]>('/admin/audit/actions').then(setActions).catch(() => undefined);
@@ -40,10 +48,38 @@ function Audit() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = (e: FormEvent) => { e.preventDefault(); run(1, true); }; // searches only on submit — never per keystroke
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
+  const changed = JSON.stringify(f) !== JSON.stringify(applied);
+  /** The server returns every matching record (max 5,000) and records the export; then the file is built here. */
+  async function runExport(format: ExportFormat) {
+    const body = { format, ...Object.fromEntries(Object.entries(applied).filter(([, v]) => v)) };
+    const out = await api<{ items: Row[]; total: number }>('/admin/audit/export', { method: 'POST', body });
+    const filters: Array<[string, string]> = [
+      ['Date range', applied.from || applied.to ? `${applied.from || 'start'} to ${applied.to || 'today'} (IST)` : 'All dates'],
+      ['Category', CATEGORY[applied.category] ?? 'All'], ['Action', applied.action ? actionText(applied.action) : 'All actions'],
+      ['Entity', applied.entityType || 'Any'], ['Booking Reference or entity id', applied.entity || '—'], ['Actor', applied.actor || '—'],
+    ];
+    await exportDocument({
+      title: 'SGK Growth Partner Platform — Audit log',
+      meta: [...filters, ['Records', String(out.total)], ['Exported by', me], ['Exported at', `${exportedAt()} IST`],
+        ['Confidential', 'SGK internal. Contains names and IP addresses. Do not share outside SGK.']],
+      sections: [{ title: 'Audit records', tables: [{
+        head: ['Time (IST)', 'Category', 'Action code', 'Action', 'Who', 'Entity', 'Booking Reference / entity id', 'IP'],
+        rows: out.items.map((r) => [ts(r.occurredAt, true), CATEGORY[r.category] ?? r.category, r.action, ACTION_LABEL[r.action] ?? '', who(r.actor), r.entity.type,
+          r.entity.referenceId ?? r.entity.id ?? '', r.ip ?? '']),
+      }] }],
+    }, format, `SGK-Audit-log_${applied.from || 'all'}_to_${applied.to || 'today'}`);
+  }
   const to = res ? Math.min(res.total, page * res.pageSize) : 0;
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}><div><span className="label">Admin</span><h1 className="h1">Audit log</h1></div><span className="badge badge-neutral">Read-only</span></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}><div><span className="label">Admin</span><h1 className="h1">Audit log</h1></div><div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="badge badge-neutral">Read-only</span><button type="button" className="btn btn-primary btn-sm" disabled={!res || !res.total} onClick={() => setExporting(true)}>Export</button></div></div>
+      {exporting && res && (
+        <ExportDialog title="Export audit log" onClose={() => setExporting(false)} onExport={runExport}
+          note="The file includes staff and partner names and IP addresses. It is for SGK internal use only. Each export is recorded in the Audit log.">
+          Downloads <b>all {res.total.toLocaleString('en-IN')} records</b> of the list on screen (not only this page), newest first: time, category, action, who, entity and IP. Up to 5,000 records per file.
+          {changed && <span className="error" style={{ display: 'block', marginTop: 6 }}>You changed the filters but did not press Search. The file uses the list on screen.</span>}
+        </ExportDialog>
+      )}
       <section className="panel">
         <form onSubmit={submit} style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
           <div className="field"><label className="label" htmlFor="af">From</label><input id="af" className="input" type="date" value={f.from} onChange={(e) => set('from', e.target.value)} /></div>
@@ -116,5 +152,5 @@ function Audit() {
 }
 
 export default function Page() {
-  return <AdminShell need="audit.view">{() => <Audit />}</AdminShell>;
+  return <AdminShell need="audit.view">{(me) => <Audit me={me.fullName} />}</AdminShell>;
 }

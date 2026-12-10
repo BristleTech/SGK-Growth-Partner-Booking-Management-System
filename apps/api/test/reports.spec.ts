@@ -198,12 +198,12 @@ describe('Phase 11 — reports M1–M17 (exact values), filters, limits, privacy
   });
 
   it('export: each export is recorded in the audit log with format, range and filters; bad input is refused', async () => {
-    const res = await A(app, s.admin).post('/api/v1/admin/reports/export-log').send({ format: 'EXCEL', from: '2027-06-07', to: '2027-06-12', cabin: 'CAB-LOTUS', decisionMaker: 'MD' });
+    const res = await A(app, s.admin).post('/api/v1/admin/reports/export-log', { format: 'EXCEL', from: '2027-06-07', to: '2027-06-12', cabin: 'CAB-LOTUS', decisionMaker: 'MD' });
     expect(res.status).toBe(204);
     const row = (await pool.query(`SELECT category, actor_role, entity_type, metadata FROM platform.audit_events WHERE action = 'REPORT_EXPORTED' ORDER BY occurred_at DESC, id DESC LIMIT 1`)).rows[0];
     expect(row).toMatchObject({ category: 'SECURITY', actor_role: 'ADMIN', entity_type: 'report' });
     expect(row.metadata).toMatchObject({ format: 'EXCEL', from: '2027-06-07', to: '2027-06-12', cabin: 'CAB-LOTUS', decisionMaker: 'MD' });
-    const bad = async (body: Record<string, unknown>) => (await A(app, s.admin).post('/api/v1/admin/reports/export-log').send(body)).body.error;
+    const bad = async (body: Record<string, unknown>) => (await A(app, s.admin).post('/api/v1/admin/reports/export-log', body)).body.error;
     expect((await bad({ format: 'CSV', from: '2027-06-07', to: '2027-06-12' })).details.fields.format).toBeDefined();
     expect((await bad({ format: 'PDF', from: '2026-01-01', to: '2027-01-02' })).details.fields.to).toMatch(/366/);
     expect((await bad({ format: 'WORD', from: '2027-06-07', to: '2027-06-12', cabin: 'lotus' })).details.fields.cabin).toBeDefined();
@@ -213,7 +213,7 @@ describe('Phase 11 — reports M1–M17 (exact values), filters, limits, privacy
     for (const jar of [s.RECEPTION, s.MD, s.CEO, s.BDM, b.b1.p.jar]) {
       expect((await A(app, jar).get('/api/v1/admin/dashboard')).status).toBe(403);
       expect((await A(app, jar).get('/api/v1/admin/reports/bookings?from=2027-06-07&to=2027-06-12')).status).toBe(403);
-      expect((await A(app, jar).post('/api/v1/admin/reports/export-log').send({ format: 'PDF', from: '2027-06-07', to: '2027-06-12' })).status).toBe(403);
+      expect((await A(app, jar).post('/api/v1/admin/reports/export-log', { format: 'PDF', from: '2027-06-07', to: '2027-06-12' })).status).toBe(403);
     }
     void put;
   });

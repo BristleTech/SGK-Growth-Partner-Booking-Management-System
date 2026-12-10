@@ -56,6 +56,14 @@ export class ReportingController {
     return this.audit.search(q, a, m);
   }
 
+  /** Every record matching the search filters, for a PDF / Excel / Word file built in the browser; the export is recorded. */
+  @Post('audit/export')
+  @HttpCode(200)
+  @RequirePermissions('audit.view')
+  exportAudit(@Body() body: Record<string, unknown>, @Auth() a: StaffContext, @Meta() m: RequestMeta) {
+    return this.audit.exportRows(body ?? {}, a, m);
+  }
+
   @Get('audit/:id')
   @RequirePermissions('audit.view')
   open(@Param('id') id: string, @Auth() a: StaffContext, @Meta() m: RequestMeta) {

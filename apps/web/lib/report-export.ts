@@ -11,6 +11,9 @@ export interface Section { title: string; kpis?: Array<[string, Cell]>; tables: 
 export interface ExportDoc { title: string; meta: Array<[string, string]>; sections: Section[] }
 export type ExportFormat = 'PDF' | 'EXCEL' | 'WORD';
 
+/** "10 Dec 2026, 3:17 pm" in IST, for the file header. */
+export const exportedAt = () => new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
 const pctText = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v}%`);
 const hoursText = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v} h`);
 
@@ -20,7 +23,7 @@ export function buildReportDoc(data: Record<string, any>, o: {
 }): ExportDoc {
   const b = data.bookings, u = data.utilisation, dmr = data['decision-makers'], pu = data.purposes, k = data['kyc-pipeline'];
   const ta = data.turnaround, go = data['guests-outcomes'], gp = data['gp-activity'];
-  const now = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const now = exportedAt();
   const sections: Section[] = [];
   if (b) {
     sections.push({
@@ -113,7 +116,8 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export async function exportReport(doc: ExportDoc, format: ExportFormat, name: string): Promise<void> {
+/** Builds and downloads the file. Works for any ExportDoc (Reports, Audit log). */
+export async function exportDocument(doc: ExportDoc, format: ExportFormat, name: string): Promise<void> {
   if (format === 'EXCEL') download(await toXlsx(doc), `${name}.xlsx`);
   else if (format === 'PDF') download(await toPdf(doc), `${name}.pdf`);
   else download(await toDocx(doc), `${name}.docx`);
@@ -175,7 +179,7 @@ const pdfText = (c: Cell) => String(c ?? '').replace(/→/g, 'to').replace(/[^\u
 async function toPdf(doc: ExportDoc): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
   const { autoTable } = await import('jspdf-autotable');
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4', compress: true });
   const green: [number, number, number] = [48, 76, 15];
   const width = pdf.internal.pageSize.getWidth();
   const margin = 36;

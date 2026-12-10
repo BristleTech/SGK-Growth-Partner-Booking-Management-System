@@ -91,6 +91,25 @@ describe('Phase 11 — audit viewer, System health, job runs, reconciliation', (
     expect((await A(app, s.admin).get('/api/v1/admin/audit/abc')).status).toBe(404);
   });
 
+  it('export: every record matching the filters (not one page), list columns only, at most 5,000; the export is itself recorded', async () => {
+    for (let i = 0; i < 70; i++) await pool.query(`INSERT INTO platform.audit_events (category, actor_type, action, entity_type) VALUES ('BUSINESS', 'SYSTEM_JOB', 'TEST_EXPORT_FILL', 'test')`);
+    const res = await A(app, s.admin).post('/api/v1/admin/audit/export', { format: 'EXCEL', action: 'TEST_EXPORT_FILL' });
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(70);
+    expect(res.body.items).toHaveLength(70); // all of them, not the 50 of one page
+    expect(Object.keys(res.body.items[0]).sort()).toEqual(['action', 'actor', 'category', 'entity', 'id', 'ip', 'occurredAt']); // no user agent, no before/after
+    const rec = (await pool.query(`SELECT category, metadata FROM platform.audit_events WHERE action = 'AUDIT_LOG_EXPORTED' ORDER BY id DESC LIMIT 1`)).rows[0];
+    expect(rec).toEqual({ category: 'SECURITY', metadata: { format: 'EXCEL', filters: { action: 'TEST_EXPORT_FILL' }, records: 70 } });
+    expect((await A(app, s.admin).post('/api/v1/admin/audit/export', { format: 'CSV' })).body.error.details.fields.format).toBeDefined();
+    expect((await A(app, s.admin).post('/api/v1/admin/audit/export', { format: 'PDF', action: 'not a code' })).body.error.details.fields.action).toBeDefined();
+    await pool.query(`INSERT INTO platform.audit_events (category, actor_type, action, entity_type) SELECT 'BUSINESS', 'SYSTEM_JOB', 'TEST_EXPORT_CAP', 'test' FROM generate_series(1, 5000)`);
+    expect((await A(app, s.admin).post('/api/v1/admin/audit/export', { format: 'PDF', action: 'TEST_EXPORT_CAP' })).body.items).toHaveLength(5000); // exactly the limit: allowed
+    await pool.query(`INSERT INTO platform.audit_events (category, actor_type, action, entity_type) VALUES ('BUSINESS', 'SYSTEM_JOB', 'TEST_EXPORT_CAP', 'test')`);
+    const big = await A(app, s.admin).post('/api/v1/admin/audit/export', { format: 'PDF', action: 'TEST_EXPORT_CAP' });
+    expect(big.body.error.details.fields.export).toMatch(/5,001 records\. Narrow it/);
+    for (const jar of [s.RECEPTION, s.MD, s.CEO, s.BDM]) expect((await A(app, jar).post('/api/v1/admin/audit/export', { format: 'PDF' })).status).toBe(403);
+  });
+
   it('job runs: OK / Late / Failing at controlled times; failures stored only as cleaned short messages', async () => {
     await pool.query(`DELETE FROM platform.job_runs`);
     const now = clock.now().getTime();

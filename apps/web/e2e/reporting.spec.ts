@@ -62,6 +62,13 @@ test('Audit log: search, open a record (IP, user agent, before/after); no edit c
   await expect(rec.getByText('IP address')).toBeVisible();
   await expect(rec.getByText('User agent')).toBeVisible();
   await expect(a.getByRole('button', { name: /edit|delete/i })).toHaveCount(0);
+  // Export (Dec 2026 bug sheet): all records of the search on screen, as an Excel file.
+  await a.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = a.getByRole('dialog', { name: 'Export audit log' });
+  await dialog.getByRole('radio', { name: /^Excel/ }).click();
+  const [file] = await Promise.all([a.waitForEvent('download'), dialog.getByRole('button', { name: 'Download' }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^SGK-Audit-log_\d{4}-\d{2}-\d{2}_to_\d{4}-\d{2}-\d{2}\.xlsx$/);
+  await expect(dialog).toHaveCount(0);
 });
 
 test('System health shows the five jobs; Reception cannot open Reports, Audit log or System health', async ({ browser }) => {
