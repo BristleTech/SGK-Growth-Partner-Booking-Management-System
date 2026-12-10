@@ -11,6 +11,6 @@ export const ACTION_LABEL: Record<string, string> = {
   PARTNER_REJECTED: 'Registration rejected', KYC_DOCUMENT_VIEWED: 'KYC document viewed', CABIN_BLOCKED: 'Cabin slot blocked', CABIN_UNBLOCKED: 'Cabin slot unblocked',
   SETTINGS_CHANGED: 'Settings changed', HOLIDAY_ADDED: 'Holiday added', HOLIDAY_REMOVED: 'Holiday removed', LOGIN_SUCCEEDED: 'Signed in', LOGIN_FAILED: 'Sign-in failed',
   LOGOUT: 'Signed out', ACCOUNT_LOCKED: 'Account locked', RATE_LIMITED: 'Request limit reached', UPLOAD_MALWARE_BLOCKED: 'Upload blocked by malware scan', STAFF_CREATED: 'Staff account created', STAFF_UPDATED: 'Staff account changed',
-  RECEPTION_SEARCH: 'Reception search', NOTIFICATION_DELIVERY_FAILED: 'Notification delivery failed', AUDIT_LOG_SEARCHED: 'Audit log searched', AUDIT_RECORD_VIEWED: 'Audit record opened',
+  RECEPTION_SEARCH: 'Reception search', NOTIFICATION_DELIVERY_FAILED: 'Notification delivery failed', AUDIT_LOG_SEARCHED: 'Audit log searched', AUDIT_RECORD_VIEWED: 'Audit record opened', REPORT_EXPORTED: 'Reports exported',
 };
 export const actionText = (code: string) => (ACTION_LABEL[code] ? `${code} — ${ACTION_LABEL[code]}` : code);

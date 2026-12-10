@@ -1,8 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
+import { AuditService } from '../audit/audit.service';
+import { RequestMeta, StaffContext } from '../auth/auth-context';
 import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { Range, parseRange } from './report-range';
+
+export const EXPORT_FORMATS = ['PDF', 'EXCEL', 'WORD'];
 
 /** Approved definitions (P11-1), shown under each report as "How this is counted". */
 export const DEFINITIONS: Record<string, string> = {
@@ -33,7 +37,7 @@ const hours = (v: unknown) => (v === null || v === undefined ? null : Math.round
  */
 @Injectable()
 export class ReportsService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService) {}
 
   list() {
     return Object.keys(DEFINITIONS).map((key) => ({ key, filters: FILTERS[key], definition: DEFINITIONS[key] }));
@@ -55,6 +59,21 @@ export class ReportsService {
     } finally {
       c.release();
     }
+  }
+
+  /**
+   * Report export (bug sheet Dec 2026; replaces "no export" from P11 — needs founder sign-off before release). The file
+   * is built in the browser from the reports the Admin is looking at; this records who exported what, in which format,
+   * for which range and filters. Nothing is returned and nothing else changes.
+   */
+  async logExport(body: Record<string, unknown>, staff: StaffContext, meta: RequestMeta): Promise<void> {
+    const format = typeof body.format === 'string' ? body.format : '';
+    if (!EXPORT_FORMATS.includes(format)) throw new ApiError('VALIDATION_FAILED', { fields: { format: 'Choose PDF, Excel or Word' } });
+    const r = parseRange(body, { cabin: true, dm: true });
+    await this.audit.record({
+      category: 'SECURITY', actorType: 'STAFF', actorId: staff.staffId, actorRole: staff.role, action: 'REPORT_EXPORTED', entityType: 'report',
+      metadata: { format, from: r.from, to: r.to, cabin: r.cabin, decisionMaker: r.dm }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+    });
   }
 
   async run(key: string, q: Record<string, unknown>) {
