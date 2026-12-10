@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { normaliseIndianMobile } from '../common/mobile';
 import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { AuditService } from '../audit/audit.service';
@@ -15,7 +16,7 @@ export type StaffLoginResult =
   | { kind: 'session'; session: IssuedSession; staff: Record<string, unknown> }
   | { kind: 'second_factor'; token: string; enrolmentRequired: boolean };
 
-/** Staff login (TS §23): email + password, then authenticator code for Admin, MD, CEO, BDM (C11). */
+/** Staff login (TS §23): email or mobile number + password, then authenticator code for Admin, Sub Admin, MD, CEO, BDM (C11). */
 @Injectable()
 export class StaffAuthService {
   constructor(
@@ -114,9 +115,17 @@ export class StaffAuthService {
     return { kind: 'session', session, staff: { id: staff.id, fullName: staff.full_name, email: staff.email, role: staff.role } };
   }
 
-  async login(email: unknown, password: unknown, meta: RequestMeta): Promise<StaffLoginResult> {
-    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) throw new ApiError('VALIDATION_FAILED');
-    const staff = await this.loadStaff('lower(u.email) = lower($1)', email.trim());
+  /**
+   * `login` is the staff member's email OR mobile number (Sub Admins log in with their mobile number). Anything
+   * without an "@" is read as an Indian mobile number; one that isn't valid is treated like an unknown account.
+   */
+  async login(login: unknown, password: unknown, meta: RequestMeta): Promise<StaffLoginResult> {
+    if (typeof login !== 'string' || typeof password !== 'string' || !login.trim() || !password) throw new ApiError('VALIDATION_FAILED');
+    const id = login.trim();
+    const mobile = id.includes('@') ? null : normaliseIndianMobile(id);
+    const staff = id.includes('@')
+      ? await this.loadStaff('lower(u.email) = lower($1)', id)
+      : mobile ? await this.loadStaff('u.mobile_e164 = $1', mobile) : undefined;
     if (!staff || !staff.is_active) {
       await burnPasswordCheck(password);
       await this.audit.record({

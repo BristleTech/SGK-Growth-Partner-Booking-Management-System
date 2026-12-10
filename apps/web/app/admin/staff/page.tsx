@@ -7,17 +7,38 @@ import { fmtDate } from '../../../lib/labels';
 
 /**
  * Staff management (Admin only, permission staff.manage) on the existing API (Schema V1.2 §20.8).
- * Creates and edits MD, CEO, BDM and Reception accounts. Admin accounts are shown read-only here, so the First
+ * Creates and edits Sub Admin, MD, CEO, BDM and Reception accounts. Sub Admin = Admin's day-to-day access without
+ * staff management, settings or the audit log (migration 0046–0047); an MD, CEO or BDM can also be given it as an add-on. Admin accounts are shown read-only here, so the First
  * Admin cannot be changed or locked out from this screen. Passwords live only in the form field until it is sent
  * (never logged, stored or shown again); the API applies the password policy and the authenticator rule per role.
  */
 interface StaffRow {
-  id: string; fullName: string; email: string; mobile: string | null; role: string; isActive: boolean;
+  id: string; fullName: string; email: string; mobile: string | null; role: string; subAdminAccess: boolean; isActive: boolean;
   secondFactorRequired: boolean; secondFactorEnrolled: boolean; lastLoginAt: string | null;
 }
-const MANAGED = ['MD', 'CEO', 'BDM', 'RECEPTION'] as const;
-const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', MD: 'MD', CEO: 'CEO', BDM: 'BDM', RECEPTION: 'Reception' };
-const blank = { fullName: '', email: '', mobile: '', role: 'MD', password: '' };
+const MANAGED = ['SUB_ADMIN', 'MD', 'CEO', 'BDM', 'RECEPTION'] as const;
+const LEADERS = ['MD', 'CEO', 'BDM'];
+const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', SUB_ADMIN: 'Sub Admin', MD: 'MD', CEO: 'CEO', BDM: 'BDM', RECEPTION: 'Reception' };
+const blank = { fullName: '', email: '', mobile: '', role: 'MD', subAdminAccess: false, password: '' };
+const needsMobile = (role: string, access: boolean) => role === 'SUB_ADMIN' || (access && LEADERS.includes(role));
+const roleText = (s: { role: string; subAdminAccess: boolean }) => `${ROLE_LABEL[s.role] ?? s.role}${s.subAdminAccess ? ' + Sub Admin' : ''}`;
+
+function SubAdminTick({ id, role, checked, onChange }: { id: string; role: string; checked: boolean; onChange: (v: boolean) => void }) {
+  if (!LEADERS.includes(role)) return null;
+  return (
+    <div className="field">
+      <label className="label" htmlFor={id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> Also give Sub Admin access
+      </label>
+      <span className="help">They keep deciding their own {role} requests and also get the Sub Admin tools. They log in with their mobile number.</span>
+    </div>
+  );
+}
+
+function RoleHelp({ role }: { role: string }) {
+  if (role !== 'SUB_ADMIN') return null;
+  return <span className="help">Sub Admin can do everything Admin does except manage staff, change settings and see the audit log. They log in with their mobile number, password and authenticator app.</span>;
+}
 const tenDigits = (m: string | null) => (m ?? '').replace(/^\+91/, '');
 
 function errorOf(e: unknown): { message: string; fields: Record<string, string> } {
@@ -40,7 +61,7 @@ function Staff() {
   const [formErr, setFormErr] = useState<{ message: string; fields: Record<string, string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
-  const [edit, setEdit] = useState<{ id: string; fullName: string; mobile: string; role: string } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; fullName: string; mobile: string; role: string; subAdminAccess: boolean } | null>(null);
   const [editErr, setEditErr] = useState<{ message: string; fields: Record<string, string> } | null>(null);
 
   const load = useCallback(() => {
@@ -54,9 +75,11 @@ function Staff() {
     try {
       const s = await api<StaffRow>('/admin/staff', { method: 'POST', body: {
         fullName: form.fullName, email: form.email, role: form.role, password: form.password, ...(form.mobile.trim() ? { mobile: form.mobile } : {}),
+        ...(LEADERS.includes(form.role) && form.subAdminAccess ? { subAdminAccess: true } : {}),
       } });
       setForm(blank); // clears the password from memory as well
-      setToast(`${s.fullName} (${ROLE_LABEL[s.role]}) can now sign in at /staff/login${s.secondFactorRequired ? ' and will set up the authenticator app on first sign-in' : ''}.`);
+      const how = s.subAdminAccess || s.role === 'SUB_ADMIN' ? ` with mobile ${s.mobile}` : '';
+      setToast(`${s.fullName} (${roleText(s)}) can now sign in at /staff/login${how}${s.secondFactorRequired ? ' and will set up the authenticator app on first sign-in' : ''}.`);
       load();
     } catch (e) {
       setFormErr(errorOf(e));
@@ -83,7 +106,7 @@ function Staff() {
   return (
     <>
       <div><span className="label">Admin</span><h1 className="h1">Staff accounts</h1></div>
-      <p className="body-sm">Create and manage sign-ins for MD, CEO, BDM and Reception. MD, CEO and BDM set up an authenticator app on their first sign-in. Admin accounts are not changed here.</p>
+      <p className="body-sm">Create and manage sign-ins for Sub Admins, MD, CEO, BDM and Reception. Sub Admins, MD, CEO and BDM set up an authenticator app on their first sign-in. Admin accounts are not changed here. Only an Admin can see this page.</p>
       {toast && <div className="banner banner-info" role="status">{toast}</div>}
 
       <section className="panel">
@@ -98,14 +121,14 @@ function Staff() {
                   <td><b>{s.fullName}</b></td>
                   <td>{s.email}</td>
                   <td style={{ fontFamily: 'var(--font-mono)' }}>{s.mobile ?? '—'}</td>
-                  <td>{ROLE_LABEL[s.role] ?? s.role}</td>
+                  <td>{roleText(s)}</td>
                   <td>{s.isActive ? <span className="badge badge-ok">Active</span> : <span className="badge badge-neutral">Inactive</span>}</td>
                   <td>{authenticator(s)}</td>
                   <td>{s.lastLoginAt ? fmtDate(s.lastLoginAt) : 'Never'}</td>
                   <td>
                     {s.role === 'ADMIN' ? <span className="help">Admin</span> : (
                       <div style={{ display: 'flex', gap: 10 }}>
-                        <button type="button" className="link" onClick={() => { setEditErr(null); setEdit({ id: s.id, fullName: s.fullName, mobile: tenDigits(s.mobile), role: s.role }); }} aria-label={`Edit ${s.fullName}`}>Edit</button>
+                        <button type="button" className="link" onClick={() => { setEditErr(null); setEdit({ id: s.id, fullName: s.fullName, mobile: tenDigits(s.mobile), role: s.role, subAdminAccess: s.subAdminAccess }); }} aria-label={`Edit ${s.fullName}`}>Edit</button>
                         <button type="button" className="link" disabled={busy}
                           onClick={() => {
                             if (s.isActive && !window.confirm(`Deactivate ${s.fullName}? They are signed out at once and cannot sign in until reactivated.`)) return;
@@ -127,16 +150,19 @@ function Staff() {
         <section className="panel" aria-labelledby="edit-title">
           <h2 className="section-title" id="edit-title">Edit {edit.fullName}</h2>
           {editErr && !Object.keys(ef).length && <div className="banner banner-error" role="alert">{editErr.message}</div>}
-          <form className="form" noValidate onSubmit={(ev) => { ev.preventDefault(); void save({ fullName: edit.fullName, mobile: edit.mobile.trim(), role: edit.role }, edit.id, `${edit.fullName} updated.`); }}>
+          <form className="form" noValidate onSubmit={(ev) => { ev.preventDefault(); void save({ fullName: edit.fullName, mobile: edit.mobile.trim(), role: edit.role, subAdminAccess: LEADERS.includes(edit.role) && edit.subAdminAccess }, edit.id, `${edit.fullName} updated.`); }}>
             <div className="field"><label className="label" htmlFor="e-name">Full name</label>
               <input id="e-name" className="input" value={edit.fullName} onChange={(e) => setEdit({ ...edit, fullName: e.target.value })} />{ef.fullName && <span className="error">{ef.fullName}</span>}</div>
-            <div className="field"><label className="label" htmlFor="e-mobile">Mobile (optional)</label>
+            <div className="field"><label className="label" htmlFor="e-mobile">Mobile{needsMobile(edit.role, edit.subAdminAccess) ? ' (used to sign in)' : ' (optional)'}</label>
               <input id="e-mobile" className="input" inputMode="numeric" value={edit.mobile} onChange={(e) => setEdit({ ...edit, mobile: e.target.value })} />{ef.mobile && <span className="error">{ef.mobile}</span>}</div>
             <div className="field"><label className="label" htmlFor="e-role">Role</label>
               <select id="e-role" className="input" value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
                 {MANAGED.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
               </select>
-              <span className="help">Changing the role signs this person out so the new permissions apply.</span>{ef.role && <span className="error">{ef.role}</span>}</div>
+              <RoleHelp role={edit.role} />
+              <span className="help">Changing the role or Sub Admin access signs this person out so the new permissions apply.</span>{ef.role && <span className="error">{ef.role}</span>}</div>
+            <SubAdminTick id="e-subadmin" role={edit.role} checked={edit.subAdminAccess} onChange={(v) => setEdit({ ...edit, subAdminAccess: v })} />
+            {ef.subAdminAccess && <span className="error">{ef.subAdminAccess}</span>}
             <div style={{ display: 'flex', gap: 10 }}>
               <button className="btn btn-primary" type="submit" disabled={busy}>Save changes</button>
               <button className="btn btn-outline" type="button" onClick={() => setEdit(null)}>Cancel</button>
@@ -153,15 +179,17 @@ function Staff() {
             <input id="n-name" className="input" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />{f.fullName && <span className="error">{f.fullName}</span>}</div>
           <div className="field"><label className="label" htmlFor="n-email">Work email (used to sign in)</label>
             <input id="n-email" className="input" type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />{f.email && <span className="error">{f.email}</span>}</div>
-          <div className="field"><label className="label" htmlFor="n-mobile">Mobile (optional)</label>
+          <div className="field"><label className="label" htmlFor="n-mobile">Mobile{needsMobile(form.role, form.subAdminAccess) ? ' (used to sign in)' : ' (optional)'}</label>
             <input id="n-mobile" className="input" inputMode="numeric" value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} />{f.mobile && <span className="error">{f.mobile}</span>}</div>
           <div className="field"><label className="label" htmlFor="n-role">Role</label>
             <select id="n-role" className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
               {MANAGED.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-            </select>{f.role && <span className="error">{f.role}</span>}</div>
+            </select><RoleHelp role={form.role} />{f.role && <span className="error">{f.role}</span>}</div>
+          <SubAdminTick id="n-subadmin" role={form.role} checked={form.subAdminAccess} onChange={(v) => setForm({ ...form, subAdminAccess: v })} />
+          {f.subAdminAccess && <span className="error">{f.subAdminAccess}</span>}
           <div className="field"><label className="label" htmlFor="n-password">Password</label>
             <input id="n-password" className="input" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-            <span className="help">At least 12 characters. Best typed by the person themselves; there is no password change screen yet.</span>{f.password && <span className="error">{f.password}</span>}</div>
+            <span className="help">At least 12 characters. Best typed by the person themselves; they can change it later with Change password.</span>{f.password && <span className="error">{f.password}</span>}</div>
           <button className="btn btn-primary" type="submit" disabled={busy}>Create account</button>
         </form>
       </section>

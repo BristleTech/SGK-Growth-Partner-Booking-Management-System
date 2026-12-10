@@ -3,6 +3,8 @@ export interface StaffContext {
   sessionId: string;
   staffId: string;
   role: string;
+  /** "Sub Admin access" ticked on an MD, CEO or BDM account (its permissions are already in `permissions`). */
+  subAdminAccess?: boolean;
   permissions: string[];
 }
 

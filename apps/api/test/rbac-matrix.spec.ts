@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { activePartner } from './booking-helpers';
-import { Jar, TestClock, cookieHeader, createPartner, createTestApp, loginPartner, uniqueMobile } from './helpers';
+import { Jar, TestClock, cookieHeader, createPartner, createStaff, createTestApp, loginPartner, loginStaff, uniqueMobile } from './helpers';
 import { testPool } from './test-db';
 import { staffJars } from './workflow-helpers';
 
@@ -12,8 +12,9 @@ import { staffJars } from './workflow-helpers';
  * "allow" = no access denial; "deny" = UNAUTHENTICATED (401), FORBIDDEN (403) or GP_NOT_ACTIVE (403, partner not active).
  * Other 4xx (validation, not found, invalid OTP) mean the request passed the access checks.
  */
-type Role = 'anon' | 'gpActive' | 'gpPending' | 'ADMIN' | 'RECEPTION' | 'MD' | 'CEO' | 'BDM';
-const ALL: Role[] = ['anon', 'gpActive', 'gpPending', 'ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM'];
+type Role = 'anon' | 'gpActive' | 'gpPending' | 'ADMIN' | 'SUB_ADMIN' | 'MD_SUB' | 'RECEPTION' | 'MD' | 'CEO' | 'BDM';
+/** SUB_ADMIN = role Sub Admin; MD_SUB = an MD account with "Sub Admin access" ticked (migration 0046–0047). */
+const ALL: Role[] = ['anon', 'gpActive', 'gpPending', 'ADMIN', 'SUB_ADMIN', 'MD_SUB', 'RECEPTION', 'MD', 'CEO', 'BDM'];
 const SIGNED_IN: Role[] = ALL.filter((r) => r !== 'anon');
 const GP: Role[] = ['gpActive', 'gpPending'];
 const GP_ACTIVE: Role[] = ['gpActive'];
@@ -25,8 +26,8 @@ const DESK: Role[] = ['ADMIN', 'RECEPTION'];
 const U = '00000000-0000-4000-8000-000000000001';
 const REF = 'SGK-GP-2099-999999';
 
-/** [method, path as registered, concrete url, allowed roles] */
-const MATRIX: Array<[string, string, string, Role[]]> = [
+/** [method, path as registered, concrete url, allowed roles] — Sub Admin columns are added below. */
+const BASE: Array<[string, string, string, Role[]]> = [
   ['GET', '/api/v1/health', '/api/v1/health', ALL],
   ['GET', '/api/v1/files/:token', '/api/v1/files/not-a-real-token', ALL],
   ['POST', '/api/v1/auth/gp/request-otp', '/api/v1/auth/gp/request-otp', ALL],
@@ -36,7 +37,7 @@ const MATRIX: Array<[string, string, string, Role[]]> = [
   ['POST', '/api/v1/auth/staff/second-factor', '/api/v1/auth/staff/second-factor', []],
   ['POST', '/api/v1/auth/staff/forgot-password', '/api/v1/auth/staff/forgot-password', ALL],
   ['POST', '/api/v1/auth/staff/reset-password', '/api/v1/auth/staff/reset-password', ALL],
-  ['POST', '/api/v1/auth/staff/change-password', '/api/v1/auth/staff/change-password', ['ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM']],
+  ['POST', '/api/v1/auth/staff/change-password', '/api/v1/auth/staff/change-password', ['ADMIN', 'SUB_ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM']],
   ['POST', '/api/v1/auth/refresh', '/api/v1/auth/refresh', SIGNED_IN],
   ['POST', '/api/v1/auth/logout', '/api/v1/auth/logout', SIGNED_IN],
   ['GET', '/api/v1/auth/me', '/api/v1/auth/me', SIGNED_IN],
@@ -125,6 +126,19 @@ const MATRIX: Array<[string, string, string, Role[]]> = [
   ['GET', '/api/v1/admin/system/health', '/api/v1/admin/system/health', ADMIN],
 ];
 
+/**
+ * Sub Admin (0046–0047): every Admin address EXCEPT staff management, settings/holidays/notification templates, and the
+ * audit log / notification log / system health. An MD with Sub Admin access gets the MD addresses plus those.
+ */
+const ADMIN_ONLY = /^\/api\/v1\/admin\/(staff|settings|holidays|notifications|notification-templates|audit|system)(\/|$)/;
+const MATRIX: Array<[string, string, string, Role[]]> = BASE.map(([m, p, u, allowed]) => {
+  const sub = allowed.includes('ADMIN') && !ADMIN_ONLY.test(p);
+  const roles = new Set<Role>(allowed.filter((r) => r !== 'SUB_ADMIN' && r !== 'MD_SUB'));
+  if (sub) roles.add('SUB_ADMIN');
+  if (sub || allowed.includes('MD')) roles.add('MD_SUB');
+  return [m, p, u, [...roles]];
+});
+
 describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   let app: INestApplication;
   let pool: Pool;
@@ -135,6 +149,10 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
     app = await createTestApp(new TestClock(new Date('2026-12-01T09:00:00+05:30')));
     pool = testPool();
     const s = await staffJars(app, pool);
+    const sub = await createStaff(pool, 'SUB_ADMIN');
+    const mdSub = await createStaff(pool, 'MD');
+    await pool.query('UPDATE identity.staff_users SET sub_admin_access = true, second_factor_required = true WHERE id = $1', [mdSub.id]);
+    Object.assign(jars, { SUB_ADMIN: await loginStaff(app, sub.email), MD_SUB: await loginStaff(app, mdSub.email) });
     Object.assign(jars, { anon: {}, ADMIN: s.admin, RECEPTION: s.RECEPTION, MD: s.MD, CEO: s.CEO, BDM: s.BDM, gpActive: (await (async () => { const p = await activePartner(app, pool); partnerId = p.id; return p; })()).jar });
     const m = uniqueMobile();
     await createPartner(pool, m, 'PENDING_ACTIVATION');
