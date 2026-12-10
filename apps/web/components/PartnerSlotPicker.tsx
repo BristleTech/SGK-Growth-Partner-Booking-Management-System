@@ -30,7 +30,7 @@ export function PartnerSlotPicker({ partnerId, value, onChange, currentDateLabel
   return (
     <>
       <span className="label">Date</span>
-      <div className="chips">
+      <div className="chips pick">
         {days.map((d) => (
           <button type="button" key={d.date} className={`chip${date === d.date ? ' on' : ''}`} disabled={d.state !== 'AVAILABLE'} aria-pressed={date === d.date}
             onClick={() => { setDate(d.date); setCabinCode(null); onChange(null); }}>
@@ -41,7 +41,7 @@ export function PartnerSlotPicker({ partnerId, value, onChange, currentDateLabel
       {date && (
         <>
           <span className="label">Cabin · {shortDay(date)}</span>
-          <div className="chips">
+          <div className="chips pick">
             {cabins.map((c) => (
               <button type="button" key={c.code} className={`chip${cabinCode === c.code ? ' on' : ''}`} disabled={!c.availableSlotCount} aria-pressed={cabinCode === c.code}
                 onClick={() => { setCabinCode(c.code); onChange(null); }}>
@@ -54,7 +54,7 @@ export function PartnerSlotPicker({ partnerId, value, onChange, currentDateLabel
       {cabin && date && (
         <>
           <span className="label">Slot · {cabin.name}</span>
-          <div className="chips">
+          <div className="chips pick">
             {cabin.slots.map((s) => (
               <button type="button" key={s.code} className={`chip${value?.slotCode === s.code && value?.cabin.code === cabin.code && value?.date === date ? ' on' : ''}`} disabled={s.state !== 'AVAILABLE'}
                 onClick={() => onChange({ date, cabin, slotCode: s.code })}>{clock12(s.start)}</button>

@@ -10,6 +10,7 @@ import { DM_LABEL, STATUS_LABEL, statusClass } from '../../../../../lib/booking'
 import { Details, Opt, stripPlus91 } from '../../../../../lib/ops';
 import { clock12, longDate } from '../../../../../lib/time';
 import { WorkflowBooking } from '../../../../../lib/workflow';
+import { BackLink } from '../../../../../components/BackLink';
 
 /** Approved Phase 7 design: Edit booking (P7-4 = A). Guests, purpose, agenda, special requirements and note only. */
 function Edit() {
@@ -68,7 +69,7 @@ function Edit() {
   if (!b || !d) return null;
   return (
     <>
-      <Link className="link" href={`/admin/bookings/${id}`}>← {b.referenceId}</Link>
+      <BackLink fallback={`/admin/bookings/${id}`}>Back</BackLink>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div><span className="label">Booking · <span style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}</span></span><h1 className="h1">Edit booking</h1></div>
         <span className={statusClass(b.status)}>{STATUS_LABEL[b.status]}</span>

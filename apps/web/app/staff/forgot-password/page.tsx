@@ -2,6 +2,7 @@
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { AuthCard } from '../../../components/AuthCard';
+import { PasswordInput } from '../../../components/PasswordInput';
 import { OtpInput } from '../../../components/OtpInput';
 import { api, ApiCallError } from '../../../lib/api';
 
@@ -93,13 +94,13 @@ export default function StaffForgotPassword() {
           </div>
           <div className="field">
             <label className="label" htmlFor="new">New password</label>
-            <input id="new" className="input" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+            <PasswordInput id="new" autoComplete="new-password" value={next} onChange={setNext} />
             <span className="body-sm">At least 12 characters.</span>
             {err('newPassword')}
           </div>
           <div className="field">
             <label className="label" htmlFor="confirm">New password again</label>
-            <input id="confirm" className="input" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+            <PasswordInput id="confirm" autoComplete="new-password" value={again} onChange={setAgain} />
             {err('confirm')}
           </div>
           {error && <div className="banner banner-error" role="alert">{error}</div>}

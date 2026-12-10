@@ -1,8 +1,8 @@
 'use client';
 import { FormEvent, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
+import { BackLink } from '../../components/BackLink';
 import { api, ApiCallError } from '../../lib/api';
 import { GENDER, KYC_STATUS, PARTNER_STATUS, fmtDate, statusBadge } from '../../lib/labels';
 import { PartnerMe } from '../../lib/me';
@@ -93,7 +93,7 @@ export default function Profile() {
           <button className="btn btn-outline btn-sm" type="button" onClick={startEdit}>Edit professional details</button>
         </>
       )}
-      <Link className="link center" href="/account">Back</Link>
+      <div className="center"><BackLink fallback={me.status === 'ACTIVE' ? '/dashboard' : '/account'}>Back</BackLink></div>
     </AuthCard>
   );
 }

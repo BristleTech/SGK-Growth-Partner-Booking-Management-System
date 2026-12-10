@@ -10,6 +10,7 @@ import { DM_LABEL, LEADER_NAME } from '../../../../../lib/booking';
 import { shortDay } from '../../../../../lib/ops';
 import { clock12, longDate } from '../../../../../lib/time';
 import { WorkflowBooking } from '../../../../../lib/workflow';
+import { BackLink } from '../../../../../components/BackLink';
 
 /** Approved Phase 7 design: Reschedule for the partner (P7-9 = B, P7-10b = B). Only date, cabin and slot change. */
 function Reschedule() {
@@ -59,7 +60,7 @@ function Reschedule() {
   const secs = hold ? Math.max(0, Math.ceil((new Date(hold.holdExpiresAt).getTime() - now) / 1000)) : 0;
   return (
     <>
-      <Link className="link" href={`/admin/bookings/${id}`}>← {b.referenceId}</Link>
+      <BackLink fallback={`/admin/bookings/${id}`}>Back</BackLink>
       <div><span className="label">Booking · <span style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}</span></span><h1 className="h1">Reschedule for the partner</h1></div>
       {msg && <div className="banner banner-error" role="alert">{msg}</div>}
       <div className="flow">

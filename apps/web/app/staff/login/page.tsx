@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { safeNext } from '../../../lib/safe-next';
 import { AuthCard } from '../../../components/AuthCard';
+import { PasswordInput } from '../../../components/PasswordInput';
 import { api, ApiCallError } from '../../../lib/api';
 
 interface LoginResult { secondFactorRequired: boolean; enrolmentRequired?: boolean }
@@ -55,14 +56,7 @@ function StaffLogin() {
         </div>
         <div className="field">
           <label className="label" htmlFor="password">Password</label>
-          <input
-            id="password"
-            className="input"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <PasswordInput id="password" autoComplete="current-password" value={password} onChange={setPassword} />
         </div>
         {error && (
           <div className="banner banner-error" role="alert">

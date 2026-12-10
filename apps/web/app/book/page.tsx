@@ -382,7 +382,7 @@ function BookFlow({ me }: { me: PartnerMe }) {
         </div>
         <div className="field">
           <span className="label">Requested decision maker<em aria-hidden="true">*</em></span>
-          <div className="choices">{DM_OPTIONS.map(([v, l]) => <button key={v} className={`choice${dm === v ? ' on' : ''}`} aria-pressed={dm === v} onClick={() => setDm(v)}>{l}</button>)}</div>
+          <div className="choices">{DM_OPTIONS.map(([v, l]) => <button key={v} className={`choice${dm === v ? ' on' : ''}`} type="button" aria-pressed={dm === v} onClick={() => setDm(dm === v ? '' : v)}>{l}</button>)}</div>
           {dm && <span className="help">{LEADER_NAME[dm] ? `Your request goes to the ${LEADER_NAME[dm]}, who decides. SGK admin then confirms.` : 'SGK admin reviews and confirms your request directly; it is not sent to a leader.'}</span>}
           {err('requestedDecisionMaker')}
         </div>

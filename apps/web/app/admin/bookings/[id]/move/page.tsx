@@ -9,6 +9,7 @@ import { shortDay } from '../../../../../lib/ops';
 import { clock12, longDate } from '../../../../../lib/time';
 import { WorkflowBooking } from '../../../../../lib/workflow';
 import { TableScroll } from '../../../../../components/TableScroll';
+import { BackLink } from '../../../../../components/BackLink';
 
 interface Opt { date: string; cabinCode: string; cabinName: string; slotCode: string; start: string; end: string }
 const CABINS: Array<[string, string]> = [['CAB-LOTUS', 'Lotus'], ['CAB-NANDI', 'Nandi'], ['CAB-VAJRA', 'Vajra'], ['CAB-AAKASH', 'Aakash'], ['CAB-SURYA', 'Surya']];
@@ -63,7 +64,7 @@ function Move() {
   };
   return (
     <>
-      <Link className="link" href={`/admin/bookings/${id}`}>← {b.referenceId}</Link>
+      <BackLink fallback={`/admin/bookings/${id}`}>Back</BackLink>
       <div><span className="label">Booking · <span style={{ fontFamily: 'var(--font-mono)' }}>{b.referenceId}</span></span><h1 className="h1">Change cabin or slot</h1></div>
       {msg && <div className="banner banner-error" role="alert">{msg}</div>}
       <div className="flow">
@@ -80,7 +81,7 @@ function Move() {
           <section className="panel">
             <h2 className="section-title">Choose the new cabin and slot</h2>
             <span className="label">Date</span>
-            <div className="chips">{dates.map((d) => <button type="button" key={d.date} className={`chip${date === d.date ? ' on' : ''}`} aria-pressed={date === d.date} onClick={() => choose(d.date)}>{shortDay(d.date)}<small>{d.date === b.date ? 'Current date' : `${d.count} free`}</small></button>)}</div>
+            <div className="chips pick">{dates.map((d) => <button type="button" key={d.date} className={`chip${date === d.date ? ' on' : ''}`} aria-pressed={date === d.date} onClick={() => choose(d.date)}>{shortDay(d.date)}<small>{d.date === b.date ? 'Current date' : `${d.count} free`}</small></button>)}</div>
             <span className="label">{date ? shortDay(date) : ''} · fits 1 + {b.guestCount} guests · shown only where the booking’s rules pass</span>
             <TableScroll label="Choose the new cabin and slot">
               <div className="movegrid">

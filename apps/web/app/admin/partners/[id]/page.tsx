@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { AdminShell } from '../../../../components/AdminShell';
 import { api, ApiCallError } from '../../../../lib/api';
 import { DOC_STATUS, GENDER, KYC_DOC_LABEL, KYC_STATUS, PARTNER_STATUS, fmtDate, fmtSize, statusBadge } from '../../../../lib/labels';
+import { BackLink } from '../../../../components/BackLink';
 
 interface Doc { id: string; documentType: string; originalFilename: string; mimeType: string; sizeBytes: number; status: string; uploadedAt: string }
 interface Detail {
@@ -97,7 +98,7 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
 
   return (
     <>
-      <Link className="link" href="/admin/partners">← Growth Partners</Link>
+      <BackLink fallback="/admin/partners">Back</BackLink>
       {toast && <div className="banner banner-info" role="status">{toast}</div>}
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
         {p.profileImageUrl && (

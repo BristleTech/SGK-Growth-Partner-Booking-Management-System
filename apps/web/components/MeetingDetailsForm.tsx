@@ -50,7 +50,7 @@ export function MeetingDetailsForm({ value, onChange, maxGuests, hasScreen, cabi
       {showDecisionMaker && (
         <div className="field">
           <span className="label">Requested decision maker<em aria-hidden="true">*</em></span>
-          <div className="chips">{DM_OPTIONS.map(([v, l]) => <button type="button" key={v} className={`chip${value.requestedDecisionMaker === v ? ' on' : ''}`} aria-pressed={value.requestedDecisionMaker === v} onClick={() => set({ requestedDecisionMaker: v })}>{value.requestedDecisionMaker === v ? '✓ ' : ''}{l}</button>)}</div>
+          <div className="chips">{DM_OPTIONS.map(([v, l]) => <button type="button" key={v} className={`chip${value.requestedDecisionMaker === v ? ' on' : ''}`} aria-pressed={value.requestedDecisionMaker === v} onClick={() => set({ requestedDecisionMaker: value.requestedDecisionMaker === v ? '' : v })}>{value.requestedDecisionMaker === v ? '✓ ' : ''}{l}</button>)}</div>
           {value.requestedDecisionMaker && <span className="help">{LEADER_NAME[value.requestedDecisionMaker] ? `The request goes to the ${LEADER_NAME[value.requestedDecisionMaker]}, who decides. SGK admin then confirms.` : 'SGK admin reviews and confirms the request directly.'}</span>}
           {err('requestedDecisionMaker')}
         </div>

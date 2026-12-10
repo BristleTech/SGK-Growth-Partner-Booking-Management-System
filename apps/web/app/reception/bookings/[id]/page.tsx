@@ -1,11 +1,11 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AdminShell } from '../../../../components/AdminShell';
 import { CheckInModal, CompleteModal, HandoverModal, NoShowModal } from '../../../../components/ReceptionModals';
 import { BADGE, RView, receptionView } from '../../../../lib/reception';
 import { clock12, longDate } from '../../../../lib/time';
+import { BackLink } from '../../../../components/BackLink';
 
 const STATUS: Record<string, [string, string]> = { CONFIRMED: ['Confirmed', 'badge-ok'], CHECKED_IN: ['Checked in', 'badge-info'], COMPLETED: ['Completed', 'badge-neutral'], NO_SHOW: ['No-show', 'badge-bad'] };
 
@@ -21,12 +21,12 @@ function View({ can }: { can: (p: string) => boolean }) {
     const t = setInterval(load, 30_000);
     return () => clearInterval(t);
   }, [load]);
-  if (missing) return <div className="panel"><h1 className="h1">Booking not found</h1><Link className="link" href="/reception">← Reception</Link></div>;
+  if (missing) return <div className="panel"><h1 className="h1">Booking not found</h1><BackLink fallback="/reception">Back</BackLink></div>;
   if (!v) return null;
   const noShowFrom = new Date(v.noShowFrom).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
   return (
     <>
-      <Link className="link" href="/reception">← Reception</Link>
+      <BackLink fallback="/reception">Back</BackLink>
       <div><span className="label">Reception booking view</span><h1 className="h1">{v.partnerName}</h1></div>
       <div className="flow">
         <section className="panel">
