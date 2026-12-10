@@ -105,12 +105,12 @@ export class StaffAuthService {
     }
   }
 
-  private async startSession(staff: { id: string; role: string; full_name: string; email: string }, meta: RequestMeta, secondFactor: boolean): Promise<StaffLoginResult> {
+  private async startSession(staff: { id: string; role: string; full_name: string; email: string }, meta: RequestMeta, secondFactor: boolean, method = secondFactor ? 'PASSWORD_AUTHENTICATOR' : 'PASSWORD'): Promise<StaffLoginResult> {
     await this.pool.query('UPDATE identity.staff_users SET failed_login_count = 0, last_login_at = now(), updated_at = now() WHERE id = $1', [staff.id]);
     const session = await this.sessions.create('STAFF', staff.id, meta);
     await this.audit.record({
       ...this.sec(meta), actorType: 'STAFF', actorId: staff.id, actorRole: staff.role, action: 'LOGIN_SUCCEEDED',
-      entityType: 'staff_user', entityId: staff.id, metadata: { channel: 'STAFF', secondFactor, sessionId: session.sessionId },
+      entityType: 'staff_user', entityId: staff.id, metadata: { channel: 'STAFF', secondFactor, method, sessionId: session.sessionId },
     });
     return { kind: 'session', session, staff: { id: staff.id, fullName: staff.full_name, email: staff.email, role: staff.role } };
   }
@@ -120,9 +120,12 @@ export class StaffAuthService {
    * without an "@" is read as an Indian mobile number; one that isn't valid is treated like an unknown account.
    */
   async login(login: unknown, password: unknown, meta: RequestMeta): Promise<StaffLoginResult> {
-    if (typeof login !== 'string' || typeof password !== 'string' || !login.trim() || !password) throw new ApiError('VALIDATION_FAILED');
+    if (typeof login !== 'string' || !login.trim()) throw new ApiError('VALIDATION_FAILED');
     const id = login.trim();
     const mobile = id.includes('@') ? null : normaliseIndianMobile(id);
+    // Sub Admins: mobile number + authenticator code, no password (founder decision 2026-12-10).
+    if ((password === undefined || password === null || password === '') && mobile) return this.mobileOnly(mobile, meta);
+    if (typeof password !== 'string' || !password) throw new ApiError('VALIDATION_FAILED');
     const staff = id.includes('@')
       ? await this.loadStaff('lower(u.email) = lower($1)', id)
       : mobile ? await this.loadStaff('u.mobile_e164 = $1', mobile) : undefined;
@@ -145,18 +148,49 @@ export class StaffAuthService {
     return this.startSession(staff, meta, false);
   }
 
-  private async pendingStaff(token: string | undefined) {
+  /** A Sub Admin (role SUB_ADMIN, or an MD / CEO / BDM with Sub Admin access) whose authenticator is already set up. */
+  private static mobileOnlyAllowed(staff: { role: string; sub_admin_access: boolean; totp_confirmed_at: Date | null; is_active: boolean }): boolean {
+    return staff.is_active && (staff.role === 'SUB_ADMIN' || staff.sub_admin_access) && !!staff.totp_confirmed_at;
+  }
+
+  /**
+   * Mobile number + authenticator code, no password. Only for Sub Admins whose authenticator is already set up: the
+   * first sign-in (authenticator set-up) still needs the starting password from Admin, so nobody who merely knows the
+   * mobile number can attach their own authenticator. Every other number gets the same answer (no account discovery)
+   * and then "code incorrect" at the code step. Wrong codes count towards the normal staff lockout.
+   */
+  private async mobileOnly(mobile: string, meta: RequestMeta): Promise<StaffLoginResult> {
+    const staff = await this.loadStaff('u.mobile_e164 = $1', mobile);
+    const exp = Math.floor(Date.now() / 1000) + SECOND_FACTOR_TOKEN_SECONDS;
+    if (!staff || !StaffAuthService.mobileOnlyAllowed(staff)) {
+      await this.audit.record({
+        ...this.sec(meta), actorType: 'PUBLIC', action: 'LOGIN_FAILED', entityType: 'staff_user', entityId: staff?.id ?? null,
+        metadata: { channel: 'STAFF', method: 'MOBILE_AUTHENTICATOR', reason: !staff ? 'UNKNOWN_ACCOUNT' : !staff.is_active ? 'INACTIVE_ACCOUNT' : !staff.totp_confirmed_at && (staff.role === 'SUB_ADMIN' || staff.sub_admin_access) ? 'AUTHENTICATOR_NOT_SET_UP' : 'NOT_SUB_ADMIN' },
+      });
+      return { kind: 'second_factor', token: signToken({ typ: 'second_factor', mfaOnly: true, exp }, this.config.sessionSigningKey), enrolmentRequired: false };
+    }
+    if (staff.locked_until && staff.locked_until > new Date()) throw new ApiError('ACCOUNT_LOCKED');
+    return { kind: 'second_factor', token: signToken({ typ: 'second_factor', staffId: staff.id, mfaOnly: true, exp }, this.config.sessionSigningKey), enrolmentRequired: false };
+  }
+
+  private async pendingStaff(token: string | undefined, purpose: 'setup' | 'verify') {
     const p = verifyToken(token, this.config.sessionSigningKey, 'second_factor');
+    if (p?.mfaOnly) {
+      // Never set up an authenticator without the password; unknown numbers fail like a wrong code.
+      if (purpose === 'setup') throw new ApiError('FORBIDDEN', { reason: 'PASSWORD_REQUIRED' });
+      if (!p.staffId) throw new ApiError('OTP_INVALID');
+    }
     if (!p?.staffId) throw new ApiError('UNAUTHENTICATED');
     const staff = await this.loadStaff('u.id = $1', p.staffId);
     if (!staff || !staff.is_active || !staff.second_factor_required) throw new ApiError('UNAUTHENTICATED');
+    if (p.mfaOnly && !StaffAuthService.mobileOnlyAllowed(staff)) throw new ApiError('UNAUTHENTICATED');
     if (staff.locked_until && staff.locked_until > new Date()) throw new ApiError('ACCOUNT_LOCKED');
-    return staff;
+    return { staff, mfaOnly: !!p.mfaOnly };
   }
 
   /** First-time authenticator set-up. Only possible after a correct password and before enrolment is confirmed. */
   async setupSecondFactor(token: string | undefined, meta: RequestMeta): Promise<{ otpauthUri: string; secret: string }> {
-    const staff = await this.pendingStaff(token);
+    const { staff } = await this.pendingStaff(token, 'setup');
     if (staff.totp_confirmed_at) throw new ApiError('FORBIDDEN', { reason: 'ALREADY_ENROLLED' });
     const secret = generateTotpSecret();
     await this.pool.query('UPDATE identity.staff_users SET totp_secret_encrypted = $2, updated_at = now() WHERE id = $1', [
@@ -170,7 +204,7 @@ export class StaffAuthService {
   }
 
   async verifySecondFactor(token: string | undefined, code: unknown, meta: RequestMeta): Promise<StaffLoginResult> {
-    const staff = await this.pendingStaff(token);
+    const { staff, mfaOnly } = await this.pendingStaff(token, 'verify');
     if (!staff.totp_secret_encrypted) throw new ApiError('FORBIDDEN', { reason: 'SETUP_REQUIRED' });
     const secret = decryptSecret(staff.totp_secret_encrypted, this.config.totpEncryptionKey);
     if (typeof code !== 'string' || !verifyTotp(code, secret)) return this.recordFailure(staff, meta, 'WRONG_SECOND_FACTOR');
@@ -181,6 +215,6 @@ export class StaffAuthService {
         entityType: 'staff_user', entityId: staff.id,
       });
     }
-    return this.startSession(staff, meta, true);
+    return this.startSession(staff, meta, true, mfaOnly ? 'MOBILE_AUTHENTICATOR' : 'PASSWORD_AUTHENTICATOR');
   }
 }

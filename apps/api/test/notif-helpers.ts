@@ -11,8 +11,9 @@ export async function rowsFor(pool: Pool, where: { bookingId?: string; partnerId
   return (await pool.query(`SELECT * FROM platform.notifications WHERE ${w.join(' AND ')} ORDER BY created_at, recipient_type, channel`, args)).rows;
 }
 
+/** Active staff with this role. 'ADMIN' means the Admin notification audience, which includes Sub Admins (0046–0047). */
 export const activeIds = async (pool: Pool, role: string): Promise<string[]> =>
-  (await pool.query(`SELECT u.id FROM identity.staff_users u JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id JOIN identity.roles r ON r.id = ur.role_id WHERE r.code = $1 AND u.is_active`, [role])).rows.map((r) => r.id).sort();
+  (await pool.query(`SELECT u.id FROM identity.staff_users u JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id JOIN identity.roles r ON r.id = ur.role_id WHERE r.code::text = ANY($1) AND u.is_active`, [role === 'ADMIN' ? ['ADMIN', 'SUB_ADMIN'] : [role]])).rows.map((r) => r.id).sort();
 
 /** Expected shape of one event: who gets it, on which channels (in-app SENT; external SKIPPED · Channel inactive). */
 export function summarise(rows: Row[], event: string) {

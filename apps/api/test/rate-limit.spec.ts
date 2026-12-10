@@ -234,6 +234,9 @@ describe('Pre-launch — request limits (Redis-backed, spoof-resistant)', () => 
     expect(identityValue('mobile', { mobile: '12345' })).toBeNull();
     expect(identityValue('email', { email: '  Ravi@Example.COM ' })).toBe('ravi@example.com');
     expect(identityValue('email', { email: 42 })).toBeNull();
+    // Staff `login` (email or mobile number) counts per account too.
+    expect(identityValue('email', { login: '98765 43210' })).toBe('+919876543210');
+    expect(identityValue('email', { login: 'Ravi@Example.COM' })).toBe('ravi@example.com');
   });
 
   it('servers always use the approved limits: RATE_LIMIT_SCALE is refused in staging, and must be a sensible number', async () => {

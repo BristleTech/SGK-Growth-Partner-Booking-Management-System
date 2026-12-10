@@ -9,7 +9,10 @@ import { api, ApiCallError } from '../../../lib/api';
 
 interface LoginResult { secondFactorRequired: boolean; enrolmentRequired?: boolean }
 
-/** Staff login (P2-6): a simple V0.5-style screen — email or mobile number, password, Log in. Sub Admins use their mobile number. */
+/**
+ * Staff login (P2-6): a simple V0.5-style screen — email or mobile number, password, Log in.
+ * Sub Admins: mobile number and no password, then the authenticator code (after their first login, which needs the password).
+ */
 export default function StaffLoginPage() {
   return <Suspense><StaffLogin /></Suspense>;
 }
@@ -25,14 +28,15 @@ function StaffLogin() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!email || !password) {
+    const isMobile = !!email.trim() && !email.includes('@');
+    if (!email.trim() || (!password && !isMobile)) {
       setError('Enter your email or mobile number, and your password');
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const r = await api<LoginResult>('/auth/staff/login', { method: 'POST', body: { login: email, password } });
+      const r = await api<LoginResult>('/auth/staff/login', { method: 'POST', body: password ? { login: email, password } : { login: email } });
       if (r.secondFactorRequired) router.push(r.enrolmentRequired ? `/staff/second-factor?setup=1${q ? `&${q}` : ''}` : `/staff/second-factor${q ? `?${q}` : ''}`);
       else router.push(next ?? '/account');
     } catch (err) {
@@ -63,6 +67,7 @@ function StaffLogin() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          <span className="help">Sub Admins: enter only your mobile number and leave this empty. You will be asked for your authenticator code. The very first time, enter the password Admin gave you.</span>
         </div>
         {error && (
           <div className="banner banner-error" role="alert">

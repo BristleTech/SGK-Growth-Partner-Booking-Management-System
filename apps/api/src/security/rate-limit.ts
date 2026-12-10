@@ -100,7 +100,12 @@ export function limitSubject(ip: string): string {
 export function identityValue(dimension: RateLimitDimension, body: unknown): string | null {
   const b = (body ?? {}) as Record<string, unknown>;
   if (dimension === 'mobile') return normaliseIndianMobile(b.mobile);
-  if (dimension === 'email') return typeof b.email === 'string' && b.email.trim() ? b.email.trim().toLowerCase() : null;
+  if (dimension === 'email') {
+    // Staff log in with `login` (email or mobile number); older clients send `email`.
+    const v = typeof b.email === 'string' && b.email.trim() ? b.email : typeof b.login === 'string' && b.login.trim() ? b.login : null;
+    if (!v) return null;
+    return v.includes('@') ? v.trim().toLowerCase() : normaliseIndianMobile(v) ?? v.trim().toLowerCase();
+  }
   return null;
 }
 

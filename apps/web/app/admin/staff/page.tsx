@@ -30,14 +30,14 @@ function SubAdminTick({ id, role, checked, onChange }: { id: string; role: strin
       <label className="label" htmlFor={id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> Also give Sub Admin access
       </label>
-      <span className="help">They keep deciding their own {role} requests and also get the Sub Admin tools. They log in with their mobile number.</span>
+      <span className="help">They keep deciding their own {role} requests and also get the Sub Admin tools. After their first login they sign in with their mobile number and authenticator code, no password.</span>
     </div>
   );
 }
 
 function RoleHelp({ role }: { role: string }) {
   if (role !== 'SUB_ADMIN') return null;
-  return <span className="help">Sub Admin can do everything Admin does except manage staff, change settings and see the audit log. They log in with their mobile number, password and authenticator app.</span>;
+  return <span className="help">Sub Admin can do everything Admin does except manage staff, change settings and see the audit log. They log in with their mobile number and authenticator app code (the password is needed only for their first login).</span>;
 }
 const tenDigits = (m: string | null) => (m ?? '').replace(/^\+91/, '');
 
