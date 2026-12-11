@@ -52,6 +52,9 @@ export default function Register() {
   const cameraRef = useRef<HTMLInputElement>(null);
   const [ticks, setTicks] = useState<Record<Tick, boolean>>({ bankDeclaration: false, termsAccepted: false, ndaAccepted: false, declaration: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Bumped only when the person presses Next / Submit or the server rejects the form — not on every error change,
+  // so picking a file (which also updates errors) does not jump the page up to an earlier field.
+  const [jump, setJump] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [otp, setOtp] = useState<Otp | null>(null);
   const [code, setCode] = useState('');
@@ -70,8 +73,8 @@ export default function Register() {
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
-    if (Object.keys(errors).length) document.querySelector('[data-bad="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [errors]);
+    if (jump) document.querySelector('[data-bad="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [jump]);
 
   const others = categories.find((c) => String(c.id) === v.categoryId)?.requiresSpecify ?? false;
   const set = (k: TextField) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
@@ -131,7 +134,8 @@ export default function Register() {
   function next() {
     const e = check1();
     setErrors(e);
-    if (!Object.keys(e).length) go(2);
+    if (Object.keys(e).length) setJump((j) => j + 1);
+    else go(2);
   }
 
   function clear() {
@@ -146,6 +150,7 @@ export default function Register() {
   /** Server field errors: show them, on the step that has the first one. */
   function showServerErrors(fields: Record<string, string>) {
     setErrors(fields);
+    setJump((j) => j + 1);
     go(Object.keys(fields).every((k) => STEP2.has(k)) ? 2 : 1);
   }
 
@@ -165,7 +170,10 @@ export default function Register() {
     ev.preventDefault();
     const e = check2();
     setErrors(e);
-    if (Object.keys(e).length) return;
+    if (Object.keys(e).length) {
+      setJump((j) => j + 1);
+      return;
+    }
     setBusy(true);
     setFormError(null);
     const o = await requestCode();
