@@ -1,7 +1,8 @@
 'use client';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
-import { checkFile } from '../lib/files';
+import { checkFile, shrinkPhoto } from '../lib/files';
+import { CameraCapture } from './CameraCapture';
 import { GENDER, KYC_DOCS } from '../lib/labels';
 import { normaliseMobile } from '../lib/mobile';
 
@@ -51,6 +52,8 @@ export function PartnerForm(props: {
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(props.existingPhotoUrl ?? null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [kyc, setKyc] = useState<Record<string, KycRow | undefined>>(
     Object.fromEntries((props.existingDocs ?? []).map((t) => [t, { name: 'On file', status: 'Uploaded' as const, existing: true }])),
   );
@@ -79,6 +82,16 @@ export function PartnerForm(props: {
     if (err) return;
     setPhoto(f);
     setPhotoUrl(URL.createObjectURL(f));
+  }
+
+  /** Phones open their own camera app (`capture`); computers get the in-page webcam dialog. */
+  function openCamera() {
+    if (window.matchMedia('(pointer: coarse)').matches) cameraRef.current?.click();
+    else setCameraOpen(true);
+  }
+
+  async function takePhoto(f: File | undefined) {
+    if (f) await pickPhoto(await shrinkPhoto(f));
   }
 
   async function pickDoc(type: string, f: File | undefined) {
@@ -197,9 +210,15 @@ export function PartnerForm(props: {
           )}
           <label className="btn btn-outline btn-sm">
             {photoUrl ? 'Change picture' : 'Add picture'}
-            <input type="file" accept="image/jpeg,image/png" hidden onChange={(e) => pickPhoto(e.target.files?.[0])} aria-label="Profile picture" />
+            <input type="file" accept="image/jpeg,image/png" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} aria-label="Profile picture" />
           </label>
+          <button type="button" className="btn btn-outline btn-sm" onClick={openCamera}>Take photo</button>
+          <input ref={cameraRef} type="file" accept="image/*" capture="user" hidden tabIndex={-1} aria-hidden="true"
+            onChange={(e) => { takePhoto(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
+        {cameraOpen && (
+          <CameraCapture onClose={() => setCameraOpen(false)} onCapture={(f) => { setCameraOpen(false); takePhoto(f); }} />
+        )}
         <span className="help">JPG or PNG, up to 5 MB.</span>
         {(photoError || errors.profileImage) && <span className="error" role="alert">{photoError ?? errors.profileImage}</span>}
       </div>

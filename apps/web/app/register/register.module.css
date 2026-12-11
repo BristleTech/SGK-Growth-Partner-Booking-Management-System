@@ -19,6 +19,9 @@
 .phbox input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .phbox:focus-within { outline: 2px solid var(--r-gold); outline-offset: 1px; }
 .phw .msg { font-size: .68rem; }
+.phact { display: flex; gap: 4px; margin-top: 6px; }
+.phact button { flex: 1; min-width: 0; padding: 4px 2px; border: 1.5px solid var(--r-btn); border-radius: 3px; background: #fff; color: var(--r-btn); font: 600 .7rem inherit; font-family: inherit; cursor: pointer; }
+.phact button:hover { background: var(--r-soft); }
 .stp { margin: 0 0 4px; color: var(--r-btn); font-weight: 700; font-size: .8rem; }
 .page h1 { margin: 0 0 6px; font: 700 1.85rem/1.25 inherit; font-family: inherit; }
 .page h2 { margin: 0 0 8px; font: 700 1.3rem/1.3 inherit; font-family: inherit; }
