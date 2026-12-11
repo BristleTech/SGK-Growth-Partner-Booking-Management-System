@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { api } from '../lib/api';
 import { NotificationBell } from './Notifications';
 
-interface Staff { actorType: 'STAFF'; fullName: string; role: string; permissions: string[] }
+interface Staff { actorType: 'STAFF'; fullName: string; role: string; subAdminAccess?: boolean; permissions: string[] }
 
 /** Admin layout. Only screens that exist are in the menu; the others arrive with their phases. */
 export function AdminShell({ children, need }: { children: (me: Staff) => ReactNode; need: string }) {
@@ -40,6 +40,8 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
         <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={50} height={36} />
         <nav ref={nav} aria-label="Main">
           {/* P11-19: Admin menu order (Scan QR pass kept from Phase 8) */}
+          {/* An MD, CEO or BDM with Sub Admin access keeps their own approvals screen (migration 0046–0047). */}
+          {['MD', 'CEO', 'BDM'].includes(me.role) && <Link href="/leader">My meeting requests</Link>}
           {me.permissions.includes('reports.view') && <Link href="/admin" className={path === '/admin' ? 'on' : ''}>Dashboard</Link>}
           {me.permissions.includes('booking.view.all') && <Link href="/admin/bookings" className={path?.startsWith('/admin/bookings') ? 'on' : ''}>Booking requests</Link>}
           {me.permissions.includes('booking.view.all') && <Link href="/admin/calendar" className={path?.startsWith('/admin/calendar') ? 'on' : ''}>Cabin calendar</Link>}
@@ -58,7 +60,7 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
         <div className="bar-actions">
           {/* N19: Reception has no notification bell in Phase 9 */}
           {me.role !== 'RECEPTION' && <NotificationBell allHref="/admin/inbox" panel active={path?.startsWith('/admin/inbox')} />}
-          <span className="who">{me.fullName}</span>
+          <span className="who">{me.fullName}{me.role === 'SUB_ADMIN' || me.subAdminAccess ? ' · Sub Admin' : ''}</span>
           <Link className="btn btn-sm" href="/staff/change-password">Change password</Link>
           <button className="btn btn-sm" onClick={logout}>Log out</button>
         </div>

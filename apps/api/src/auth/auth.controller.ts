@@ -64,8 +64,8 @@ export class AuthController {
   @UseGuards(RateLimitGuard)
   @RateLimited('staff-login')
   @HttpCode(200)
-  async staffLogin(@Body() body: { email?: unknown; password?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
-    return this.staffResponse(res, await this.staff.login(body?.email, body?.password, meta));
+  async staffLogin(@Body() body: { login?: unknown; email?: unknown; password?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    return this.staffResponse(res, await this.staff.login(body?.login ?? body?.email, body?.password, meta));
   }
 
   @Post('staff/second-factor/setup')
@@ -147,7 +147,7 @@ export class AuthController {
       );
       const u = rows[0];
       return {
-        actorType: 'STAFF', id: auth.staffId, fullName: u.full_name, email: u.email, role: auth.role, permissions: auth.permissions,
+        actorType: 'STAFF', id: auth.staffId, fullName: u.full_name, email: u.email, role: auth.role, subAdminAccess: !!auth.subAdminAccess, permissions: auth.permissions,
         secondFactorRequired: u.second_factor_required, secondFactorEnrolled: !!u.totp_confirmed_at,
       };
     }

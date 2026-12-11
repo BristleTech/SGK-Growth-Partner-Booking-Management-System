@@ -35,7 +35,7 @@ export class NotificationService {
   private async admins(client: PoolClient): Promise<Recipient[]> {
     const { rows } = await client.query(
       `SELECT u.id FROM identity.staff_users u JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id JOIN identity.roles r ON r.id = ur.role_id
-        WHERE r.code = 'ADMIN' AND u.is_active`);
+        WHERE r.code IN ('ADMIN', 'SUB_ADMIN') AND u.is_active`); // Sub Admins get the Admin notifications (0046–0047)
     return rows.map((r) => ({ audience: 'ADMIN' as const, type: 'STAFF' as const, id: r.id }));
   }
 

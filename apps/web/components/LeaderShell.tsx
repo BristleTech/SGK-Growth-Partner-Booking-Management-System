@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '../lib/api';
 import { NotificationBell } from './Notifications';
 
-interface Staff { actorType: 'STAFF'; fullName: string; role: string; permissions: string[] }
+interface Staff { actorType: 'STAFF'; fullName: string; role: string; subAdminAccess?: boolean; permissions: string[] }
 
 /** V0.5 leadership layout for MD, CEO and BDM. */
 export function LeaderShell({ children }: { children: (me: Staff) => ReactNode }) {
@@ -26,7 +26,11 @@ export function LeaderShell({ children }: { children: (me: Staff) => ReactNode }
       <header className="admin-bar">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/sgk-logo.png" alt="Shri Gurukeshav Projects" width={50} height={36} />
-        <nav aria-label="Main"><Link href="/leader" className="on">Meeting requests</Link></nav>
+        <nav aria-label="Main">
+          <Link href="/leader" className="on">Meeting requests</Link>
+          {/* An MD, CEO or BDM with Sub Admin access (migration 0046–0047) can switch to the admin screens. */}
+          {me.subAdminAccess && <Link href="/admin">Sub Admin area</Link>}
+        </nav>
         <span className="spacer" />
         <div className="bar-actions">
           <NotificationBell allHref="/leader/notifications" panel />

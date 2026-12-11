@@ -64,7 +64,7 @@ export const STRONG_PASSWORD = 'Correct-Horse-42!';
 
 export async function createStaff(pool: Pool, role: string, opts: { active?: boolean; email?: string } = {}) {
   const email = opts.email ?? `${role.toLowerCase()}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}@sgk.test`;
-  const secondFactor = ['ADMIN', 'MD', 'CEO', 'BDM'].includes(role);
+  const secondFactor = ['ADMIN', 'SUB_ADMIN', 'MD', 'CEO', 'BDM'].includes(role);
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO identity.staff_users (full_name, email, password_hash, second_factor_required, is_active)
      VALUES ($1, $2, $3, $4, $5) RETURNING id`,

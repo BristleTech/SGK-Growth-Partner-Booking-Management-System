@@ -7,8 +7,8 @@ import { api } from '../../lib/api';
 import { KYC_STATUS, PARTNER_STATUS, statusBadge } from '../../lib/labels';
 import { PartnerMe } from '../../lib/me';
 
-type Who = { actorType: 'STAFF'; fullName: string; role: string; permissions: string[] } | { actorType: 'GROWTH_PARTNER' };
-const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', RECEPTION: 'Reception', MD: 'MD', CEO: 'CEO', BDM: 'BDM' };
+type Who = { actorType: 'STAFF'; fullName: string; role: string; subAdminAccess?: boolean; permissions: string[] } | { actorType: 'GROWTH_PARTNER' };
+const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', SUB_ADMIN: 'Sub Admin', RECEPTION: 'Reception', MD: 'MD', CEO: 'CEO', BDM: 'BDM' };
 
 /** V0.5 account status page for partners; a simple signed-in page for staff until their screens exist. */
 export default function Account() {
@@ -21,7 +21,7 @@ export default function Account() {
     api<Who>('/auth/me')
       .then(async (w) => {
         if (w.actorType === 'STAFF' && w.role === 'RECEPTION') return router.replace('/reception'); // R24
-        if (w.actorType === 'STAFF' && w.role === 'ADMIN') return router.replace('/admin'); // Phase 11: Admin lands on the Dashboard
+        if (w.actorType === 'STAFF' && (w.role === 'ADMIN' || w.role === 'SUB_ADMIN')) return router.replace('/admin'); // Phase 11: Admin (and Sub Admin) lands on the Dashboard
         setWho(w);
         if (w.actorType === 'GROWTH_PARTNER') setMe(await api<PartnerMe>('/growth-partners/me'));
       })
@@ -47,15 +47,18 @@ export default function Account() {
 
   if (who.actorType === 'STAFF') {
     // Phase 8 (Q4): Reception has only Scan QR pass.
-    if (who.role === 'RECEPTION' || who.role === 'ADMIN') return null; // redirected by the effect above (R24; Phase 11 Dashboard)
+    if (who.role === 'RECEPTION' || who.role === 'ADMIN' || who.role === 'SUB_ADMIN') return null; // redirected by the effect above (R24; Phase 11 Dashboard)
     return (
       <AuthCard>
         <div className="head">
           <h1 className="h2">Signed in as {who.fullName}</h1>
-          <p className="body-sm">{ROLE_LABEL[who.role] ?? who.role}</p>
+          <p className="body-sm">{ROLE_LABEL[who.role] ?? who.role}{who.subAdminAccess ? ' + Sub Admin' : ''}</p>
         </div>
         {['MD', 'CEO', 'BDM'].includes(who.role) ? (
-          <Link className="btn btn-primary" href="/leader">Meeting requests</Link>
+          <>
+            <Link className="btn btn-primary" href="/leader">Meeting requests</Link>
+            {who.subAdminAccess && <Link className="btn btn-outline" href="/admin">Sub Admin area</Link>}
+          </>
         ) : who.permissions.includes('booking.view.all') ? (
           <>
             <Link className="btn btn-primary" href="/admin/bookings">Booking requests</Link>

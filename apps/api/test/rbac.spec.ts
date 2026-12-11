@@ -11,6 +11,12 @@ const EXPECTED: Record<string, string[]> = {
     'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
     'partner.view', 'reports.view', 'settings.manage', 'staff.manage', // + booking.no_show, meeting.complete: R2 (Phase 10)
   ],
+  // Sub Admin (0046–0047): Admin minus staff.manage, settings.manage and audit.view.
+  SUB_ADMIN: [
+    'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',
+    'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
+    'partner.view', 'reports.view',
+  ],
   RECEPTION: ['booking.no_show', 'checkin.create', 'meeting.complete'], // R2 (Phase 10)
   MD: ['booking.view.routed', 'leadership.md.decide'],
   CEO: ['booking.view.routed', 'leadership.ceo.decide'],
