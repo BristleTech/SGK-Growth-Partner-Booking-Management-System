@@ -50,4 +50,40 @@ describe('Staff management under the production database role', () => {
     const rows = await pool.query('SELECT count(*)::int AS n FROM identity.staff_user_roles WHERE staff_user_id = $1', [c.body.id]);
     expect(rows.rows[0].n).toBe(1);
   });
+
+  it('Admin deletes a staff account: gone from the list, cannot sign in, email and mobile reusable, history kept', async () => {
+    const http = () => request(app.getHttpServer());
+    const as = (r: request.Test) => r.set('Cookie', cookieHeader(jar)).set('X-CSRF-Token', jar.sgk_csrf);
+    const mobile = uniqueMobile();
+    const email = `del.${Date.now()}@sgk.test`;
+    const c = await as(http().post('/api/v1/admin/staff')).send({ fullName: 'To Delete', email, password: STRONG_PASSWORD, role: 'SUB_ADMIN', mobile });
+    expect(c.status).toBe(201);
+    const victimJar = await loginStaff(app, email);
+
+    const d = await as(http().delete(`/api/v1/admin/staff/${c.body.id}`));
+    expect([d.status, d.body]).toEqual([200, { deleted: true }]);
+    const list = await as(http().get('/api/v1/admin/staff'));
+    expect(list.body.items.map((x: { id: string }) => x.id)).not.toContain(c.body.id);
+    expect((await http().get('/api/v1/auth/me').set('Cookie', cookieHeader(victimJar))).status).toBe(401);
+    expect((await http().post('/api/v1/auth/staff/login').send({ login: email, password: STRONG_PASSWORD })).status).toBe(401);
+    expect((await as(http().delete(`/api/v1/admin/staff/${c.body.id}`))).status).toBe(404);
+    expect((await as(http().patch(`/api/v1/admin/staff/${c.body.id}`)).send({ isActive: true })).status).toBe(404);
+
+    // The row (and so its history) is still there, with its name; the audit keeps the original details.
+    const row = (await pool.query('SELECT full_name, mobile_e164, deleted_at FROM identity.staff_users WHERE id = $1', [c.body.id])).rows[0];
+    expect(row).toMatchObject({ full_name: 'To Delete', mobile_e164: null });
+    expect(row.deleted_at).not.toBeNull();
+    const audit = (await pool.query(`SELECT before_state AS before FROM platform.audit_events WHERE action = 'STAFF_DELETED' AND entity_id = $1`, [c.body.id])).rows[0];
+    expect(audit.before).toMatchObject({ email, mobile: `+91${mobile}`, role: 'SUB_ADMIN' });
+
+    // Same email and mobile can be used again.
+    const again = await as(http().post('/api/v1/admin/staff')).send({ fullName: 'New Person', email, password: STRONG_PASSWORD, role: 'MD', mobile });
+    expect(again.status).toBe(201);
+  });
+
+  it('Admin accounts cannot be deleted', async () => {
+    const other = await createStaff(pool, 'ADMIN');
+    const r = await request(app.getHttpServer()).delete(`/api/v1/admin/staff/${other.id}`).set('Cookie', cookieHeader(jar)).set('X-CSRF-Token', jar.sgk_csrf);
+    expect(r.status).toBe(403);
+  });
 });

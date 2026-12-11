@@ -7,6 +7,7 @@ import { ApiError } from '../errors/api-error';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { RequestMeta, StaffContext } from '../auth/auth-context';
+import { randomBytes } from 'node:crypto';
 import { checkPasswordPolicy, hashPassword } from '../auth/password';
 import { SessionService } from '../auth/session.service';
 
@@ -53,7 +54,7 @@ export class StaffService {
          FROM identity.staff_users u
          JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id
          JOIN identity.roles r ON r.id = ur.role_id
-        ${id ? 'WHERE u.id = $1' : ''} ORDER BY u.full_name`,
+        WHERE u.deleted_at IS NULL ${id ? 'AND u.id = $1' : ''} ORDER BY u.full_name`,
       id ? [id] : [],
     );
     return rows.map((r) => ({
@@ -207,5 +208,47 @@ export class StaffService {
       client.release();
     }
     return (await this.view(id))!;
+  }
+
+  /**
+   * Admin deletes a staff account (migration 0048). The row stays, because bookings, decisions and the audit log point
+   * at it, but the person is signed out for good, their sign-in details are cleared (so the email and mobile can be
+   * reused) and the account no longer appears on the Staff page. Admin accounts cannot be deleted here.
+   */
+  async remove(id: string, actor: StaffContext, meta: RequestMeta): Promise<{ deleted: true }> {
+    if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
+    const before = await this.view(id);
+    if (!before) throw new ApiError('NOT_FOUND');
+    if (before.role === 'ADMIN' || id === actor.staffId) throw new ApiError('FORBIDDEN', { reason: 'ADMIN_ACCOUNT_NOT_DELETABLE' });
+    const unusable = await hashPassword(randomBytes(32).toString('base64'));
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const r = await client.query(
+        `UPDATE identity.staff_users
+            SET deleted_at = now(), deleted_by = $2, is_active = false, sub_admin_access = false,
+                email = 'deleted-' || id || '@deleted.invalid', mobile_e164 = NULL, password_hash = $3,
+                totp_secret_encrypted = NULL, totp_confirmed_at = NULL, failed_login_count = 0, locked_until = NULL,
+                updated_at = now()
+          WHERE id = $1 AND deleted_at IS NULL`,
+        [id, actor.staffId, unusable],
+      );
+      if (r.rowCount !== 1) throw new ApiError('NOT_FOUND');
+      await this.sessions.revokeAllForSubject('STAFF', id, 'ACCOUNT_INACTIVE', client);
+      await this.audit.record({
+        category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'STAFF_DELETED',
+        entityType: 'staff_user', entityId: id,
+        before: { fullName: before.fullName, email: before.email, mobile: before.mobile, role: before.role, subAdminAccess: before.subAdminAccess, isActive: before.isActive },
+        after: { deleted: true },
+        ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }, client);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    return { deleted: true };
   }
 }
