@@ -176,11 +176,15 @@ export class StaffService {
         [id, next.fullName, next.mobile, next.isActive, s.staffSecondFactorRoles.includes(next.role) || next.subAdminAccess, next.subAdminAccess],
       );
       if (roleChanged) {
-        await client.query('DELETE FROM identity.staff_user_roles WHERE staff_user_id = $1', [id]);
-        await client.query(
-          `INSERT INTO identity.staff_user_roles (staff_user_id, role_id, granted_by) SELECT $1, id, $3 FROM identity.roles WHERE code = $2`,
+        // One role per person (C41): the role row is updated in place. The API's database role (sgk_app_role) may
+        // not DELETE from staff_user_roles, so a delete + insert failed in production (2026-12-11).
+        const changed = await client.query(
+          `UPDATE identity.staff_user_roles
+              SET role_id = (SELECT id FROM identity.roles WHERE code = $2), granted_by = $3, granted_at = now()
+            WHERE staff_user_id = $1`,
           [id, next.role, actor.staffId],
         );
+        if (changed.rowCount !== 1) throw new Error(`staff ${id} has ${changed.rowCount} role rows`);
       }
       // New permissions or deactivation apply at once: existing sessions end.
       if (roleChanged || accessChanged || deactivated) {
