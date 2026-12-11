@@ -101,6 +101,21 @@ function Staff() {
     }
   }
 
+  /** Admin only. The account disappears from this list; its bookings and history stay. */
+  async function remove(s: StaffRow) {
+    if (!window.confirm(`Delete ${s.fullName}? They are signed out at once and can never sign in again. Their past bookings, decisions and history are kept. Their email and mobile number can be used for a new account. This cannot be undone.`)) return;
+    setBusy(true); setEditErr(null); setToast('');
+    try {
+      await api(`/admin/staff/${s.id}`, { method: 'DELETE' });
+      if (edit?.id === s.id) setEdit(null);
+      setToast(`${s.fullName} was deleted.`); load();
+    } catch (e) {
+      setToast(''); setLoadError(errorOf(e).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const f = formErr?.fields ?? {};
   const ef = editErr?.fields ?? {};
   return (
@@ -135,6 +150,8 @@ function Staff() {
                             void save({ isActive: !s.isActive }, s.id, `${s.fullName} is now ${s.isActive ? 'inactive' : 'active'}.`);
                           }}
                           aria-label={`${s.isActive ? 'Deactivate' : 'Activate'} ${s.fullName}`}>{s.isActive ? 'Deactivate' : 'Activate'}</button>
+                        <button type="button" className="link" disabled={busy} style={{ color: 'var(--danger, #b42318)' }}
+                          onClick={() => void remove(s)} aria-label={`Delete ${s.fullName}`}>Delete</button>
                       </div>
                     )}
                   </td>
