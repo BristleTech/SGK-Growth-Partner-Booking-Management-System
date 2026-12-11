@@ -120,8 +120,10 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['GET', '/api/v1/admin/dashboard', '/api/v1/admin/dashboard', ADMIN],
   ['GET', '/api/v1/admin/reports', '/api/v1/admin/reports', ADMIN],
   ['GET', '/api/v1/admin/reports/:key', '/api/v1/admin/reports/bookings?from=2099-01-01&to=2099-01-02', ADMIN],
+  ['POST', '/api/v1/admin/reports/export-log', '/api/v1/admin/reports/export-log', ADMIN],
   ['GET', '/api/v1/admin/audit/actions', '/api/v1/admin/audit/actions', ADMIN],
   ['GET', '/api/v1/admin/audit', '/api/v1/admin/audit', ADMIN],
+  ['POST', '/api/v1/admin/audit/export', '/api/v1/admin/audit/export', ADMIN],
   ['GET', '/api/v1/admin/audit/:id', '/api/v1/admin/audit/1', ADMIN],
   ['GET', '/api/v1/admin/system/health', '/api/v1/admin/system/health', ADMIN],
 ];
@@ -166,7 +168,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(96);
+    expect(routes).toHaveLength(98);
   });
 
   const results: string[] = [];

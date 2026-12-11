@@ -20,7 +20,6 @@ function SettingsScreen() {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [hol, setHol] = useState({ date: '', name: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const x = await api<Settings>('/admin/settings');
@@ -33,16 +32,34 @@ function SettingsScreen() {
     load();
   }, [load]);
 
+  /** The page-level result of the last Save, shown next to the Save buttons (top and bottom). */
+  const [result, setResult] = useState<null | { ok: boolean; text: string }>(null);
+  const [saving, setSaving] = useState(false);
+
   async function save() {
-    if (!form) return;
+    if (!form || !s || saving) return;
     setErrors({});
+    setResult(null);
+    const unchanged = form.bookingWindowDays === s.bookingWindowDays && form.minimumNoticeMinutes === s.minimumNoticeMinutes
+      && JSON.stringify([...form.workingDays].sort()) === JSON.stringify([...s.workingDays].sort())
+      && form.officeHours.open === s.officeHours.open && form.officeHours.close === s.officeHours.close
+      && (form.lateArrivalGraceMinutes ?? null) === (s.reception?.lateArrivalGraceMinutes ?? null);
+    if (unchanged) {
+      setResult({ ok: true, text: 'No changes to save.' });
+      return;
+    }
+    setSaving(true);
     try {
       await api('/admin/settings', { method: 'PUT', body: form });
-      setToast('Settings saved. They apply to new bookings at once; existing bookings keep their slots.');
-      load();
+      setResult({ ok: true, text: 'Settings saved. They apply to new bookings at once; existing bookings keep their slots.' });
+      await load();
     } catch (e) {
-      if (e instanceof ApiCallError && e.details?.fields) setErrors(e.details.fields as Record<string, string>);
-      else setToast(e instanceof ApiCallError ? e.message : 'Something went wrong.');
+      if (e instanceof ApiCallError && e.details?.fields) {
+        setErrors(e.details.fields as Record<string, string>);
+        setResult({ ok: false, text: 'Not saved. Correct the settings marked in red, then save again.' });
+      } else setResult({ ok: false, text: e instanceof ApiCallError ? e.message : 'Not saved. Something went wrong — try again.' });
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -66,6 +83,7 @@ function SettingsScreen() {
   if (!s || !form) return null;
   const windowEnd = Number.isInteger(form.bookingWindowDays) ? addDays(istToday(), form.bookingWindowDays) : s.lastBookableDate;
   const err = (k: string) => errors[k] && <span className="error" role="alert">{errors[k]}</span>;
+  const resultBanner = result && <div className={`banner ${result.ok ? 'banner-info' : 'banner-error'}`} role={result.ok ? 'status' : 'alert'} style={{ justifySelf: 'stretch' }}>{result.text}</div>;
 
   return (
     <>
@@ -74,9 +92,9 @@ function SettingsScreen() {
           <h1 className="h1">Booking settings</h1>
           <p className="body-sm">These are SGK policy settings, not fixed rules. Changes apply to new bookings at once; existing bookings keep their slots.</p>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={save}>Save settings</button>
+        <button className="btn btn-primary btn-sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
       </div>
-      {toast && <div className="banner banner-info" role="status">{toast}</div>}
+      {resultBanner}
       <div className="setgrid">
         <section className="panel">
           <h2 className="section-title">Booking window</h2>
@@ -183,6 +201,11 @@ function SettingsScreen() {
           <div className="tpl">{s.slotTemplate.slots.map((x) => <span key={x.code}><b>{x.code}</b>{clock12(x.start)}–{clock12(x.end)}</span>)}</div>
           <p className="help">To block a specific cabin slot (maintenance, internal meeting, event), use the Cabin calendar.</p>
         </section>
+      </div>
+      {/* A second Save at the bottom, so settings changed lower down (grace period) can be saved without scrolling up. */}
+      <div style={{ display: 'grid', gap: 10, justifyItems: 'end' }}>
+        {resultBanner}
+        <button className="btn btn-primary btn-sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
       </div>
     </>
   );

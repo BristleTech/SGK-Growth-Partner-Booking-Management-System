@@ -9,6 +9,7 @@ import { api, ApiCallError } from '../../../../lib/api';
 import { LEADER_NAME } from '../../../../lib/booking';
 import { Details, detailsBody, emptyDetails } from '../../../../lib/ops';
 import { clock12, longDate } from '../../../../lib/time';
+import { BackLink } from '../../../../components/BackLink';
 
 interface Partner { id: string; gpId: string; fullName: string; mobile: string; categoryLabel: string; categoryOther: string | null; status: string }
 const STEPS = ['Partner', 'Date', 'Cabin', 'Slot', 'Meeting details', 'Review'];
@@ -70,7 +71,7 @@ function NewManual() {
 
   return (
     <>
-      <Link className="link" href="/admin/bookings">← Booking requests</Link>
+      <BackLink fallback="/admin/bookings">Back</BackLink>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div><span className="label">Booking requests</span><h1 className="h1">New manual booking</h1></div>
         <Link className="btn btn-ghost btn-sm" href="/admin/bookings" onClick={() => release()}>Cancel</Link>

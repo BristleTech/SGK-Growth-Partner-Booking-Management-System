@@ -452,3 +452,29 @@ details.how p { margin: 6px 0 0; line-height: 1.5; }
 .policy p, .policy ul, .policy ol { margin: 0; }
 .policy ul, .policy ol { padding-left: 22px; display: grid; gap: 6px; }
 .policy .kvt { width: 100%; border-collapse: collapse; font-size: 14px; }
+
+/* ---- Bug sheet fixes (Dec 2026) ---- */
+/* Back link: goes to the page the user came from (BackLink.tsx); same look on every screen. */
+.backlink { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--brand-primary); font-weight: 600; text-decoration: none; padding: 4px 0; }
+.backlink:hover { text-decoration: underline; }
+/* Show / Hide button inside a password field */
+.pw-toggle { border: 0; border-left: 1px solid var(--border-default); background: var(--bg-secondary); color: var(--brand-primary); font: inherit; font-size: 14px; font-weight: 600; padding: 0 14px; cursor: pointer; min-width: 64px; }
+.pw-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+/* Long text with no spaces (links, long words) wraps inside its box instead of running out of it. */
+.banner, .history li, .review-row > *, .summary dd, .bk .main, .rc, .alt, .kvt td { overflow-wrap: anywhere; }
+.msg-body { white-space: pre-wrap; }
+/* Narrow side panels (notification log, guests): one value per row instead of two squeezed columns. */
+.kvs.one { grid-template-columns: minmax(0, 1fr); }
+/* Date, cabin and slot choices with a second line (manual booking, move, reschedule): tall enough for both lines,
+   equal widths so they line up in rows. */
+.chips.pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.chips.pick .chip { height: auto; min-height: 52px; padding: 8px 12px; border-radius: var(--radius-md); display: grid; align-content: center; justify-items: center; gap: 2px; text-align: center; line-height: 18px; }
+.chips.pick .chip small { line-height: 15px; }
+/* Cabin calendar: the day's counts as separate tiles with room between them. */
+.capacity { gap: 10px; }
+.capacity > span { display: grid; gap: 2px; padding: 10px 14px; min-width: 110px; flex: 1 1 110px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-secondary); }
+.capacity b { color: var(--text-primary); line-height: 28px; }
+/* All five cabin columns the same width (SURYA was twice as wide because of its " · screen" label). */
+.matrix { table-layout: fixed; }
+.matrix th.slot { width: 140px; padding-right: 12px; line-height: 20px; }
+.matrix th.slot small { color: var(--text-muted); font-weight: 500; }

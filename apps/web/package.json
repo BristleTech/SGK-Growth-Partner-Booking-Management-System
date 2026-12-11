@@ -10,6 +10,10 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "docx": "^9.16.2",
+    "fflate": "^0.8.4",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "jsqr": "^1.4.0",
     "next": "^15.1.3",
     "qrcode": "^1.5.4",

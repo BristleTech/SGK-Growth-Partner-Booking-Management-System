@@ -11,6 +11,7 @@ import { api, ApiCallError } from '../../../../lib/api';
 import { DM_LABEL, LEADER_NAME, STATUS_LABEL, statusClass } from '../../../../lib/booking';
 import { clock12, longDate } from '../../../../lib/time';
 import { WorkflowBooking } from '../../../../lib/workflow';
+import { BackLink } from '../../../../components/BackLink';
 
 interface Check { key: string; label: string; passed: boolean; detail: string }
 
@@ -81,7 +82,7 @@ function Detail({ can }: { can: (p: string) => boolean }) {
 
   return (
     <>
-      <Link className="link" href="/admin/bookings">← Booking requests</Link>
+      <BackLink fallback="/admin/bookings">Back</BackLink>
       {toast && <div className="banner banner-info" role="status">{toast}</div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <div><span className="help">Booking Reference ID</span><div className="ref">{b.referenceId}</div></div>

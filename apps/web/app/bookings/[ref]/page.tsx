@@ -7,6 +7,7 @@ import { api, ApiCallError } from '../../../lib/api';
 import { CLOSED, DM_LABEL, LEADER_NAME, STATUS_LABEL, statusClass } from '../../../lib/booking';
 import { BookingDetail } from '../../../lib/bookings-api';
 import { clock12, longDate } from '../../../lib/time';
+import { BackLink } from '../../../components/BackLink';
 
 /** V0.5 booking detail: status, details and Withdraw request / Cancel booking until the slot starts (P5-8). */
 function Detail() {
@@ -51,7 +52,7 @@ function Detail() {
   const dl = (l: string, v: React.ReactNode) => <div><dt>{l}</dt><dd>{v}</dd></div>;
   return (
     <>
-      <Link className="link" href="/bookings">← My bookings</Link>
+      <BackLink fallback="/bookings">Back</BackLink>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <div><span className="help">Booking Reference ID</span><div className="ref">{b.referenceId}</div></div>
         <span className={statusClass(b.status)}>{STATUS_LABEL[b.status]}</span>

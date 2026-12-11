@@ -86,7 +86,7 @@ function Log() {
           {!sel ? <p className="help">Choose a notification to see its delivery details.</p> : (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}><h2 className="section-title">Delivery details</h2><span className={`badge ${ST[sel.status][1]}`}>{ST[sel.status][0]}</span></div>
-              <dl className="kvs">
+              <dl className="kvs one">
                 <div><dt>Event</dt><dd>{words(sel.event)}</dd></div>
                 <div><dt>Channel</dt><dd>{CH[sel.channel]}{sel.channel !== 'IN_APP' ? (sel.skipReason ? ` · ${REASON[sel.skipReason] ?? sel.skipReason}` : ' · test driver') : ''}</dd></div>
                 <div><dt>Recipient</dt><dd>{sel.recipient.name ?? '—'} · {sel.recipient.type === 'STAFF' ? 'Staff' : 'Growth Partner'}</dd></div>
@@ -99,7 +99,7 @@ function Log() {
                 <ul className="history">{sel.attemptHistory.map((a) => <li key={a.attempt}><span>Attempt {a.attempt} · {ts(a.startedAt)}</span><time style={{ color: a.outcome === 'SENT' ? '#3B7A14' : '#C40D0D' }}>{a.outcome === 'SENT' ? 'Sent' : a.outcome === 'PERMANENT_ERROR' ? 'Permanent error' : 'Temporary error'}</time></li>)}</ul>
               ) : <p className="help">No delivery attempted.</p>}
               <h3 className="section-title" style={{ fontSize: 15 }}>Message</h3>
-              <div className="banner banner-info"><b>{sel.message.title}</b> · {sel.message.body}</div>
+              <div className="banner banner-info"><b>{sel.message.title}</b><div className="msg-body">{sel.message.body}</div></div>
               <p className="help">Read-only. Recipient mobile numbers and email addresses are not shown here. External channels are inactive in this phase; messages go to the test driver.</p>
             </>
           )}

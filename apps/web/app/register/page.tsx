@@ -1,11 +1,12 @@
 'use client';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
+import { CameraCapture } from '../../components/CameraCapture';
 import { OtpInput } from '../../components/OtpInput';
 import { api, apiForm, ApiCallError } from '../../lib/api';
-import { checkFile } from '../../lib/files';
+import { checkFile, shrinkPhoto } from '../../lib/files';
 import { maskEmail, maskMobile, normaliseMobile } from '../../lib/mobile';
 import { DECLARATIONS, NDA, NOMINEE_RELATIONS, TERMS_OF_ENGAGEMENT } from '../../lib/partner-agreement';
 import s from './register.module.css';
@@ -46,6 +47,9 @@ export default function Register() {
   const [v, setV] = useState(empty);
   const [files, setFiles] = useState<Partial<Record<FileField, File>>>({});
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const uploadRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [ticks, setTicks] = useState<Record<Tick, boolean>>({ bankDeclaration: false, termsAccepted: false, ndaAccepted: false, declaration: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [categories, setCategories] = useState<Category[]>([]);
@@ -84,6 +88,16 @@ export default function Register() {
     if (err) return;
     setFiles((x) => ({ ...x, [k]: f }));
     if (k === 'profileImage') setPhotoUrl(URL.createObjectURL(f));
+  }
+
+  /** Phones open their own camera app (`capture`); computers get the in-page webcam dialog. */
+  function openCamera() {
+    if (window.matchMedia('(pointer: coarse)').matches) cameraRef.current?.click();
+    else setCameraOpen(true);
+  }
+
+  async function takePhoto(f: File | undefined) {
+    if (f) await pick('profileImage', await shrinkPhoto(f));
   }
 
   function check1(): Record<string, string> {
@@ -342,8 +356,17 @@ export default function Register() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {photoUrl && <img src={photoUrl} alt="" />}
                 {!photoUrl && <span>Passport size photo {star}</span>}
-                <input type="file" accept="image/jpeg,image/png" aria-label="Passport size photo" onChange={(e) => pick('profileImage', e.target.files?.[0])} />
+                <input ref={uploadRef} type="file" accept="image/jpeg,image/png" aria-label="Passport size photo" onChange={(e) => { pick('profileImage', e.target.files?.[0]); e.target.value = ''; }} />
               </label>
+              <div className={s.phact}>
+                <button type="button" onClick={() => uploadRef.current?.click()}>Upload</button>
+                <button type="button" onClick={openCamera}>Camera</button>
+              </div>
+              <input ref={cameraRef} type="file" accept="image/*" capture="user" hidden tabIndex={-1} aria-hidden="true"
+                onChange={(e) => { takePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+              {cameraOpen && (
+                <CameraCapture onClose={() => setCameraOpen(false)} onCapture={(f) => { setCameraOpen(false); takePhoto(f); }} />
+              )}
               {msg('profileImage')}
             </div>
           </div>

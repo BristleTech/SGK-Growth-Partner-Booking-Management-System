@@ -29,7 +29,7 @@ test('Admin lands on the Dashboard with today’s Actual and Reserved utilisatio
   await expect(a.locator('.admin-bar nav a')).toHaveText(['Dashboard', 'Booking requests', 'Cabin calendar', 'Reception', 'Scan QR pass', 'Growth Partners', 'Guests', 'Staff', 'Booking settings', 'Notification log', 'Reports', 'Audit log', 'System health']);
 });
 
-test('Reports: presets, cabin filter, Actual vs Reserved, definitions; no export controls', async ({ browser }) => {
+test('Reports: presets, cabin filter, Actual vs Reserved, definitions; export as PDF, Excel and Word', async ({ browser }) => {
   const a = await adminLogin(browser);
   await a.getByRole('link', { name: 'Reports' }).click();
   await expect(a.getByRole('heading', { name: 'Reports' })).toBeVisible();
@@ -40,8 +40,16 @@ test('Reports: presets, cabin filter, Actual vs Reserved, definitions; no export
   await expect(a.getByText('Do not compare one with the other.').first()).toBeVisible();
   await a.getByLabel('Cabin', { exact: true }).selectOption('CAB-LOTUS');
   await expect(a.locator('table', { hasText: 'Available cabin-slots' }).locator('tbody tr')).toHaveCount(1);
-  await expect(a.getByRole('button', { name: /export|download|csv/i })).toHaveCount(0);
-  await expect(a.getByRole('link', { name: /export|download|csv/i })).toHaveCount(0);
+  // Export (Dec 2026 bug sheet): the selected range and filters go into the file name; each export downloads one file.
+  for (const [label, ext] of [['PDF', 'pdf'], ['Excel', 'xlsx'], ['Word', 'docx']]) {
+    await a.getByRole('button', { name: 'Export', exact: true }).click();
+    const dialog = a.getByRole('dialog', { name: 'Export reports' });
+    await expect(dialog.getByRole('button', { name: 'Download' })).toBeDisabled();
+    await dialog.getByRole('radio', { name: new RegExp(`^${label}`) }).click();
+    const [file] = await Promise.all([a.waitForEvent('download'), dialog.getByRole('button', { name: 'Download' }).click()]);
+    expect(file.suggestedFilename()).toMatch(new RegExp(`^SGK-Reports_\\d{4}-\\d{2}-\\d{2}_to_\\d{4}-\\d{2}-\\d{2}_Lotus\\.${ext}$`));
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test('Audit log: search, open a record (IP, user agent, before/after); no edit controls', async ({ browser }) => {
@@ -54,6 +62,13 @@ test('Audit log: search, open a record (IP, user agent, before/after); no edit c
   await expect(rec.getByText('IP address')).toBeVisible();
   await expect(rec.getByText('User agent')).toBeVisible();
   await expect(a.getByRole('button', { name: /edit|delete/i })).toHaveCount(0);
+  // Export (Dec 2026 bug sheet): all records of the search on screen, as an Excel file.
+  await a.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = a.getByRole('dialog', { name: 'Export audit log' });
+  await dialog.getByRole('radio', { name: /^Excel/ }).click();
+  const [file] = await Promise.all([a.waitForEvent('download'), dialog.getByRole('button', { name: 'Download' }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^SGK-Audit-log_\d{4}-\d{2}-\d{2}_to_\d{4}-\d{2}-\d{2}\.xlsx$/);
+  await expect(dialog).toHaveCount(0);
 });
 
 test('System health shows the five jobs; Reception cannot open Reports, Audit log or System health', async ({ browser }) => {

@@ -7,6 +7,7 @@ import { GpShell } from '../../../../components/GpShell';
 import { api, ApiCallError } from '../../../../lib/api';
 import { STATUS_LABEL, statusClass } from '../../../../lib/booking';
 import { clock12, longDate } from '../../../../lib/time';
+import { BackLink } from '../../../../components/BackLink';
 
 interface Pass { referenceId: string; status: string; date: string; cabin: { code: string; name: string }; slot: { code: string; start: string; end: string }; link: string; validUntil: string }
 
@@ -33,7 +34,7 @@ function PassView() {
   if (missing) return <div className="panel"><h1 className="h1">Booking not found</h1><Link className="link" href="/bookings">My bookings</Link></div>;
   return (
     <div style={{ maxWidth: 440, width: '100%', margin: '0 auto', display: 'grid', gap: 14 }}>
-      <Link className="link" href={`/bookings/${ref}`}>← Booking {ref}</Link>
+      <BackLink fallback={`/bookings/${ref}`}>Back</BackLink>
       {pass && svg && (
         <>
           <h1 className="h1" style={{ fontSize: 24 }}>Show at SGK reception</h1>

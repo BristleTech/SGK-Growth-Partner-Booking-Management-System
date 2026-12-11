@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { safeNext } from '../../../lib/safe-next';
 import { AuthCard } from '../../../components/AuthCard';
+import { PasswordInput } from '../../../components/PasswordInput';
 import { api, ApiCallError } from '../../../lib/api';
 
 interface LoginResult { secondFactorRequired: boolean; enrolmentRequired?: boolean }
@@ -59,14 +60,7 @@ function StaffLogin() {
         </div>
         <div className="field">
           <label className="label" htmlFor="password">Password</label>
-          <input
-            id="password"
-            className="input"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <PasswordInput id="password" autoComplete="current-password" value={password} onChange={setPassword} />
           <span className="help">Sub Admins: enter only your mobile number and leave this empty. You will be asked for your authenticator code. The very first time, enter the password Admin gave you.</span>
         </div>
         {error && (

@@ -5,6 +5,8 @@ import { api, ApiCallError } from '../../../lib/api';
 import { STATUS_LABEL } from '../../../lib/booking';
 import { addDays, istToday, longDate } from '../../../lib/time';
 import { TableScroll } from '../../../components/TableScroll';
+import { ExportFormat, buildReportDoc, exportDocument, fileName } from '../../../lib/report-export';
+import { ExportDialog } from '../../../components/ExportDialog';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Rep = Record<string, any>;
@@ -35,14 +37,15 @@ const T = ({ label, head, rows }: { label: string; head: string[]; rows: Array<A
 );
 const h = (v: number | null) => (v === null ? '—' : `${v} h`);
 
-/** Approved Phase 11 design: Reports (M1–M17). Read-only; no export. */
-function Reports() {
+/** Approved Phase 11 design: Reports (M1–M17). Read-only. Export (PDF / Excel / Word) added from the Dec 2026 bug sheet. */
+function Reports({ me }: { me: string }) {
   const [p, setP] = useState('7');
   const [[from, to], setRange] = useState<[string, string]>(preset('7'));
   const [cabin, setCabin] = useState('');
   const [dm, setDm] = useState('');
   const [data, setData] = useState<Record<string, Rep> | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const load = useCallback(async () => {
     setErr(null);
     try {
@@ -60,11 +63,20 @@ function Reports() {
     load();
   }, [load]);
   const choose = (k: string) => { setP(k); if (k !== 'custom') setRange(preset(k)); };
+  const cabinLabel = CABINS.find(([v]) => v === cabin)?.[1] ?? 'All cabins';
+  const dmLabel = DMS.find(([v]) => v === dm)?.[1] ?? 'All';
+  /** Records the export in the audit log first (no record, no file), then builds the file from the reports on screen. */
+  async function runExport(format: ExportFormat) {
+    if (!data) return;
+    await api('/admin/reports/export-log', { method: 'POST', body: { format, from, to, ...(cabin ? { cabin } : {}), ...(dm ? { decisionMaker: dm } : {}) } });
+    const doc = buildReportDoc(data, { from, to, cabinLabel, dmLabel, exportedBy: me, statusLabel: STATUS_LABEL, dmName: DM_NAME });
+    await exportDocument(doc, format, fileName({ from, to, cabinLabel, dmLabel }));
+  }
   const b = data?.bookings, u = data?.utilisation, dmr = data?.['decision-makers'], pu = data?.purposes, k = data?.['kyc-pipeline'], ta = data?.turnaround, go = data?.['guests-outcomes'], gp = data?.['gp-activity'];
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-        <div><span className="label">Admin</span><h1 className="h1">Reports</h1></div><span className="badge badge-neutral">Read-only · no export</span>
+        <div><span className="label">Admin</span><h1 className="h1">Reports</h1></div><div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="badge badge-neutral">Read-only</span><button type="button" className="btn btn-primary btn-sm" disabled={!data} onClick={() => setExporting(true)}>Export</button></div>
       </div>
       <section className="panel">
         <div className="chips">{[['today', 'Today'], ['7', 'Last 7 days'], ['month', 'This month'], ['last', 'Last month'], ['custom', 'Custom']].map(([kk, l]) => <button type="button" key={kk} className={`chip${p === kk ? ' on' : ''}`} aria-pressed={p === kk} onClick={() => choose(kk)}>{l}</button>)}</div>
@@ -77,6 +89,12 @@ function Reports() {
         <p className="help">IST calendar days, inclusive. Up to 366 days. Filters apply to the reports that support them.</p>
         {err && <div className="banner banner-error" role="alert">{err}</div>}
       </section>
+      {exporting && (
+        <ExportDialog title="Export reports" onClose={() => setExporting(false)} onExport={runExport}
+          note="The file includes Growth Partner names. It is for SGK internal use only. Each export is recorded in the Audit log.">
+          Downloads all the reports below for <b>{longDate(from)} – {longDate(to)}</b> · {cabinLabel} · Decision maker: {dmLabel}. Filters apply to the reports that support them.
+        </ExportDialog>
+      )}
       {b && (
         <section className="panel">
           <h2 className="section-title">Bookings</h2>
@@ -153,5 +171,5 @@ function Reports() {
 }
 
 export default function Page() {
-  return <AdminShell need="reports.view">{() => <Reports />}</AdminShell>;
+  return <AdminShell need="reports.view">{(me) => <Reports me={me.fullName} />}</AdminShell>;
 }

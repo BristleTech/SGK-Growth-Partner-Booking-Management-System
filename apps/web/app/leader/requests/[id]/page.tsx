@@ -9,6 +9,7 @@ import { api, ApiCallError } from '../../../../lib/api';
 import { STATUS_LABEL, shortDate, statusClass } from '../../../../lib/booking';
 import { clock12, longDate } from '../../../../lib/time';
 import { WorkflowBooking } from '../../../../lib/workflow';
+import { BackLink } from '../../../../components/BackLink';
 
 interface Opt { date: string; cabinCode: string; cabinName: string; slotCode: string; start: string; end: string }
 
@@ -60,7 +61,7 @@ function Request() {
   const line = `${b.partner.name} · ${b.cabin.name} · ${longDate(b.date)} · ${clock12(b.slot.start)}–${clock12(b.slot.end)}`;
   return (
     <>
-      <Link className="link" href="/leader">← Meeting requests</Link>
+      <BackLink fallback="/leader">Back</BackLink>
       {toast && <div className="banner banner-info" role="status">{toast}</div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <div><span className="help">Booking Reference ID</span><div className="ref">{b.referenceId}</div></div>

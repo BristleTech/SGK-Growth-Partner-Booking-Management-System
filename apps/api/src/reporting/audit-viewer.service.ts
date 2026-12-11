@@ -8,6 +8,8 @@ import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 
 export const AUDIT_PAGE_SIZE = 50;
+/** Most records one export may contain; a larger search must be narrowed first. */
+export const AUDIT_EXPORT_MAX = 5000;
 
 /**
  * Read-only audit-log viewer (TS §36; P11-9, P11-16). Exact stored action codes are the search key. Each submitted
@@ -25,7 +27,8 @@ export class AuditViewerService {
     return (await this.pool.query('SELECT DISTINCT action FROM platform.audit_events ORDER BY action')).rows.map((r) => r.action);
   }
 
-  async search(q: Record<string, unknown>, staff: StaffContext, meta: RequestMeta) {
+  /** The WHERE clause for the search filters (shared by search and export). Throws VALIDATION_FAILED on bad input. */
+  private filter(q: Record<string, unknown>): { w: string; args: unknown[] } {
     const fields: Record<string, string> = {};
     const args: unknown[] = [];
     const where: string[] = [];
@@ -47,8 +50,12 @@ export class AuditViewerService {
                  UNION SELECT id FROM partner.growth_partners WHERE full_name ILIKE '%' || $${args.length} || '%' OR gp_id ILIKE '%' || $${args.length} || '%')`, t);
     }
     if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
+    return { w: where.length ? `WHERE ${where.join(' AND ')}` : '', args };
+  }
+
+  async search(q: Record<string, unknown>, staff: StaffContext, meta: RequestMeta) {
+    const { w, args } = this.filter(q);
     const page = Math.max(1, Math.min(10_000, Number(q.page) || 1));
-    const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const total = Number((await this.pool.query(`SELECT count(*) FROM platform.audit_events a ${w}`, args)).rows[0].count);
     const { rows } = await this.pool.query(
       `SELECT a.id, a.occurred_at, a.category, a.actor_type, a.actor_id, a.actor_role, a.action, a.entity_type, a.entity_id, host(a.ip_address) AS ip
@@ -59,6 +66,29 @@ export class AuditViewerService {
     if (q.submitted === 'true') await this.audit.record({ ...this.who(staff, meta), action: 'AUDIT_LOG_SEARCHED', entityType: 'audit_log',
       metadata: { filters: Object.fromEntries(['from', 'to', 'category', 'action', 'entityType', 'entity', 'actor'].filter((k) => q[k]).map((k) => [k, String(q[k]).slice(0, 60)])), page, results: total } });
     return { items, page, pageSize: AUDIT_PAGE_SIZE, total };
+  }
+
+  /**
+   * Export (bug sheet Dec 2026; the approved P11 design had no export — needs founder sign-off before release): every
+   * record matching the search filters, at most AUDIT_EXPORT_MAX, same columns as the list (no user agent, no
+   * before/after values). The file is built in the browser. Recorded as AUDIT_LOG_EXPORTED (audit of audit access).
+   */
+  async exportRows(body: Record<string, unknown>, staff: StaffContext, meta: RequestMeta) {
+    const format = typeof body.format === 'string' ? body.format : '';
+    if (!['PDF', 'EXCEL', 'WORD'].includes(format)) throw new ApiError('VALIDATION_FAILED', { fields: { format: 'Choose PDF, Excel or Word' } });
+    const q = Object.fromEntries(['from', 'to', 'category', 'action', 'entityType', 'entity', 'actor'].map((k) => [k, typeof body[k] === 'string' ? body[k] : undefined]));
+    const { w, args } = this.filter(q);
+    const total = Number((await this.pool.query(`SELECT count(*) FROM platform.audit_events a ${w}`, args)).rows[0].count);
+    if (total > AUDIT_EXPORT_MAX) {
+      throw new ApiError('VALIDATION_FAILED', { fields: { export: `This search has ${total.toLocaleString('en-IN')} records. Narrow it (dates, category, action) to at most ${AUDIT_EXPORT_MAX.toLocaleString('en-IN')} to export.` } });
+    }
+    const { rows } = await this.pool.query(
+      `SELECT a.id, a.occurred_at, a.category, a.actor_type, a.actor_id, a.actor_role, a.action, a.entity_type, a.entity_id, host(a.ip_address) AS ip
+         FROM platform.audit_events a ${w} ORDER BY a.occurred_at DESC, a.id DESC LIMIT ${AUDIT_EXPORT_MAX}`, args);
+    const items = await this.decorate(rows);
+    await this.audit.record({ ...this.who(staff, meta), action: 'AUDIT_LOG_EXPORTED', entityType: 'audit_log',
+      metadata: { format, filters: Object.fromEntries(Object.entries(q).filter(([, v]) => v).map(([k, v]) => [k, String(v).slice(0, 60)])), records: total } });
+    return { items, total };
   }
 
   async open(id: string, staff: StaffContext, meta: RequestMeta) {
