@@ -5,10 +5,10 @@ import { cookieHeader, createPartner, createStaff, createTestApp, loginPartner, 
 import { testPool } from './test-db';
 
 /** Schema V1.2 §14.2 as approved. Unassigned: booking.override, Reception booking.create (C04). meeting.complete and booking.no_show granted to Admin and Reception in Phase 10 (C17, R2). */
-// GP PRM (0049): Admin has every PRM action; Sub Admin all but settings and the clear Aadhaar image; MD/CEO/BDM view only.
+// GP PRM (0049): Admin has every PRM action; Sub Admin all but PRM settings; MD/CEO/BDM view only.
 const PRM_SUB = ['prm.appointment', 'prm.approve', 'prm.close', 'prm.kyc.verify', 'prm.payment.record', 'prm.publish', 'prm.review.internal',
   'prm.review.legal', 'prm.stage.record', 'prm.view'];
-const PRM_ALL = [...PRM_SUB, 'prm.aadhaar.clear', 'prm.settings'];
+const PRM_ALL = [...PRM_SUB, 'prm.settings'];
 const sorted = (a: string[]) => [...a].sort();
 const EXPECTED: Record<string, string[]> = {
   ADMIN: sorted([

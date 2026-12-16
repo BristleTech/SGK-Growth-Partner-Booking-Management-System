@@ -4,8 +4,9 @@
 --
 -- 1. Partner sign-in lasts 7 days for the whole partner panel (was 30). Partner sessions that are already open are
 --    cut to 7 days from when they started, so the rule is the same for everyone from release day.
--- 2. PRM permissions. Admin has all of them. Sub Admin has all except PRM settings and the clear Aadhaar image.
---    MD, CEO and BDM can only view. Other staff get PRM actions one by one, ticked by an Admin
+-- 2. PRM permissions. Admin has all of them. Sub Admin has all except PRM settings. MD, CEO and BDM can only view.
+--    KYC files (owner and co-investor Aadhaar, PAN, photo) open clear for anyone with prm.kyc.verify (Admin, Sub Admin
+--    and staff given "Verify KYC", founder decision 2026-12-16); everyone else, the partner included, sees them masked. Other staff get PRM actions one by one, ticked by an Admin
 --    (identity.staff_user_permissions); only permissions marked staff_grantable can be ticked.
 -- 3. The `prm` schema: deals with the single 16-status list and the allowed moves between statuses (enforced by
 --    PostgreSQL), deal IDs (GPL-0001, GPI-0001; never reused), PRM settings (suggestion lists, offices, commission
@@ -22,7 +23,7 @@ ALTER TABLE identity.permissions ADD COLUMN staff_grantable boolean NOT NULL DEF
 
 INSERT INTO identity.permissions (id, code, description, staff_grantable) VALUES
   (26, 'prm.view',            'View PRM deals, queue and reports',                         true),
-  (27, 'prm.kyc.verify',      'Verify or reject owner and co-investor KYC files',          true),
+  (27, 'prm.kyc.verify',      'Open clear KYC files; verify or reject them',               true),
   (28, 'prm.review.internal', 'Internal review: approve to legal, request changes, reject', true),
   (29, 'prm.review.legal',    'Legal checklist and legal comments',                        true),
   (30, 'prm.approve',         'Final approval and sending the go-ahead',                   false),
@@ -31,13 +32,12 @@ INSERT INTO identity.permissions (id, code, description, staff_grantable) VALUES
   (33, 'prm.stage.record',    'Record Registration and Agreement',                         true),
   (34, 'prm.close',           'Account entry, close and commission payout',               true),
   (35, 'prm.publish',         'Publish projects for investment',                           true),
-  (36, 'prm.settings',        'PRM settings: suggestion lists, offices, slabs, TDS',       false),
-  (37, 'prm.aadhaar.clear',   'Open the clear (unmasked) Aadhaar image',                   false);
+  (36, 'prm.settings',        'PRM settings: suggestion lists, offices, slabs, TDS',       false);
 
 INSERT INTO identity.role_permissions (role_id, permission_id)
-SELECT r.id, p.id FROM identity.roles r JOIN identity.permissions p ON p.id BETWEEN 26 AND 37
+SELECT r.id, p.id FROM identity.roles r JOIN identity.permissions p ON p.id BETWEEN 26 AND 36
  WHERE r.code = 'ADMIN'
-    OR (r.code = 'SUB_ADMIN' AND p.code NOT IN ('prm.settings', 'prm.aadhaar.clear'))
+    OR (r.code = 'SUB_ADMIN' AND p.code <> 'prm.settings')
     OR (r.code IN ('MD', 'CEO', 'BDM') AND p.code = 'prm.view');
 
 -- Per-person grants, on top of the role's own permissions. Changing them takes effect on the person's next request.

@@ -33,7 +33,7 @@ export function prmBadge(status: string): string {
 /** Staff-screen wording for each PRM action an Admin can tick (codes from /admin/staff/prm-permissions). */
 export const PRM_PERMISSION_LABEL: Record<string, string> = {
   'prm.view': 'View deals',
-  'prm.kyc.verify': 'Verify KYC',
+  'prm.kyc.verify': 'Verify KYC (sees KYC clear)',
   'prm.review.internal': 'Internal review',
   'prm.review.legal': 'Legal checklist',
   'prm.appointment': 'Book office visit',

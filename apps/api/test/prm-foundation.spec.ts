@@ -101,19 +101,19 @@ describe('GP PRM Phase 1 — foundation', () => {
   });
 
   describe('staff permissions', () => {
-    it('Admin has every PRM action; Sub Admin all but settings and clear Aadhaar; MD/CEO/BDM view only; Reception none', async () => {
-      const all = ['prm.aadhaar.clear', 'prm.appointment', 'prm.approve', 'prm.close', 'prm.kyc.verify', 'prm.payment.record',
+    it('Admin has every PRM action; Sub Admin all but PRM settings; MD/CEO/BDM view only; Reception none', async () => {
+      const all = ['prm.appointment', 'prm.approve', 'prm.close', 'prm.kyc.verify', 'prm.payment.record',
         'prm.publish', 'prm.review.internal', 'prm.review.legal', 'prm.settings', 'prm.stage.record', 'prm.view'];
       expect(prmOnly(await perms(adminJar))).toEqual(all);
       const sub = await loginStaff(app, (await createStaff(pool, 'SUB_ADMIN')).email);
-      expect(prmOnly(await perms(sub))).toEqual(all.filter((p) => p !== 'prm.settings' && p !== 'prm.aadhaar.clear'));
+      expect(prmOnly(await perms(sub))).toEqual(all.filter((p) => p !== 'prm.settings'));
       for (const role of ['MD', 'CEO', 'BDM']) {
         expect(prmOnly(await perms(await loginStaff(app, (await createStaff(pool, role)).email)))).toEqual(['prm.view']);
       }
       expect(prmOnly(await perms(await loginStaff(app, (await createStaff(pool, 'RECEPTION')).email)))).toEqual([]);
     });
 
-    it('lists the actions Admin can tick per person (never final approval, settings or clear Aadhaar)', async () => {
+    it('lists the actions Admin can tick per person (never final approval or settings)', async () => {
       const res = await as(adminJar, 'get', '/api/v1/admin/staff/prm-permissions');
       expect(res.status).toBe(200);
       const codes = res.body.items.map((i: { code: string }) => i.code);
@@ -147,9 +147,9 @@ describe('GP PRM Phase 1 — foundation', () => {
       expect((await as(jar, 'get', '/api/v1/admin/prm/deals')).status).toBe(403);
     });
 
-    it('final approval, settings and clear Aadhaar can never be ticked for a person', async () => {
+    it('final approval and PRM settings can never be ticked for a person', async () => {
       const staff = await createStaff(pool, 'RECEPTION');
-      for (const code of ['prm.approve', 'prm.settings', 'prm.aadhaar.clear', 'booking.confirm', 'nonsense']) {
+      for (const code of ['prm.approve', 'prm.settings', 'booking.confirm', 'nonsense']) {
         const res = await as(adminJar, 'patch', `/api/v1/admin/staff/${staff.id}`).send({ prmPermissions: [code] });
         expect([code, res.status, Object.keys(res.body.error?.details?.fields ?? {})]).toEqual([code, 400, ['prmPermissions']]);
       }

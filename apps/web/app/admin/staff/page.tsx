@@ -43,14 +43,14 @@ function RoleHelp({ role }: { role: string }) {
   return <span className="help">Sub Admin can do everything Admin does except manage staff, change settings and see the audit log. They log in with their mobile number and authenticator app code (the password is needed only for their first login).</span>;
 }
 /**
- * GP PRM access, ticked per person (migration 0049). Sub Admins already have every PRM action except settings and the
- * clear Aadhaar image; MD, CEO and BDM can already view. Final approval, PRM settings and clear Aadhaar are never ticked here.
+ * GP PRM access, ticked per person (migration 0049). Sub Admins already have every PRM action except PRM settings; MD, CEO
+ * and BDM can already view. Final approval and PRM settings are never ticked here. "Verify KYC" also opens KYC files clear.
  */
 function PrmTicks({ role, subAdminAccess, options, value, onChange }: {
   role: string; subAdminAccess: boolean; options: Array<{ code: string; description: string }>; value: string[]; onChange: (v: string[]) => void;
 }) {
   if (role === 'SUB_ADMIN' || subAdminAccess) {
-    return <p className="help">GP PRM: as a Sub Admin they already have every PRM action except PRM settings and the clear Aadhaar image.</p>;
+    return <p className="help">GP PRM: as a Sub Admin they already have every PRM action except PRM settings.</p>;
   }
   const toggle = (code: string, on: boolean) => {
     let next = on ? [...value, code] : value.filter((c) => c !== code);
@@ -61,7 +61,7 @@ function PrmTicks({ role, subAdminAccess, options, value, onChange }: {
   return (
     <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
       <legend className="label">GP PRM access (projects and deals)</legend>
-      <span className="help">Tick only the actions this person should do.{LEADERS.includes(role) ? ` As ${role} they can already view every deal.` : ''} Final approval and the go-ahead stay with Admin and Sub Admins. Takes effect straight away.</span>
+      <span className="help">Tick only the actions this person should do.{LEADERS.includes(role) ? ` As ${role} they can already view every deal.` : ''} &ldquo;Verify KYC&rdquo; lets them open KYC files clear; without it Aadhaar is masked. Final approval and the go-ahead stay with Admin and Sub Admins. Takes effect straight away.</span>
       <div style={{ display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
         {options.map((o) => (
           <label key={o.code} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
