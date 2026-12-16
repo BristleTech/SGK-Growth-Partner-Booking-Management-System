@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { NotificationBell } from './Notifications';
 import { PartnerMe } from '../lib/me';
 
-/** V0.5 Growth Partner layout (Dashboard, My bookings, Profile). Booking is for ACTIVE partners only. */
+/** V0.5 Growth Partner layout (Dashboard, My bookings, Projects (GP PRM), Profile). Booking is for ACTIVE partners only. */
 export function GpShell({ children }: { children: (me: PartnerMe) => ReactNode }) {
   const router = useRouter();
   const path = usePathname() ?? '';
@@ -24,7 +24,7 @@ export function GpShell({ children }: { children: (me: PartnerMe) => ReactNode }
   }
 
   if (!me) return null;
-  const nav: Array<[string, string]> = [['/dashboard', 'Dashboard'], ['/bookings', 'My bookings'], ['/profile', 'Profile']];
+  const nav: Array<[string, string]> = [['/dashboard', 'Dashboard'], ['/bookings', 'My bookings'], ['/projects', 'Projects'], ['/profile', 'Profile']];
   return (
     <div className="gp">
       <header className="gp-bar">

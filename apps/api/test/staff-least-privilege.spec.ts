@@ -86,4 +86,18 @@ describe('Staff management under the production database role', () => {
     const r = await request(app.getHttpServer()).delete(`/api/v1/admin/staff/${other.id}`).set('Cookie', cookieHeader(jar)).set('X-CSRF-Token', jar.sgk_csrf);
     expect(r.status).toBe(403);
   });
+  it('Admin ticks and unticks PRM actions, and changes PRM settings, with the production role (GP PRM 0049)', async () => {
+    const http = () => request(app.getHttpServer());
+    const as = (r: request.Test) => r.set('Cookie', cookieHeader(jar)).set('X-CSRF-Token', jar.sgk_csrf);
+    const staff = await createStaff(pool, 'RECEPTION');
+    const on = await as(http().patch(`/api/v1/admin/staff/${staff.id}`)).send({ prmPermissions: ['prm.kyc.verify', 'prm.close'] });
+    expect([on.status, on.body.prmPermissions]).toEqual([200, ['prm.view', 'prm.kyc.verify', 'prm.close']]);
+    const off = await as(http().patch(`/api/v1/admin/staff/${staff.id}`)).send({ prmPermissions: ['prm.view'] });
+    expect([off.status, off.body.prmPermissions]).toEqual([200, ['prm.view']]);
+    const office = await as(http().post('/api/v1/admin/prm/settings/offices')).send({ name: `LP office ${Date.now()}`, address: '1, Residency Road, Bengaluru' });
+    expect(office.status).toBe(201);
+    expect((await as(http().patch(`/api/v1/admin/prm/settings/offices/${office.body.id}`)).send({ isActive: false })).status).toBe(200);
+    expect((await as(http().put('/api/v1/admin/prm/settings/tds')).send({ tdsPercent: 2 })).status).toBe(200);
+    expect((await as(http().post('/api/v1/admin/prm/settings/slabs')).send({ dealType: 'GPI', minValueRupees: 900_000_000_000, maxValueRupees: null, percent: 2 })).status).toBe(201);
+  });
 });

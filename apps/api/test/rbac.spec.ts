@@ -5,22 +5,28 @@ import { cookieHeader, createPartner, createStaff, createTestApp, loginPartner, 
 import { testPool } from './test-db';
 
 /** Schema V1.2 §14.2 as approved. Unassigned: booking.override, Reception booking.create (C04). meeting.complete and booking.no_show granted to Admin and Reception in Phase 10 (C17, R2). */
+// GP PRM (0049): Admin has every PRM action; Sub Admin all but settings and the clear Aadhaar image; MD/CEO/BDM view only.
+const PRM_SUB = ['prm.appointment', 'prm.approve', 'prm.close', 'prm.kyc.verify', 'prm.payment.record', 'prm.publish', 'prm.review.internal',
+  'prm.review.legal', 'prm.stage.record', 'prm.view'];
+const PRM_ALL = [...PRM_SUB, 'prm.aadhaar.clear', 'prm.settings'];
+const sorted = (a: string[]) => [...a].sort();
 const EXPECTED: Record<string, string[]> = {
-  ADMIN: [
+  ADMIN: sorted([
     'audit.view', 'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',
     'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
     'partner.view', 'reports.view', 'settings.manage', 'staff.manage', // + booking.no_show, meeting.complete: R2 (Phase 10)
-  ],
+    ...PRM_ALL,
+  ]),
   // Sub Admin (0046–0047): Admin minus staff.manage, settings.manage and audit.view.
-  SUB_ADMIN: [
+  SUB_ADMIN: sorted([
     'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',
     'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
-    'partner.view', 'reports.view',
-  ],
-  RECEPTION: ['booking.no_show', 'checkin.create', 'meeting.complete'], // R2 (Phase 10)
-  MD: ['booking.view.routed', 'leadership.md.decide'],
-  CEO: ['booking.view.routed', 'leadership.ceo.decide'],
-  BDM: ['booking.view.routed', 'leadership.bdm.decide'],
+    'partner.view', 'reports.view', ...PRM_SUB,
+  ]),
+  RECEPTION: ['booking.no_show', 'checkin.create', 'meeting.complete'], // R2 (Phase 10); PRM actions only if an Admin ticks them
+  MD: ['booking.view.routed', 'leadership.md.decide', 'prm.view'],
+  CEO: ['booking.view.routed', 'leadership.ceo.decide', 'prm.view'],
+  BDM: ['booking.view.routed', 'leadership.bdm.decide', 'prm.view'],
 };
 
 describe('Phase 2 — roles and permissions', () => {

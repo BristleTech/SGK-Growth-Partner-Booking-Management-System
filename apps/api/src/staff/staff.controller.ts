@@ -16,6 +16,12 @@ export class StaffController {
     return { items: await this.staff.list() };
   }
 
+  /** The PRM actions an Admin can tick per person (GP PRM, migration 0049), with their descriptions. */
+  @Get('prm-permissions')
+  async prmPermissions() {
+    return { items: await this.staff.grantablePermissionList() };
+  }
+
   @Post()
   create(@Body() body: Record<string, unknown>, @Auth() auth: StaffContext, @Meta() meta: RequestMeta) {
     return this.staff.create(body ?? {}, auth, meta);

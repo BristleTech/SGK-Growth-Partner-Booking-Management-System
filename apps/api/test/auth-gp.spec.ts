@@ -54,7 +54,7 @@ describe('Phase 2 — Growth Partner OTP login (test mode)', () => {
     expect(rows[0].ttl.minutes).toBe(5);
   });
 
-  it('logs a partner in with the right code and sets secure cookies; session lasts 30 days', async () => {
+  it('logs a partner in with the right code and sets secure cookies; session lasts 7 days (GP PRM, 0049)', async () => {
     const m = uniqueMobile();
     const id = await createPartner(pool, m);
     const req = await http().post('/api/v1/auth/gp/request-otp').send({ mobile: m });
@@ -72,8 +72,8 @@ describe('Phase 2 — Growth Partner OTP login (test mode)', () => {
     }
     expect(csrf).not.toMatch(/HttpOnly/);
     const days = (new Date(res.body.sessionExpiresAt).getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(29.9);
-    expect(days).toBeLessThanOrEqual(30);
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThanOrEqual(7);
     const me = await http().get('/api/v1/auth/me').set('Cookie', cookieHeader(absorb({}, res)));
     expect(me.body).toMatchObject({ actorType: 'GROWTH_PARTNER', id, status: 'ACTIVE' });
   });

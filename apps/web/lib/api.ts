@@ -10,7 +10,7 @@ function csrfToken(): string | undefined {
 }
 
 /**
- * Phase 12 (D-08): the access token lasts 15 minutes while the session lasts 30 days (partners) or 12 hours (staff).
+ * Phase 12 (D-08): the access token lasts 15 minutes while the session lasts 7 days (partners; 30 before GP PRM) or 12 hours (staff).
  * When a request is refused as signed out (401), renew the session once — shared by every request on the page — and
  * retry that request once. If renewal fails, the original 401 stands (the session really has ended).
  */

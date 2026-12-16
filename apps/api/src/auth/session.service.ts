@@ -66,16 +66,21 @@ export class SessionService {
         throw new ApiError('SESSION_REVOKED');
       }
       const staff = await this.pool.query(
-        // Permissions = the role's own, plus the Sub Admin grant when "Sub Admin access" is ticked (migration 0046–0047).
+        // Permissions = the role's own, plus the Sub Admin grant when "Sub Admin access" is ticked (migration 0046–0047),
+        // plus the PRM actions an Admin ticked for this person (migration 0049).
         `SELECT u.id, u.is_active, r.code AS role, u.sub_admin_access,
                 COALESCE(array_agg(DISTINCT p.code ORDER BY p.code) FILTER (WHERE p.code IS NOT NULL), '{}') AS permissions
            FROM identity.staff_users u
            JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id
            JOIN identity.roles r ON r.id = ur.role_id
-           LEFT JOIN identity.role_permissions rp
-                  ON rp.role_id = r.id
-                  OR (u.sub_admin_access AND rp.role_id = (SELECT id FROM identity.roles WHERE code = 'SUB_ADMIN'))
-           LEFT JOIN identity.permissions p ON p.id = rp.permission_id
+           LEFT JOIN LATERAL (
+                 SELECT rp.permission_id FROM identity.role_permissions rp
+                  WHERE rp.role_id = r.id
+                     OR (u.sub_admin_access AND rp.role_id = (SELECT id FROM identity.roles WHERE code = 'SUB_ADMIN'))
+                 UNION
+                 SELECT sp.permission_id FROM identity.staff_user_permissions sp WHERE sp.staff_user_id = u.id
+               ) g ON true
+           LEFT JOIN identity.permissions p ON p.id = g.permission_id
           WHERE u.id = $1 GROUP BY u.id, u.is_active, r.code, u.sub_admin_access`,
         [row.subject_id],
       );

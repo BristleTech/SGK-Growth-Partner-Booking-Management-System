@@ -4,6 +4,7 @@ import { AdminShell } from '../../../components/AdminShell';
 import { TableScroll } from '../../../components/TableScroll';
 import { ApiCallError, api } from '../../../lib/api';
 import { fmtDate } from '../../../lib/labels';
+import { PRM_PERMISSION_LABEL } from '../../../lib/prm';
 
 /**
  * Staff management (Admin only, permission staff.manage) on the existing API (Schema V1.2 §20.8).
@@ -15,6 +16,8 @@ import { fmtDate } from '../../../lib/labels';
 interface StaffRow {
   id: string; fullName: string; email: string; mobile: string | null; role: string; subAdminAccess: boolean; isActive: boolean;
   secondFactorRequired: boolean; secondFactorEnrolled: boolean; lastLoginAt: string | null;
+  /** GP PRM actions ticked for this person (migration 0049). */
+  prmPermissions: string[];
 }
 const MANAGED = ['SUB_ADMIN', 'MD', 'CEO', 'BDM', 'RECEPTION'] as const;
 const LEADERS = ['MD', 'CEO', 'BDM'];
@@ -39,6 +42,38 @@ function RoleHelp({ role }: { role: string }) {
   if (role !== 'SUB_ADMIN') return null;
   return <span className="help">Sub Admin can do everything Admin does except manage staff, change settings and see the audit log. They log in with their mobile number and authenticator app code (the password is needed only for their first login).</span>;
 }
+/**
+ * GP PRM access, ticked per person (migration 0049). Sub Admins already have every PRM action except settings and the
+ * clear Aadhaar image; MD, CEO and BDM can already view. Final approval, PRM settings and clear Aadhaar are never ticked here.
+ */
+function PrmTicks({ role, subAdminAccess, options, value, onChange }: {
+  role: string; subAdminAccess: boolean; options: Array<{ code: string; description: string }>; value: string[]; onChange: (v: string[]) => void;
+}) {
+  if (role === 'SUB_ADMIN' || subAdminAccess) {
+    return <p className="help">GP PRM: as a Sub Admin they already have every PRM action except PRM settings and the clear Aadhaar image.</p>;
+  }
+  const toggle = (code: string, on: boolean) => {
+    let next = on ? [...value, code] : value.filter((c) => c !== code);
+    if (on && code !== 'prm.view' && !next.includes('prm.view')) next = [...next, 'prm.view'];
+    if (!on && code === 'prm.view') next = [];
+    onChange(options.map((o) => o.code).filter((c) => next.includes(c)));
+  };
+  return (
+    <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+      <legend className="label">GP PRM access (projects and deals)</legend>
+      <span className="help">Tick only the actions this person should do.{LEADERS.includes(role) ? ` As ${role} they can already view every deal.` : ''} Final approval and the go-ahead stay with Admin and Sub Admins. Takes effect straight away.</span>
+      <div style={{ display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+        {options.map((o) => (
+          <label key={o.code} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="checkbox" checked={value.includes(o.code)} onChange={(e) => toggle(o.code, e.target.checked)} />
+            {PRM_PERMISSION_LABEL[o.code] ?? o.description}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 const tenDigits = (m: string | null) => (m ?? '').replace(/^\+91/, '');
 
 function errorOf(e: unknown): { message: string; fields: Record<string, string> } {
@@ -61,13 +96,17 @@ function Staff() {
   const [formErr, setFormErr] = useState<{ message: string; fields: Record<string, string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
-  const [edit, setEdit] = useState<{ id: string; fullName: string; mobile: string; role: string; subAdminAccess: boolean } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; fullName: string; mobile: string; role: string; subAdminAccess: boolean; prm: string[] } | null>(null);
+  const [prmOptions, setPrmOptions] = useState<Array<{ code: string; description: string }>>([]);
   const [editErr, setEditErr] = useState<{ message: string; fields: Record<string, string> } | null>(null);
 
   const load = useCallback(() => {
     api<{ items: StaffRow[] }>('/admin/staff').then((r) => { setRows(r.items); setLoadError(''); }).catch((e) => setLoadError(errorOf(e).message));
   }, []);
   useEffect(load, [load]);
+  useEffect(() => {
+    api<{ items: Array<{ code: string; description: string }> }>('/admin/staff/prm-permissions').then((r) => setPrmOptions(r.items)).catch(() => setPrmOptions([]));
+  }, []);
 
   async function create(ev: FormEvent) {
     ev.preventDefault();
@@ -136,14 +175,14 @@ function Staff() {
                   <td><b>{s.fullName}</b></td>
                   <td>{s.email}</td>
                   <td style={{ fontFamily: 'var(--font-mono)' }}>{s.mobile ?? '—'}</td>
-                  <td>{roleText(s)}</td>
+                  <td>{roleText(s)}{s.prmPermissions?.length ? <span className="help"> · PRM: {s.prmPermissions.length} action{s.prmPermissions.length === 1 ? '' : 's'}</span> : null}</td>
                   <td>{s.isActive ? <span className="badge badge-ok">Active</span> : <span className="badge badge-neutral">Inactive</span>}</td>
                   <td>{authenticator(s)}</td>
                   <td>{s.lastLoginAt ? fmtDate(s.lastLoginAt) : 'Never'}</td>
                   <td>
                     {s.role === 'ADMIN' ? <span className="help">Admin</span> : (
                       <div style={{ display: 'flex', gap: 10 }}>
-                        <button type="button" className="link" onClick={() => { setEditErr(null); setEdit({ id: s.id, fullName: s.fullName, mobile: tenDigits(s.mobile), role: s.role, subAdminAccess: s.subAdminAccess }); }} aria-label={`Edit ${s.fullName}`}>Edit</button>
+                        <button type="button" className="link" onClick={() => { setEditErr(null); setEdit({ id: s.id, fullName: s.fullName, mobile: tenDigits(s.mobile), role: s.role, subAdminAccess: s.subAdminAccess, prm: s.prmPermissions ?? [] }); }} aria-label={`Edit ${s.fullName}`}>Edit</button>
                         <button type="button" className="link" disabled={busy}
                           onClick={() => {
                             if (s.isActive && !window.confirm(`Deactivate ${s.fullName}? They are signed out at once and cannot sign in until reactivated.`)) return;
@@ -167,7 +206,7 @@ function Staff() {
         <section className="panel" aria-labelledby="edit-title">
           <h2 className="section-title" id="edit-title">Edit {edit.fullName}</h2>
           {editErr && !Object.keys(ef).length && <div className="banner banner-error" role="alert">{editErr.message}</div>}
-          <form className="form" noValidate onSubmit={(ev) => { ev.preventDefault(); void save({ fullName: edit.fullName, mobile: edit.mobile.trim(), role: edit.role, subAdminAccess: LEADERS.includes(edit.role) && edit.subAdminAccess }, edit.id, `${edit.fullName} updated.`); }}>
+          <form className="form" noValidate onSubmit={(ev) => { ev.preventDefault(); void save({ fullName: edit.fullName, mobile: edit.mobile.trim(), role: edit.role, subAdminAccess: LEADERS.includes(edit.role) && edit.subAdminAccess, prmPermissions: edit.prm }, edit.id, `${edit.fullName} updated.`); }}>
             <div className="field"><label className="label" htmlFor="e-name">Full name</label>
               <input id="e-name" className="input" value={edit.fullName} onChange={(e) => setEdit({ ...edit, fullName: e.target.value })} />{ef.fullName && <span className="error">{ef.fullName}</span>}</div>
             <div className="field"><label className="label" htmlFor="e-mobile">Mobile{needsMobile(edit.role, edit.subAdminAccess) ? ' (used to sign in)' : ' (optional)'}</label>
@@ -180,6 +219,8 @@ function Staff() {
               <span className="help">Changing the role or Sub Admin access signs this person out so the new permissions apply.</span>{ef.role && <span className="error">{ef.role}</span>}</div>
             <SubAdminTick id="e-subadmin" role={edit.role} checked={edit.subAdminAccess} onChange={(v) => setEdit({ ...edit, subAdminAccess: v })} />
             {ef.subAdminAccess && <span className="error">{ef.subAdminAccess}</span>}
+            {prmOptions.length > 0 && <PrmTicks role={edit.role} subAdminAccess={LEADERS.includes(edit.role) && edit.subAdminAccess} options={prmOptions} value={edit.prm} onChange={(v) => setEdit({ ...edit, prm: v })} />}
+            {ef.prmPermissions && <span className="error">{ef.prmPermissions}</span>}
             <div style={{ display: 'flex', gap: 10 }}>
               <button className="btn btn-primary" type="submit" disabled={busy}>Save changes</button>
               <button className="btn btn-outline" type="button" onClick={() => setEdit(null)}>Cancel</button>

@@ -31,6 +31,8 @@ export interface StaffView {
   secondFactorRequired: boolean;
   secondFactorEnrolled: boolean;
   lastLoginAt: string | null;
+  /** PRM actions an Admin ticked for this person, on top of their role (migration 0049). */
+  prmPermissions: string[];
 }
 
 /** Staff accounts and their single role (C41). Back end only in Phase 2; the screen is not designed yet (C09). */
@@ -50,7 +52,9 @@ export class StaffService {
   async list(id?: string): Promise<StaffView[]> {
     const { rows } = await this.pool.query(
       `SELECT u.id, u.full_name, u.email, u.mobile_e164, r.code AS role, u.sub_admin_access, u.is_active, u.second_factor_required,
-              u.totp_confirmed_at, u.last_login_at
+              u.totp_confirmed_at, u.last_login_at,
+              ARRAY(SELECT p.code FROM identity.staff_user_permissions sp JOIN identity.permissions p ON p.id = sp.permission_id
+                     WHERE sp.staff_user_id = u.id ORDER BY p.id) AS prm_permissions
          FROM identity.staff_users u
          JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id
          JOIN identity.roles r ON r.id = ur.role_id
@@ -61,7 +65,19 @@ export class StaffService {
       id: r.id, fullName: r.full_name, email: r.email, mobile: r.mobile_e164, role: r.role, subAdminAccess: r.sub_admin_access, isActive: r.is_active,
       secondFactorRequired: r.second_factor_required, secondFactorEnrolled: !!r.totp_confirmed_at,
       lastLoginAt: r.last_login_at ? r.last_login_at.toISOString() : null,
+      prmPermissions: r.prm_permissions,
     }));
+  }
+
+  /** PRM actions an Admin may tick per person (identity.permissions.staff_grantable), in display order. */
+  async grantablePermissions(): Promise<string[]> {
+    const { rows } = await this.pool.query<{ code: string }>('SELECT code FROM identity.permissions WHERE staff_grantable ORDER BY id');
+    return rows.map((r) => r.code);
+  }
+
+  async grantablePermissionList(): Promise<Array<{ code: string; description: string }>> {
+    const { rows } = await this.pool.query('SELECT code, description FROM identity.permissions WHERE staff_grantable ORDER BY id');
+    return rows;
   }
 
   /** Staff mobiles are unique (database rule); say so on the field instead of failing with a database error. */
@@ -158,6 +174,19 @@ export class StaffService {
       else if (input.subAdminAccess && !SUB_ADMIN_ACCESS_ROLES.includes(next.role)) fields.subAdminAccess = 'Only an MD, CEO or BDM account can be given Sub Admin access';
       else next.subAdminAccess = input.subAdminAccess;
     }
+    let prmPermissions: string[] | null = null;
+    if (input.prmPermissions !== undefined) {
+      const grantable = await this.grantablePermissions();
+      const asked = input.prmPermissions;
+      if (!Array.isArray(asked) || asked.some((c) => typeof c !== 'string' || !grantable.includes(c))) {
+        fields.prmPermissions = `Must be a list from: ${grantable.join(', ')}`;
+      } else {
+        // Any PRM action includes seeing the deals it acts on.
+        const set = new Set(asked as string[]);
+        if (set.size && !set.has('prm.view')) set.add('prm.view');
+        prmPermissions = grantable.filter((c) => set.has(c));
+      }
+    }
     // Moving to a role that can't hold the add-on (e.g. to Sub Admin itself, or Reception) removes it.
     if (!SUB_ADMIN_ACCESS_ROLES.includes(next.role)) next.subAdminAccess = false;
     if (!fields.mobile && !fields.role && !next.mobile && isSubAdmin(next.role, next.subAdminAccess)) fields.mobile = MOBILE_NEEDED;
@@ -167,6 +196,7 @@ export class StaffService {
     const roleChanged = next.role !== before.role;
     const accessChanged = next.subAdminAccess !== before.subAdminAccess;
     const deactivated = before.isActive && !next.isActive;
+    const prmChanged = prmPermissions !== null && prmPermissions.join(',') !== before.prmPermissions.join(',');
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -187,17 +217,26 @@ export class StaffService {
         );
         if (changed.rowCount !== 1) throw new Error(`staff ${id} has ${changed.rowCount} role rows`);
       }
+      if (prmChanged) {
+        // Takes effect on the person's next request (permissions are read on every request), so no sign-out is needed.
+        await client.query('DELETE FROM identity.staff_user_permissions WHERE staff_user_id = $1', [id]);
+        await client.query(
+          `INSERT INTO identity.staff_user_permissions (staff_user_id, permission_id, granted_by)
+           SELECT $1, p.id, $3 FROM identity.permissions p WHERE p.code = ANY($2::text[])`,
+          [id, prmPermissions, actor.staffId],
+        );
+      }
       // New permissions or deactivation apply at once: existing sessions end.
       if (roleChanged || accessChanged || deactivated) {
         await this.sessions.revokeAllForSubject('STAFF', id, deactivated ? 'ACCOUNT_INACTIVE' : 'ROLE_CHANGED', client);
       }
       const action = deactivated ? 'STAFF_DEACTIVATED' : roleChanged ? 'STAFF_ROLE_CHANGED'
-        : accessChanged ? 'STAFF_SUB_ADMIN_ACCESS_CHANGED' : 'STAFF_UPDATED';
+        : accessChanged ? 'STAFF_SUB_ADMIN_ACCESS_CHANGED' : prmChanged ? 'STAFF_PRM_PERMISSIONS_CHANGED' : 'STAFF_UPDATED';
       await this.audit.record({
         category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action,
         entityType: 'staff_user', entityId: id,
-        before: { fullName: before.fullName, mobile: before.mobile, role: before.role, subAdminAccess: before.subAdminAccess, isActive: before.isActive },
-        after: next,
+        before: { fullName: before.fullName, mobile: before.mobile, role: before.role, subAdminAccess: before.subAdminAccess, isActive: before.isActive, prmPermissions: before.prmPermissions },
+        after: { ...next, prmPermissions: prmPermissions ?? before.prmPermissions },
         ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
       }, client);
       await client.query('COMMIT');

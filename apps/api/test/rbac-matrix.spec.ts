@@ -43,6 +43,7 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['GET', '/api/v1/auth/me', '/api/v1/auth/me', SIGNED_IN],
   ['GET', '/api/v1/admin/staff', '/api/v1/admin/staff', ADMIN],
   ['POST', '/api/v1/admin/staff', '/api/v1/admin/staff', ADMIN],
+  ['GET', '/api/v1/admin/staff/prm-permissions', '/api/v1/admin/staff/prm-permissions', ADMIN],
   ['PATCH', '/api/v1/admin/staff/:id', `/api/v1/admin/staff/${U}`, ADMIN],
   ['DELETE', '/api/v1/admin/staff/:id', `/api/v1/admin/staff/${U}`, ADMIN],
   ['POST', '/api/v1/growth-partners/register/request-otp', '/api/v1/growth-partners/register/request-otp', ALL],
@@ -134,13 +135,31 @@ const BASE: Array<[string, string, string, Role[]]> = [
  * audit log / notification log / system health. An MD with Sub Admin access gets the MD addresses plus those.
  */
 const ADMIN_ONLY = /^\/api\/v1\/admin\/(staff|settings|holidays|notifications|notification-templates|audit|system)(\/|$)/;
-const MATRIX: Array<[string, string, string, Role[]]> = BASE.map(([m, p, u, allowed]) => {
+/**
+ * GP PRM Phase 1 (0049), with explicit roles: anyone with prm.view reads (Admin, Sub Admin, MD/CEO/BDM, an MD with Sub
+ * Admin access); only Admin changes PRM settings; only active partners reach the partner Projects addresses.
+ */
+const PRM_VIEW: Role[] = ['ADMIN', 'SUB_ADMIN', 'MD_SUB', 'MD', 'CEO', 'BDM'];
+const PRM: Array<[string, string, string, Role[]]> = [
+  ['GET', '/api/v1/prm/home', '/api/v1/prm/home', GP_ACTIVE],
+  ['PUT', '/api/v1/prm/whatsapp-preference', '/api/v1/prm/whatsapp-preference', GP_ACTIVE],
+  ['GET', '/api/v1/admin/prm/deals', '/api/v1/admin/prm/deals', PRM_VIEW],
+  ['GET', '/api/v1/admin/prm/settings', '/api/v1/admin/prm/settings', PRM_VIEW],
+  ['POST', '/api/v1/admin/prm/settings/options', '/api/v1/admin/prm/settings/options', ADMIN],
+  ['PATCH', '/api/v1/admin/prm/settings/options/:id', `/api/v1/admin/prm/settings/options/${U}`, ADMIN],
+  ['POST', '/api/v1/admin/prm/settings/offices', '/api/v1/admin/prm/settings/offices', ADMIN],
+  ['PATCH', '/api/v1/admin/prm/settings/offices/:id', `/api/v1/admin/prm/settings/offices/${U}`, ADMIN],
+  ['POST', '/api/v1/admin/prm/settings/slabs', '/api/v1/admin/prm/settings/slabs', ADMIN],
+  ['PATCH', '/api/v1/admin/prm/settings/slabs/:id', `/api/v1/admin/prm/settings/slabs/${U}`, ADMIN],
+  ['PUT', '/api/v1/admin/prm/settings/tds', '/api/v1/admin/prm/settings/tds', ADMIN],
+];
+const MATRIX: Array<[string, string, string, Role[]]> = [...BASE.map(([m, p, u, allowed]) => {
   const sub = allowed.includes('ADMIN') && !ADMIN_ONLY.test(p);
   const roles = new Set<Role>(allowed.filter((r) => r !== 'SUB_ADMIN' && r !== 'MD_SUB'));
   if (sub) roles.add('SUB_ADMIN');
   if (sub || allowed.includes('MD')) roles.add('MD_SUB');
-  return [m, p, u, [...roles]];
-});
+  return [m, p, u, [...roles]] as [string, string, string, Role[]];
+}), ...PRM];
 
 describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   let app: INestApplication;
@@ -169,7 +188,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(99);
+    expect(routes).toHaveLength(111);
   });
 
   const results: string[] = [];

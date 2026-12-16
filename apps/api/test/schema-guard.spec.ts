@@ -44,6 +44,7 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'identity.roles',
       'identity.sessions',
       'identity.staff_password_resets',
+      'identity.staff_user_permissions', // GP PRM: per-person PRM actions (0049)
       'identity.staff_user_roles',
       'identity.staff_users',
       'master.cabins',
@@ -61,6 +62,13 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'platform.notification_templates',
       'platform.notifications',
       'platform.system_settings',
+      'prm.commission_slabs', // GP PRM Phase 1 (0049)
+      'prm.deal_counters',
+      'prm.deals',
+      'prm.offices',
+      'prm.partner_preferences',
+      'prm.status_transitions',
+      'prm.suggestion_options',
       'public.schema_migrations',
       'reporting.booking_facts', // Phase 11 read-only reporting views (TS §41: reporting kept separate)
       'reporting.decision_facts',
