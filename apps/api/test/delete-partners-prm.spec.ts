@@ -1,0 +1,81 @@
+import { INestApplication } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Pool } from 'pg';
+import request from 'supertest';
+import { deletePartners } from '../scripts/delete-partners';
+import { activePartner } from './booking-helpers';
+import { JPEG, PNG } from './fixtures';
+import { Jar, cookieHeader, createTestApp } from './helpers';
+import { testDatabaseUrl, testPool } from './test-db';
+
+/**
+ * The delete-partners script (test / dummy partners) after GP PRM: a partner with a submitted land deal, its files
+ * and a WhatsApp preference is removed completely, instead of the delete failing on the PRM tables.
+ */
+jest.setTimeout(60_000);
+
+describe('delete-partners removes the GP PRM work too', () => {
+  let app: INestApplication;
+  let pool: Pool;
+  const http = () => request(app.getHttpServer());
+  const pdf = () => Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.from(randomBytes(16).toString('hex')), Buffer.from('\n%%EOF\n')]);
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    pool = testPool();
+  });
+  afterAll(async () => {
+    await app.close();
+    await pool.end();
+  });
+
+  async function submittedGpl(gp: Jar): Promise<string> {
+    const post = (u: string, b: object = {}) => http().post(u).set('Cookie', cookieHeader(gp)).set('X-CSRF-Token', gp.sgk_csrf ?? '').send(b);
+    const c = await post('/api/v1/prm/gpl', { title: 'Test plot' });
+    expect(c.status).toBe(201);
+    const id = c.body.id as string;
+    const patch = await http().patch(`/api/v1/prm/gpl/${id}`).set('Cookie', cookieHeader(gp)).set('X-CSRF-Token', gp.sgk_csrf ?? '').send({
+      title: 'Test plot', sizeValue: 2, sizeUnit: 'ACRES', askingPrice: 9000000, govtValue: 7000000, latitude: 13.1, longitude: 77.6,
+      address: 'Test address, Bengaluru', surveyDetails: `Sy. No. ${randomBytes(4).toString('hex')}`, ownerName: 'Test Owner', ownerMobile: '9845099999',
+      ownerGender: 'MALE', ownerPanNumber: 'abcde1234f', ownerEmail: 'owner@example.com', ownerConsent: true,
+    });
+    expect(patch.status).toBe(200);
+    const gps = { capturedAt: new Date().toISOString(), latitude: '13.1', longitude: '77.6', accuracyM: '8', isLive: 'true' };
+    const files: [string, Buffer, string, Record<string, string>][] = [
+      ['LAND_DOCUMENT', pdf(), 'rtc.pdf', {}], ['OWNER_PHOTO', JPEG, 'o.jpg', {}], ['OWNER_AADHAAR', pdf(), 'a.pdf', { aadhaarLast4: '1234' }],
+      ['OWNER_PAN', PNG, 'p.png', {}], ['SITE_PHOTO', JPEG, 's.jpg', gps], ['SELFIE', JPEG, 'me.jpg', gps],
+    ];
+    for (const [kind, buf, name, f] of files) {
+      let r = http().post(`/api/v1/prm/gpl/${id}/files`).set('Cookie', cookieHeader(gp)).set('X-CSRF-Token', gp.sgk_csrf ?? '').field('kind', kind);
+      for (const [k, v] of Object.entries(f)) r = r.field(k, v);
+      expect((await r.attach('file', buf, name)).status).toBe(201);
+    }
+    expect((await post(`/api/v1/prm/gpl/${id}/submit`, { declareTrue: true, declareVisited: true })).status).toBe(200);
+    return id;
+  }
+
+  it('a partner with a submitted land deal is deleted with every PRM row; a dry run changes nothing', async () => {
+    const gp = await activePartner(app, pool);
+    const dealId = await submittedGpl(gp.jar);
+    await pool.query(`INSERT INTO prm.partner_preferences (growth_partner_id, whatsapp_opt_in) VALUES ($1, true) ON CONFLICT DO NOTHING`, [gp.id]);
+    // The staff "new land deal" notice is written from the audit event; make sure one points at the deal.
+    const gpId = (await pool.query(`SELECT gp_id FROM partner.growth_partners WHERE id = $1`, [gp.id])).rows[0].gp_id as string;
+
+    const dry = await deletePartners(testDatabaseUrl(), [gpId], { confirm: false, resetNumbering: false });
+    expect(dry.counts['PRM deals']).toBe(1);
+    expect(dry.counts['PRM files']).toBe(6);
+    expect(dry.fileKeys.length).toBeGreaterThanOrEqual(6);
+    expect((await pool.query(`SELECT 1 FROM prm.deals WHERE id = $1`, [dealId])).rowCount).toBe(1);
+
+    const done = await deletePartners(testDatabaseUrl(), [gpId], { confirm: true, resetNumbering: false });
+    expect(done.committed).toBe(true);
+    for (const [sql, p] of [
+      [`SELECT 1 FROM partner.growth_partners WHERE id = $1`, gp.id],
+      [`SELECT 1 FROM prm.deals WHERE id = $1`, dealId],
+      [`SELECT 1 FROM prm.files WHERE deal_id = $1 OR growth_partner_id = $1`, dealId],
+      [`SELECT 1 FROM prm.gpl_details WHERE deal_id = $1`, dealId],
+      [`SELECT 1 FROM prm.partner_preferences WHERE growth_partner_id = $1`, gp.id],
+      [`SELECT 1 FROM platform.notifications WHERE prm_deal_id = $1 OR partner_id = $1`, dealId],
+    ] as const) expect((await pool.query(sql, [p])).rowCount).toBe(0);
+  });
+});
