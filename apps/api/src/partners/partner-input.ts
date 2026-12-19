@@ -70,6 +70,7 @@ export interface RegistrationDetails {
   designation: string;
   industry: string;
   experience: string;
+  reference: string | null;
   panNumber: string;
   aadhaarLast4: string;
   nomineeName: string;
@@ -132,6 +133,7 @@ export function validateRegistrationDetails(
   const designation = text('designation', 120);
   const industry = text('industry', 120);
   const experience = text('experience', 120, 1);
+  const reference = optional('reference', 120);
   const panNumber = str('panNumber').toUpperCase();
   if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(panNumber)) errors.panNumber = 'Enter a valid PAN, like ABCDE1234F';
   const aadhaarLast4 = str('aadhaarLast4');
@@ -144,7 +146,7 @@ export function validateRegistrationDetails(
   return {
     details: {
       fatherName, dateOfBirth, altMobile, address, city, district, state, pinCode, linkedin, website, qualification,
-      organisation, designation, industry, experience, panNumber, aadhaarLast4, nomineeName, nomineeRelation, nomineeMobile: nomineeMobile ?? '',
+      organisation, designation, industry, experience, reference, panNumber, aadhaarLast4, nomineeName, nomineeRelation, nomineeMobile: nomineeMobile ?? '',
     },
     age,
     errors,
