@@ -9,18 +9,32 @@ const EXPECTED: Record<string, string[]> = {
   ADMIN: [
     'audit.view', 'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',
     'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
-    'partner.view', 'reports.view', 'settings.manage', 'staff.manage', // + booking.no_show, meeting.complete: R2 (Phase 10)
+    'partner.view',
+    // PRM (0051): Admin has every prm.* action; Sub Admin all but prm.settings.
+    'prm.appointment.book', 'prm.close', 'prm.commission.payout', 'prm.coordinate', 'prm.final_approve', 'prm.kyc.verify', 'prm.legal.checklist',
+    'prm.projects.publish', 'prm.record.payments', 'prm.record.registration', 'prm.reports', 'prm.review.internal', 'prm.schedule.manage',
+    'prm.settings', 'prm.view',
+    'reports.view', 'settings.manage', 'staff.manage', // + booking.no_show, meeting.complete: R2 (Phase 10)
   ],
   // Sub Admin (0046–0047): Admin minus staff.manage, settings.manage and audit.view.
   SUB_ADMIN: [
     'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',
     'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
-    'partner.view', 'reports.view',
+    'partner.view',
+    // PRM (0051): Admin has every prm.* action; Sub Admin all but prm.settings.
+    'prm.appointment.book', 'prm.close', 'prm.commission.payout', 'prm.coordinate', 'prm.final_approve', 'prm.kyc.verify', 'prm.legal.checklist',
+    'prm.projects.publish', 'prm.record.payments', 'prm.record.registration', 'prm.reports', 'prm.review.internal', 'prm.schedule.manage',
+    'prm.view',
+    'reports.view',
   ],
   RECEPTION: ['booking.no_show', 'checkin.create', 'meeting.complete'], // R2 (Phase 10)
-  MD: ['booking.view.routed', 'leadership.md.decide'],
-  CEO: ['booking.view.routed', 'leadership.ceo.decide'],
-  BDM: ['booking.view.routed', 'leadership.bdm.decide'],
+  MD: ['booking.view.routed', 'leadership.md.decide', 'prm.view'],
+  CEO: ['booking.view.routed', 'leadership.ceo.decide', 'prm.view'],
+  BDM: ['booking.view.routed', 'leadership.bdm.decide', 'prm.coordinate', 'prm.view'],
+  // PRM roles (0050–0051): view only by role; extra actions are ticked per person.
+  INTERNAL: ['prm.view'],
+  LEGAL: ['prm.view'],
+  ACCOUNTS: ['prm.view'],
 };
 
 describe('Phase 2 — roles and permissions', () => {

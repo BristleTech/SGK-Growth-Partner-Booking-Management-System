@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -54,7 +55,7 @@ function Move() {
     } finally { setBusy(false); }
   }
 
-  if (!b) return null;
+  if (!b) return <PageLoading />;
   const leader = LEADER_NAME[b.decisionMaker];
   const timeChanged = !!pick && (pick.date !== b.date || pick.slotCode !== b.slot.code);
   const cellState = (cabin: string, slot: string) => {

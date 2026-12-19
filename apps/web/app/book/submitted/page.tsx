@@ -1,4 +1,6 @@
 'use client';
+import { PageLoading } from '../../../components/PageLoading';
+import { BackIcon } from '../../../components/BackLink';
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -18,7 +20,7 @@ function Submitted() {
   useEffect(() => {
     if (ref) api<BookingDetail>(`/bookings/${ref}`).then(setB).catch(() => undefined);
   }, [ref]);
-  if (!b) return null;
+  if (!b) return <PageLoading />;
   const leader = LEADER_NAME[b.decisionMaker];
   return (
     <section className="panel center-stack" style={{ maxWidth: 640, margin: '0 auto', width: '100%' }}>
@@ -47,7 +49,7 @@ function Submitted() {
       <p className="body-sm">{leader ? `Your request goes to the ${leader}, who decides. SGK admin then confirms.` : 'SGK admin reviews and confirms your request directly; it is not sent to a leader.'} Check My bookings for updates.</p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
         <Link className="btn btn-primary btn-sm" href={`/bookings/${b.referenceId}`}>View booking</Link>
-        <Link className="btn btn-outline btn-sm" href="/dashboard">Back to dashboard</Link>
+        <Link className="btn btn-outline btn-sm" href="/dashboard"><BackIcon />Back to dashboard</Link>
       </div>
     </section>
   );

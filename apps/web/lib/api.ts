@@ -5,7 +5,7 @@ export class ApiCallError extends Error {
   }
 }
 
-function csrfToken(): string | undefined {
+export function csrfToken(): string | undefined {
   return document.cookie.split('; ').find((c) => c.startsWith('sgk_csrf='))?.slice('sgk_csrf='.length);
 }
 

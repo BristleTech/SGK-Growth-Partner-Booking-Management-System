@@ -52,7 +52,7 @@ describe('Phase 2 — sessions', () => {
     expect(rows[0].revoke_reason).toBe('INACTIVITY');
   });
 
-  it('does not apply the 30-minute inactivity limit to partners (30-day session)', async () => {
+  it('does not apply the 30-minute inactivity limit to partners (7-day session)', async () => {
     const m = uniqueMobile();
     const id = await createPartner(pool, m);
     const jar = await loginPartner(app, m);

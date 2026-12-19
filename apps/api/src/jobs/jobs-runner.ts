@@ -28,6 +28,7 @@ export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts:
         if (job.name === JOBS.suggestedSlotExpiry.name) return jobs.expireSuggestedSlots();
         if (job.name === JOBS.notificationDispatch.name) return notifications ? notifications.run() : 0;
         if (job.name === JOBS.reconciliation.name) return pool ? reconcile(pool, new Date()) : { rows: 0, findings: [] };
+        if (job.name === JOBS.prmReminders.name) return jobs.prmReminders();
         throw new Error(`Unknown job ${job.name}`);
       };
       if (!pool) return run();

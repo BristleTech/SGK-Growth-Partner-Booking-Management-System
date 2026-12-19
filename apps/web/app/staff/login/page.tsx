@@ -1,4 +1,5 @@
 'use client';
+import { meCache } from '../../../lib/me-cache';
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -38,6 +39,7 @@ function StaffLogin() {
     setError(null);
     try {
       const r = await api<LoginResult>('/auth/staff/login', { method: 'POST', body: password ? { login: email, password } : { login: email } });
+      meCache.clear();
       if (r.secondFactorRequired) router.push(r.enrolmentRequired ? `/staff/second-factor?setup=1${q ? `&${q}` : ''}` : `/staff/second-factor${q ? `?${q}` : ''}`);
       else router.push(next ?? '/account');
     } catch (err) {

@@ -455,8 +455,12 @@ details.how p { margin: 6px 0 0; line-height: 1.5; }
 
 /* ---- Bug sheet fixes (Dec 2026) ---- */
 /* Back link: goes to the page the user came from (BackLink.tsx); same look on every screen. */
-.backlink { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--brand-primary); font-weight: 600; text-decoration: none; padding: 4px 0; }
-.backlink:hover { text-decoration: underline; }
+.backlink, .backlink:visited { display: inline-flex; align-items: center; gap: 4px; width: fit-content; color: var(--brand-primary); font-size: 15px; font-weight: 600; line-height: 1; text-decoration: none !important; padding: 6px 10px 6px 4px; margin-left: -4px; border-radius: var(--radius-sm); }
+.backlink-icon { flex: none; display: block; }
+.backlink-text { line-height: 1; }
+.backlink:hover { background: var(--bg-secondary); }
+.backlink:hover .backlink-text { text-decoration: underline; text-underline-offset: 3px; }
+.backlink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* Show / Hide button inside a password field */
 .pw-toggle { border: 0; border-left: 1px solid var(--border-default); background: var(--bg-secondary); color: var(--brand-primary); font: inherit; font-size: 14px; font-weight: 600; padding: 0 14px; cursor: pointer; min-width: 64px; }
 .pw-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
@@ -478,3 +482,376 @@ details.how p { margin: 6px 0 0; line-height: 1.5; }
 .matrix { table-layout: fixed; }
 .matrix th.slot { width: 140px; padding-right: 12px; line-height: 20px; }
 .matrix th.slot small { color: var(--text-muted); font-weight: 500; }
+
+/* ---- GP PRM (Layer 2), Phase 1: Projects screens (PRM screen designs) ---- */
+.badge-info { background: var(--status-info-soft); color: var(--status-info); }
+.subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--border-default); overflow-x: auto; scrollbar-width: thin; margin-top: -8px; }
+.subnav a { flex: none; padding: 10px 14px; font-weight: 600; color: var(--text-secondary); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+.subnav a.on { color: var(--text-primary); border-bottom-color: var(--brand-accent); }
+.prm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.prm-head .h1 { margin: 2px 0 4px; }
+.row-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.prm-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.prm-count { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); text-decoration: none; color: inherit; }
+.prm-count b { font-size: 26px; line-height: 30px; }
+.prm-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.prm-two > div { display: grid; gap: 2px; align-content: start; }
+.prm-money { font-size: 26px; line-height: 32px; }
+.prm-money.ok { color: #3B7A14; }
+.prm-rates { margin-bottom: 12px; }
+.prm-rates .num { text-align: right; width: 90px; }
+.prm-wa { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15px; }
+.prm-optin { border-color: var(--brand-primary); }
+.prm-cards { display: grid; gap: 12px; }
+.prm-card { display: grid; gap: 4px; }
+.prm-card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.prm-choice { display: grid; gap: 10px; }
+.prm-reports { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.prm-reports .panel { display: grid; gap: 8px; align-content: start; }
+.prm-list { display: grid; gap: 8px; align-content: start; }
+.prm-sugg { list-style: none; margin: 0; padding: 0; }
+.prm-sugg li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border-default); }
+.prm-sugg li.off > span:first-child { color: var(--text-muted); text-decoration: line-through; }
+.prm-inline { display: flex; gap: 8px; }
+.prm-inline .input { flex: 1; min-width: 0; }
+.prm-slabs { display: grid; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border-default); }
+.prm-slab { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.prm-slab label { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-secondary); }
+.prm-slab .input { width: 150px; }
+.prm-actions { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: 12px 14px; display: grid; gap: 8px; margin: 0; }
+.prm-actions legend { padding: 0 4px; }
+@media (max-width: 640px) {
+  .prm-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prm-two { grid-template-columns: minmax(0, 1fr); }
+  .prm-slab .input { width: 120px; }
+}
+
+/* ---- GP PRM Phase 2: land-deal form, project and review screens ---- */
+.banner-warn { background: #FDF3D3; border-color: #F0D58A; color: #5C4300; }
+.btn-soon, .btn-soon:disabled { cursor: not-allowed; background: var(--bg-secondary); color: var(--text-muted); border: 1px dashed var(--border-strong); box-shadow: none; opacity: 1; }
+label.btn { position: relative; }
+.link-plain { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.stepper li .link-plain { font-weight: inherit; }
+.prm-wizard-nav { display: flex; gap: 12px; justify-content: space-between; }
+.prm-wizard-nav .btn { width: auto; min-width: 140px; }
+.prm-unit { width: 140px; flex: none; }
+.prm-short { width: 120px; }
+.prm-radios-row { display: flex; gap: 18px; flex-wrap: wrap; }
+.prm-aadhaar { font-family: var(--font-mono); font-size: 13px; letter-spacing: .5px; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--bg-secondary); justify-self: start; }
+.kyc progress { width: 100%; height: 6px; accent-color: var(--brand-primary); }
+.prm-preview { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.prm-result { padding: 32px 20px; }
+.prm-result .row-actions { justify-content: center; }
+.prm-result .row-actions .btn { width: auto; }
+.prm-next, .prm-why { text-align: left; margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; color: var(--text-secondary); }
+.prm-action { display: grid; gap: 8px; border-color: #F0D58A; background: #FFFBEF; }
+.prm-action .btn { justify-self: start; }
+.prm-progress { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 0; }
+.prm-progress li { position: relative; padding: 6px 0 6px 26px; font-size: 14px; color: var(--text-muted); }
+.prm-progress li::before { content: ''; position: absolute; left: 4px; top: 10px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--bg-surface); }
+.prm-progress li.done { color: var(--text-secondary); }
+.prm-progress li.done::before { background: var(--brand-primary); border-color: var(--brand-primary); }
+.prm-progress li.on { color: var(--text-primary); font-weight: 600; }
+.prm-progress li.on::before { border-color: var(--brand-accent); background: var(--brand-accent); }
+.prm-card-link { text-decoration: none; color: inherit; }
+.prm-card-link:hover { border-color: var(--brand-primary); }
+.prm-decision .radios label { align-items: flex-start; }
+.prm-decision .btn { justify-self: start; width: auto; }
+.prm-legal { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.prm-legal li { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--border-default); }
+.prm-inline-form { padding: 12px; border: 1px solid #F2C6C6; border-radius: var(--radius-sm); background: var(--status-error-soft); }
+.prm-kvs-1 { grid-template-columns: 1fr; }
+@media (max-width: 640px) {
+  .prm-wizard-nav .btn { min-width: 0; flex: 1; }
+  .prm-unit { width: 110px; }
+}
+
+/* GP PRM Phases 3–5: closing, investments, reports */
+.prm-pre { white-space: pre-wrap; }
+.prm-visit { display: grid; gap: 2px; }
+.prm-visit-banner { border-color: var(--brand-primary); background: var(--brand-primary-soft); }
+.prm-bar { height: 8px; border-radius: 999px; background: var(--bg-secondary); overflow: hidden; }
+.prm-bar span { display: block; height: 100%; background: var(--brand-primary); }
+.prm-edit .input { min-width: 110px; }
+.prm-coinv { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border-default); }
+.prm-coinv:last-child { border-bottom: 0; }
+.prm-inv { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--border-default); }
+.prm-inv:last-child { border-bottom: 0; }
+.prm-stage-ticks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.prm-stage-ticks li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); }
+.prm-last4 { width: 84px; }
+.prm-cancelled { opacity: .6; }
+
+/* ---- PRM: step marks (✓ / ✗ / on hold), payment status, nominee ---- */
+.checks li.is-hold { color: #8A5A00; }
+.checks li.is-now { color: var(--text-primary); font-weight: 600; }
+.prm-steps li { gap: 4px; }
+.prm-step-icon { display: inline-block; width: 1.2em; text-align: center; font-weight: 700; }
+.prm-mark-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.prm-mark-btns .btn { font-weight: 600; }
+.prm-mark-ok { color: #3B7A14; border-color: #3B7A14; text-decoration: none; }
+.prm-mark-bad { color: var(--status-error); border-color: var(--status-error); }
+.prm-mark-hold { color: #8A5A00; border-color: #F4AE00; }
+.prm-mark-bad.is-on { background: var(--status-error-soft); }
+.prm-mark-hold.is-on { background: #FFF9E8; }
+.prm-money-note { display: block; }
+.prm-nominee-flag { padding: 8px 12px; border-radius: var(--radius-sm); background: #FFF9E8; border: 1px solid #F4AE00; font-size: 14px; }
+
+/* ---- PRM reports: pipeline chart (default palette slots 1 / 2; bars 2px apart, 4px rounded ends) ---- */
+.prm-chart { margin: 0; display: grid; gap: 10px; }
+.prm-legend { display: flex; gap: 16px; font-size: 13px; color: var(--text-secondary, #666); }
+.prm-legend span, .prm-tip span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.sw.gpl, .seg.gpl { background: #257de0; }
+.sw.gpi, .seg.gpi { background: #f47230; }
+.prm-bars { display: grid; gap: 2px; }
+.prm-bar-row { position: relative; display: grid; grid-template-columns: minmax(140px, 220px) 1fr; align-items: center; gap: 12px; padding: 4px 6px; border-radius: 4px; outline: none; }
+.prm-bar-row.on, .prm-bar-row:focus-visible { background: rgba(0, 0, 0, 0.04); }
+.prm-bar-label { font-size: 13px; color: var(--text-primary, #191919); }
+.prm-bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.prm-bar-fill { display: flex; gap: 2px; height: 16px; min-width: 4px; border-radius: 0 4px 4px 0; overflow: hidden; }
+.seg { display: block; height: 100%; min-width: 2px; }
+.prm-bar-n { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-primary, #191919); }
+.prm-tip { position: absolute; z-index: 5; left: 230px; top: 100%; margin-top: 2px; display: grid; gap: 2px; padding: 8px 10px; background: #fff;
+  border: 1px solid var(--border-default, #ddd); border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); font-size: 12px; pointer-events: none; white-space: nowrap; }
+@media (max-width: 640px) { .prm-bar-row { grid-template-columns: 1fr; gap: 4px; } .prm-tip { left: 6px; } }
+
+/* Deactivate: why the button is not available yet */
+.deact-wait { display: grid; gap: 6px; }
+.deact-wait ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* Loading state: a click always shows something at once */
+.page-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 48px 16px; color: var(--text-muted); font-size: 14px; }
+.page-loading.full { min-height: 60vh; }
+.page-loading .spinner { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-default, #ddd); border-top-color: var(--brand-primary); animation: sgk-spin 0.7s linear infinite; }
+@keyframes sgk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .page-loading .spinner { animation-duration: 2s; } }
+
+/* PRM: send a code to the landowner / an investor, then type the code they give back */
+.prm-code { display: flex; flex-direction: column; gap: 8px; }
+.prm-code-input { width: 9.5em; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
+
+/* GPL land documents: one bordered box per document type */
+.prm-docbox { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: 12px; }
+
+/* Commission rates: one coloured table each for GPL (land) and GPI (investment), with the basis line highlighted */
+.prm-rates-box { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: 12px; border-top-width: 4px; }
+.prm-rates-gpl { border-top-color: #2F7D4F; }
+.prm-rates-gpi { border-top-color: #2F5D9E; }
+.prm-rates-head { margin: 0 0 8px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.prm-rates-gpl .prm-rates thead th { background: #E8F3EC; }
+.prm-rates-gpi .prm-rates thead th { background: #E8EEF7; }
+.prm-rates-note { margin: 8px 0 0; padding: 6px 10px; border-radius: 6px; font-weight: 600; font-size: 14px; }
+.prm-rates-gpl .prm-rates-note { background: #E8F3EC; color: #1F5A37; }
+.prm-rates-gpi .prm-rates-note { background: #E8EEF7; color: #1F3F6E; }
+
+/* KYC verify / reject: one aligned row; the chosen decision turns green (verified) or red (rejected) */
+.prm-verify { display: grid; grid-template-columns: 7.5rem 5.5rem 5.5rem; gap: 6px; align-items: center; justify-items: start; }
+.prm-verify .btn { width: 100%; justify-content: center; }
+.btn.btn-verified, .btn.btn-verified:disabled { background: #2F7D4F; border-color: #2F7D4F; color: #fff; opacity: 1; }
+.btn.btn-rejected, .btn.btn-rejected:disabled { background: #B3261E; border-color: #B3261E; color: #fff; opacity: 1; }
+@media (max-width: 520px) { .prm-verify { grid-template-columns: auto auto auto; } }
+
+/* Review queue: time and type chips on the left, Export on the right */
+.prm-queue-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
+.prm-queue-bar .chips { align-items: center; }
+
+/* Overview: no page title; the small "Add project" button sits on the right, like "Book a cabin" */
+.prm-head-actions { display: flex; justify-content: flex-end; margin-bottom: -6px; }
+
+/* GPL owner step: each KYC document (photo, Aadhaar, PAN) in its own box, number then file then buttons */
+.prm-kycbox { display: grid; gap: 10px; }
+.prm-box-title { margin: 0; font-size: 15px; font-weight: 700; }
+.prm-kycbox .field { margin: 0; }
+.prm-kycbox .prm-short, .prm-kycbox #f-ownerPanNumber { max-width: 260px; }
+
+.prm-short-select { max-width: 260px; }
+
+/* Overview top row: WhatsApp switch (left) and Add project (right) */
+.prm-topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.prm-topbar .prm-wa { justify-content: flex-start; gap: 10px; }
+.switch { position: relative; width: 44px; height: 24px; border-radius: 999px; border: 0; padding: 0; background: var(--border-strong); cursor: pointer; flex: none; transition: background .15s; }
+.switch .knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.switch.on { background: var(--brand-primary); }
+.switch.on .knob { left: 23px; }
+.switch:disabled { opacity: .6; cursor: progress; }
+.switch:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* No blinking text cursor on plain text (e.g. when the browser's caret browsing, F7, is on); only where you can type. */
+body { caret-color: transparent; }
+input, textarea, select, [contenteditable="true"] { caret-color: auto; }
+
+/* Required-field marker */
+.req { color: #B3261E; font-weight: 700; }
+
+/* Partner dashboard: bookings donut, projects bars, payment tiles */
+.dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 800px) { .dash-grid { grid-template-columns: 1fr; } }
+.dash-chart { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.dash-donut { width: 180px; height: 180px; flex: none; }
+.dash-donut circle { transition: opacity .15s; }
+.dash-donut circle:hover { opacity: .85; }
+.dash-donut-total { font-size: 28px; font-weight: 700; fill: var(--text-primary, #1d1d1b); }
+.dash-donut-sub { font-size: 12px; fill: var(--text-secondary, #5d5a50); }
+.dash-legend { border-collapse: collapse; font-size: 14px; flex: 1; min-width: 180px; }
+.dash-legend td { padding: 6px 8px; border-bottom: 1px solid var(--border-default); }
+.dash-legend td.num { text-align: right; }
+.dash-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.dash-bars { display: flex; justify-content: center; align-items: flex-end; gap: 40px; height: 220px; padding-top: 8px; }
+.dash-bar { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 6px; height: 100%; width: 96px; }
+.dash-bar-track { width: 56px; height: 100%; display: flex; align-items: flex-end; border-bottom: 1px solid var(--border-strong); }
+.dash-bar-fill { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; transition: height .3s; }
+.dash-bar-val { font-size: 14px; }
+.dash-bar-label { font-size: 13px; text-align: center; color: var(--text-secondary, #5d5a50); }
+.dash-pay { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 560px) { .dash-pay { grid-template-columns: 1fr; } }
+.dash-pay-tile { display: grid; gap: 4px; padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-default); border-left-width: 5px; }
+.dash-pay-tile b { font-size: 24px; }
+.dash-pay-tile.ok { border-left-color: #2F7D4F; background: #F1F8F3; }
+.dash-pay-tile.ok b { color: #1F5A37; }
+.dash-pay-tile.due { border-left-color: #C96A12; background: #FDF5EC; }
+.dash-pay-tile.due b { color: #8A4A0C; }
+
+/* Partner dashboard: bookings donut, projects bars, payment tiles */
+.dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 800px) { .dash-grid { grid-template-columns: 1fr; } }
+.dash-chart { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.dash-donut { width: 180px; height: 180px; flex: none; }
+.dash-donut circle:hover { opacity: .85; }
+.dash-donut-total { font-size: 28px; font-weight: 700; fill: var(--text-primary); }
+.dash-donut-sub { font-size: 12px; fill: var(--text-secondary); }
+.dash-legend { border-collapse: collapse; font-size: 14px; flex: 1; min-width: 180px; }
+.dash-legend td { padding: 6px 8px; border-bottom: 1px solid var(--border-default); }
+.dash-legend td.num { text-align: right; }
+.dash-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.dash-bars { display: flex; justify-content: center; align-items: flex-end; gap: 40px; height: 220px; padding-top: 8px; }
+.dash-bar { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 6px; height: 100%; width: 110px; }
+.dash-bar-track { width: 56px; height: 100%; display: flex; align-items: flex-end; border-bottom: 1px solid var(--border-strong); }
+.dash-bar-fill { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; transition: height .3s; }
+.dash-bar-val { font-size: 14px; }
+.dash-bar-label { font-size: 13px; text-align: center; color: var(--text-secondary); }
+.dash-pay { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 560px) { .dash-pay { grid-template-columns: 1fr; } }
+.dash-pay-tile { display: grid; gap: 4px; padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-default); border-left-width: 5px; }
+.dash-pay-tile b { font-size: 24px; }
+.dash-pay-tile.ok { border-left-color: #2F7D4F; background: #F1F8F3; }
+.dash-pay-tile.ok b { color: #1F5A37; }
+.dash-pay-tile.due { border-left-color: #C96A12; background: #FDF5EC; }
+.dash-pay-tile.due b { color: #8A4A0C; }
+
+/* The back arrow inside Back buttons and links: same size and centred on the text everywhere */
+.back-icon { display: inline-block; flex: none; width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.15em; }
+
+/* GPI: what the partner pays now for the ticked stages */
+.prm-paying { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-default); border-left: 5px solid var(--brand-primary); background: #F1F8F3; }
+.prm-paying-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.prm-paying-table td { padding: 6px 0; border-bottom: 1px solid var(--border-default); }
+.prm-paying-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prm-paying-table tfoot td { border-bottom: 0; font-weight: 700; font-size: 15px; padding-top: 8px; }
+
+/* Staff header, desktop (1024px and wider): two tidy rows instead of a menu that wraps around the logo.
+   Row 1: logo on the left, bell / name / Change password / Log out on the right.
+   Row 2: the menu on its own band, evenly spaced, wrapping cleanly with the same gap between rows. */
+@media (min-width: 1024px) {
+  .admin-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "logo actions" "nav nav"; align-items: center; gap: 0 16px; padding: 10px 24px 0; }
+  .admin-bar > img { grid-area: logo; }
+  .admin-bar > .spacer { display: none; }
+  .admin-bar .bar-actions { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+  .admin-bar .bar-actions .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .admin-bar > nav { grid-area: nav; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 10px -24px 0; padding: 6px 20px 8px; border-top: 1px solid rgba(255, 255, 255, .14); }
+  .admin-bar > nav a { margin: 0; padding: 7px 12px; line-height: 20px; font-size: 15px; border-radius: var(--radius-sm); }
+  .admin-bar > nav a:hover { background: rgba(255, 255, 255, .10); }
+  .admin-bar > nav a.on { background: rgba(255, 255, 255, .18); }
+}
+
+/* PRM review queue (staff design): roomy tiles, filled active status chip, search + dropdowns in one row. */
+.prm-head .prm-export { flex: none; align-self: center; padding: 0 18px; }
+.prm-tiles { gap: 16px; margin: 16px 0; }
+.prm-tiles .kpi { padding: 16px 22px; gap: 6px; border-radius: var(--radius-md); box-shadow: 0 1px 3px rgba(0, 0, 0, .06); }
+.prm-tiles .kpi span { font-size: 14px; color: var(--text-secondary); }
+.prm-tiles .kpi b { font-size: 28px; line-height: 1.1; }
+.prm-status-chips { margin: 0 0 16px; }
+.prm-status-chips .chip { height: 40px; padding: 0 16px; font-weight: 500; }
+.prm-status-chips .chip.on { background: var(--brand-primary); border-color: var(--brand-primary); color: #fff; font-weight: 600; }
+.prm-queue-filters { margin-bottom: 8px; }
+.prm-queue-filters select.input { flex: 0 1 200px; min-width: 150px; }
+@media (max-width: 640px) { .prm-queue-filters select.input { flex: 1 1 140px; } }
+
+/* ---- PRM staff screens, matched to the design PDF (18 Dec 2026) ---- */
+/* Sub-tab row: a white band across the full page width, as in the design. */
+.subnav { background: #fff; box-shadow: 0 0 0 100vmax #fff; clip-path: inset(0 -100vmax); }
+
+/* Deal header: back link, then code + status, then the title. */
+.prm-deal-head { display: grid; gap: 4px; margin: 4px 0 8px; }
+.prm-deal-head .h1 { margin: 0; }
+.prm-deal-id { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.prm-code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-size: 17px; letter-spacing: .02em; color: var(--text-primary); }
+
+/* Stage bar: Confirmed · Advance · Registration · Agreement · Close. */
+.prm-stepper { list-style: none; margin: 4px 0 16px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.prm-stepper li { border-top: 4px solid var(--border-default); padding-top: 8px; display: grid; gap: 2px; min-width: 0; }
+.prm-stepper b { font-size: 14px; font-weight: 600; }
+.prm-stepper span { font-size: 13px; color: var(--text-muted); }
+.prm-stepper li.is-done { border-top-color: var(--status-success, #3c7a1e); }
+.prm-stepper li.is-now { border-top-color: var(--brand-accent); }
+.prm-stepper li.is-bad { border-top-color: var(--status-error, #c62828); }
+@media (max-width: 640px) { .prm-stepper { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } }
+
+/* Ready-for-final-approval list: two columns of ticks. */
+.prm-ready { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; }
+.prm-ready li { display: flex; gap: 10px; align-items: center; font-size: 15px; }
+.prm-tick { flex: none; width: 22px; height: 22px; border-radius: 4px; display: inline-grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; background: var(--brand-primary); }
+.prm-ready li.is-bad .prm-tick { background: #fff; color: var(--status-error, #c62828); border: 1.5px solid var(--status-error, #c62828); }
+
+/* Site photo + selfie side by side; owner KYC as three tiles. */
+.kyc.prm-tiles-2 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.kyc.prm-tiles-3 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.kyc.prm-tiles-2 > li, .kyc.prm-tiles-3 > li { flex-direction: column; align-items: stretch; justify-content: flex-start; background: var(--bg-secondary); }
+.kyc.prm-tiles-2 .actions, .kyc.prm-tiles-3 .actions { flex-wrap: wrap; justify-content: space-between; }
+.kyc.prm-tiles-3 .prm-verify { flex-wrap: wrap; }
+
+/* Land documents as a table, with the duplicate-check note under it. */
+.prm-doc-table td, .prm-doc-table th { padding: 10px 8px; }
+.prm-doc-table .link { text-align: left; }
+.prm-dup { display: inline-block; margin-top: 12px; white-space: normal; }
+
+/* Activities: time on the left, who + what on the right. */
+.prm-timeline li { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--border-default); }
+.prm-timeline li:last-child { border-bottom: 0; }
+.prm-timeline time { font-size: 13px; }
+@media (max-width: 640px) { .prm-timeline li { grid-template-columns: 1fr; } }
+
+/* Side "Stages" card is narrow: keep the mark buttons on their own line. */
+.prm-stages-card .prm-mark-btns { flex-wrap: wrap; }
+.prm-publish { max-width: 640px; margin-top: 16px; border: 1.5px solid var(--brand-primary); }
+
+/* PRM reports: filters in the header, six report cards with Open + Excel. */
+.prm-report-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.prm-report-filters .field { min-width: 150px; }
+.prm-report-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin: 16px 0; }
+.prm-report-card { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.prm-report-card.on { border-color: var(--brand-primary); box-shadow: 0 0 0 1px var(--brand-primary); }
+.prm-report-card .body-sm { margin: 0; }
+.prm-report-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; padding-top: 10px; }
+.prm-export-all { margin-top: 12px; }
+.prm-publish .prm-two { align-items: start; }
+.prm-publish .field { align-content: start; }
+
+
+/* GPI: each investor's nominee (form block and staff view) */
+.prm-nominee-title { margin: 12px 0 0; font-size: 15px; font-weight: 600; padding-top: 12px; border-top: 1px dashed var(--border-default); }
+.prm-nominee { display: grid; gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-default); }
+.prm-sub-title { margin: 16px 0 4px; padding-top: 14px; border-top: 1px solid var(--border-default); font-size: 16px; font-weight: 600; }
+/* ROI on a project: green for profit, red for loss (stock style) */
+.prm-roi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0 4px; padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-default); background: var(--bg-subtle, #f7f6f1); }
+.prm-roi > div { display: grid; gap: 2px; align-content: start; }
+.prm-roi-label { font-size: 13px; color: var(--text-secondary, #5f5b4e); }
+.prm-roi b { font-size: 18px; }
+.prm-roi-x { font-size: 24px !important; }
+.prm-roi-pct { font-size: 13px; font-weight: 600; }
+.prm-roi.is-up { border-color: #9fd3ae; background: #eef8f1; }
+.prm-roi.is-up b, .prm-roi.is-up .prm-roi-pct { color: #0a7a33; }
+.prm-roi.is-down { border-color: #efb1ad; background: #fdf0ef; }
+.prm-roi.is-down b, .prm-roi.is-down .prm-roi-pct { color: #c4251b; }
+@media (max-width: 640px) { .prm-roi { grid-template-columns: 1fr 1fr; } }
+.prm-sub-title.is-first { margin-top: 4px; padding-top: 0; border-top: 0; }

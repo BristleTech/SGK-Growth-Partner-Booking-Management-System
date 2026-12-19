@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../../../components/PageLoading';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -10,7 +11,7 @@ import { DM_LABEL, LEADER_NAME } from '../../../../../lib/booking';
 import { shortDay } from '../../../../../lib/ops';
 import { clock12, longDate } from '../../../../../lib/time';
 import { WorkflowBooking } from '../../../../../lib/workflow';
-import { BackLink } from '../../../../../components/BackLink';
+import { BackIcon, BackLink } from '../../../../../components/BackLink';
 
 /** Approved Phase 7 design: Reschedule for the partner (P7-9 = B, P7-10b = B). Only date, cabin and slot change. */
 function Reschedule() {
@@ -51,9 +52,9 @@ function Reschedule() {
     setHold(null);
   }
 
-  if (!b) return null;
+  if (!b) return <PageLoading />;
   if (b.status !== 'CONFIRMED' || b.pendingReschedule) {
-    return <div className="panel"><h1 className="h1">This booking can’t be rescheduled</h1><p className="body-sm">Only a confirmed, upcoming booking without a pending reschedule can be rescheduled.</p><Link className="link" href={`/admin/bookings/${id}`}>Back</Link></div>;
+    return <div className="panel"><h1 className="h1">This booking can’t be rescheduled</h1><p className="body-sm">Only a confirmed, upcoming booking without a pending reschedule can be rescheduled.</p><BackLink fallback={`/admin/bookings/${id}`}>Back</BackLink></div>;
   }
   const leader = LEADER_NAME[b.decisionMaker];
   const slot = pick?.cabin.slots.find((s) => s.code === pick.slotCode);
@@ -97,7 +98,7 @@ function Reschedule() {
             <>
               <div className="banner banner-info hold" role="status"><span>New slot held.</span><b aria-label="Time left">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</b></div>
               <button className="btn btn-primary" disabled={busy} onClick={submit}>Submit reschedule</button>
-              <button className="btn btn-ghost btn-sm" onClick={back}>Back</button>
+              <button className="btn btn-ghost btn-sm" onClick={back}><BackIcon />Back</button>
             </>
           ) : (
             <>

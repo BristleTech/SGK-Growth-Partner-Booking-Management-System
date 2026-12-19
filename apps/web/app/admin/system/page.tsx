@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AdminShell } from '../../../components/AdminShell';
@@ -21,7 +22,7 @@ function Health() {
     const x = setInterval(load, 30_000);
     return () => clearInterval(x);
   }, [load]);
-  if (!h) return null;
+  if (!h) return <PageLoading />;
   const bad = h.jobs.filter((j: any) => j.status !== 'OK');
   return (
     <>

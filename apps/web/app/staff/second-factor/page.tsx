@@ -1,5 +1,6 @@
 'use client';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { BackIcon } from '../../../components/BackLink';
 import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
 import { AuthCard } from '../../../components/AuthCard';
@@ -84,7 +85,7 @@ function SecondFactor() {
         </button>
         <span className="caption center">
           <button type="button" className="link" onClick={() => router.push('/staff/login')}>
-            Back to staff login
+            <BackIcon />Back to staff login
           </button>
         </span>
       </form>

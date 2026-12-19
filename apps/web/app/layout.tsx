@@ -1,11 +1,17 @@
 import type { ReactNode } from 'react';
 import './globals.css';
 import { NavTracker } from '../components/BackLink';
+import { PwaRegister } from '../components/PwaRegister';
 
 export const metadata = {
   title: 'SGK Growth Partner Platform',
-  description: 'Shri Gurukeshav Projects — Growth Partner cabin booking',
+  description: 'Shri Gurukeshav Projects — Growth Partner cabin booking and projects',
+  applicationName: 'SGK Growth Partner',
+  appleWebApp: { capable: true, title: 'SGK Partner', statusBarStyle: 'default' as const },
+  icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
 };
+
+export const viewport = { themeColor: '#304C0F' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -20,6 +26,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <NavTracker />
+        <PwaRegister />
         {children}
       </body>
     </html>

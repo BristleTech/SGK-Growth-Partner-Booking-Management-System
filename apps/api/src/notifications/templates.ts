@@ -4,6 +4,7 @@
  */
 export const ALLOWED_VARS = [
   'firstName', 'partnerName', 'ref', 'originalRef', 'slotLine', 'altLine', 'leaderTitle', 'decisionMaker', 'reason', 'expiresAt', 'statusLabel', 'link',
+  'dealCode', 'headline', 'message', // GP PRM notices (0054): project ID, a fixed headline, SGK's comment or a fixed line
 ] as const;
 export type Vars = Partial<Record<(typeof ALLOWED_VARS)[number], string>>;
 

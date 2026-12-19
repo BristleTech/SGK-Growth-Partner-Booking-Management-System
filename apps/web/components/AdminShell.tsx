@@ -5,6 +5,10 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api } from '../lib/api';
 import { NotificationBell } from './Notifications';
+import { meCache } from '../lib/me-cache';
+import { PageLoading } from './PageLoading';
+
+const PRM_ROLE_LABEL: Record<string, string> = { INTERNAL: 'Internal team', LEGAL: 'Legal', ACCOUNTS: 'Accounts' };
 
 interface Staff { actorType: 'STAFF'; fullName: string; role: string; subAdminAccess?: boolean; permissions: string[] }
 
@@ -12,27 +16,29 @@ interface Staff { actorType: 'STAFF'; fullName: string; role: string; subAdminAc
 export function AdminShell({ children, need }: { children: (me: Staff) => ReactNode; need: string }) {
   const router = useRouter();
   const path = usePathname();
-  const [me, setMe] = useState<Staff | null>(null);
-  const [denied, setDenied] = useState(false);
+  const [me, setMe] = useState<Staff | null>(() => meCache.staff<Staff>());
+  const [denied, setDenied] = useState(() => { const c = meCache.staff<Staff>(); return !!c && !c.permissions.includes(need); });
   const nav = useActiveLinkInView(path, !!me);
 
   useEffect(() => {
     api<Staff | { actorType: string }>('/auth/me')
       .then((m) => {
-        if (m.actorType !== 'STAFF') return router.replace('/account');
+        if (m.actorType !== 'STAFF') { meCache.clear(); return router.replace('/account'); }
         const s = m as Staff;
-        if (!s.permissions.includes(need)) setDenied(true);
+        setDenied(!s.permissions.includes(need));
+        meCache.setStaff(s);
         setMe(s);
       })
-      .catch(() => router.replace('/staff/login'));
+      .catch(() => { meCache.clear(); router.replace('/staff/login'); });
   }, [router, need]);
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    meCache.clear();
     router.push('/staff/login');
   }
 
-  if (!me) return null;
+  if (!me) return <PageLoading full />;
   return (
     <div className="admin">
       <header className="admin-bar">
@@ -49,6 +55,8 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
           {me.permissions.includes('checkin.create') && <Link href="/scan" className={path?.startsWith('/scan') ? 'on' : ''}>Scan QR pass</Link>}
           {me.permissions.includes('partner.view') && <Link href="/admin/partners" className={path?.startsWith('/admin/partners') ? 'on' : ''}>Growth Partners</Link>}
           {me.permissions.includes('guest.view.all') && <Link href="/admin/guests" className={path?.startsWith('/admin/guests') ? 'on' : ''}>Guests</Link>}
+          {/* GP PRM (Layer 2): Admin, Sub Admin, the PRM teams, and MD/CEO/BDM read-only. */}
+          {me.permissions.includes('prm.view') && <Link href="/admin/prm" className={path?.startsWith('/admin/prm') ? 'on' : ''}>Projects (PRM)</Link>}
           {me.permissions.includes('staff.manage') && <Link href="/admin/staff" className={path?.startsWith('/admin/staff') ? 'on' : ''}>Staff</Link>}
           {me.permissions.includes('settings.manage') && <Link href="/admin/settings" className={path?.startsWith('/admin/settings') ? 'on' : ''}>Booking settings</Link>}
           {me.permissions.includes('audit.view') && <Link href="/admin/notifications" className={path?.startsWith('/admin/notifications') ? 'on' : ''}>Notification log</Link>}
@@ -60,7 +68,7 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
         <div className="bar-actions">
           {/* N19: Reception has no notification bell in Phase 9 */}
           {me.role !== 'RECEPTION' && <NotificationBell allHref="/admin/inbox" panel active={path?.startsWith('/admin/inbox')} />}
-          <span className="who">{me.fullName}{me.role === 'SUB_ADMIN' || me.subAdminAccess ? ' · Sub Admin' : ''}</span>
+          <span className="who">{me.fullName}{me.role === 'SUB_ADMIN' || me.subAdminAccess ? ' · Sub Admin' : PRM_ROLE_LABEL[me.role] ? ` · ${PRM_ROLE_LABEL[me.role]}` : ['MD', 'CEO', 'BDM'].includes(me.role) ? ` · ${me.role}` : ''}</span>
           <Link className="btn btn-sm" href="/staff/change-password">Change password</Link>
           <button className="btn btn-sm" onClick={logout}>Log out</button>
         </div>

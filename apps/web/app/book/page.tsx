@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { BackIcon } from '../../components/BackLink';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { BookingDetail } from '../../lib/bookings-api';
@@ -335,7 +336,7 @@ function BookFlow({ me }: { me: PartnerMe }) {
           <div><dt>Special instructions</dt><dd>{orig.specialRequirements.map((r) => r.label).join(', ') || 'None'}</dd></div>
         </dl>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-          <button className="btn btn-ghost btn-sm" onClick={() => goStep(3)}>Back</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => goStep(3)}><BackIcon />Back</button>
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={toReview}>Review reschedule</button>
         </div>
       </section>
@@ -402,7 +403,7 @@ function BookFlow({ me }: { me: PartnerMe }) {
           <input id="note" className="input" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-          <button className="btn btn-ghost btn-sm" onClick={() => goStep(3)}>Back</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => goStep(3)}><BackIcon />Back</button>
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={toReview}>Review booking</button>
         </div>
       </section>
@@ -429,7 +430,7 @@ function BookFlow({ me }: { me: PartnerMe }) {
         {rr('Decision maker', DM_OPTIONS.find(([v]) => v === dm)?.[1], 4)}
         {rr('Special instructions', [...specials.filter((s) => reqs.includes(s.code)).map((s) => s.label), note].filter(Boolean).join(' · ') || 'None', 4)}
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-          <button className="btn btn-ghost btn-sm" onClick={() => goStep(4)}>Back</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => goStep(4)}><BackIcon />Back</button>
           <button className="btn btn-primary btn-sm" disabled={busy || !hold || secs <= 0} onClick={submit}>{orig ? 'Submit reschedule request' : 'Submit booking request'}</button>
         </div>
       </section>
