@@ -106,6 +106,8 @@ select.input { appearance: auto; }
 .photo { display: flex; gap: 14px; align-items: center; }
 .avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: var(--bg-secondary); border: 1px solid var(--border-default); }
 .avatar.lg { width: 96px; height: 96px; }
+/* Passport-size photo, the same box the registration form shows */
+.passport { width: 124px; height: 124px; flex: none; border-radius: var(--radius-sm); object-fit: cover; object-position: center top; background: var(--bg-secondary); border: 1.5px solid var(--border-default); }
 .kyc { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .kyc li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); flex-wrap: wrap; }
 .kyc li.bad { border-color: #F2C6C6; background: var(--status-error-soft); }
@@ -455,8 +457,13 @@ details.how p { margin: 6px 0 0; line-height: 1.5; }
 
 /* ---- Bug sheet fixes (Dec 2026) ---- */
 /* Back link: goes to the page the user came from (BackLink.tsx); same look on every screen. */
-.backlink { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--brand-primary); font-weight: 600; text-decoration: none; padding: 4px 0; }
-.backlink:hover { text-decoration: underline; }
+.backlink {
+  display: inline-flex; align-items: center; gap: 2px; width: fit-content; min-height: 40px; padding: 4px 0;
+  color: var(--brand-primary); font-size: 17px; font-weight: 600; line-height: 1; text-decoration: none;
+}
+.backlink svg { flex: none; }
+.backlink:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.backlink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 /* Show / Hide button inside a password field */
 .pw-toggle { border: 0; border-left: 1px solid var(--border-default); background: var(--bg-secondary); color: var(--brand-primary); font: inherit; font-size: 14px; font-weight: 600; padding: 0 14px; cursor: pointer; min-width: 64px; }
 .pw-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

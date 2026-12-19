@@ -450,7 +450,7 @@ export default function Register() {
               <div className={`${s.full} ${s.decl}`}>{tick('declaration')}</div>
               <div className={s.full}>
                 <button type="submit" className={s.pri} disabled={busy}>{busy ? 'Submitting…' : 'Submit form'}</button>
-                <p className={s.alt}><button type="button" className={s.link} onClick={() => { setErrors({}); go(1); }}>&larr; Back to step 1</button></p>
+                <p className={s.alt}><button type="button" className={s.link} onClick={() => { setErrors({}); go(1); }}>&lsaquo; Back to step 1</button></p>
               </div>
             </div>
           )}

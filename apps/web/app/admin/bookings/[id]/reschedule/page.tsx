@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { AdminShell } from '../../../../../components/AdminShell';
 import { LockIcon } from '../../../../../components/LockIcon';
@@ -53,7 +52,7 @@ function Reschedule() {
 
   if (!b) return null;
   if (b.status !== 'CONFIRMED' || b.pendingReschedule) {
-    return <div className="panel"><h1 className="h1">This booking can’t be rescheduled</h1><p className="body-sm">Only a confirmed, upcoming booking without a pending reschedule can be rescheduled.</p><Link className="link" href={`/admin/bookings/${id}`}>Back</Link></div>;
+    return <div className="panel"><h1 className="h1">This booking can’t be rescheduled</h1><p className="body-sm">Only a confirmed, upcoming booking without a pending reschedule can be rescheduled.</p><BackLink fallback={`/admin/bookings/${id}`}>Back</BackLink></div>;
   }
   const leader = LEADER_NAME[b.decisionMaker];
   const slot = pick?.cabin.slots.find((s) => s.code === pick.slotCode);

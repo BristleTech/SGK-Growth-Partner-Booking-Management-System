@@ -104,7 +104,7 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
         {p.profileImageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="avatar lg" src={p.profileImageUrl} alt="" />
+          <img className="passport" src={p.profileImageUrl} alt="" />
         )}
         <div style={{ display: 'grid', gap: 4 }}>
           <h1 className="h1">{p.fullName}</h1>
