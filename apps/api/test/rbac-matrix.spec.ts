@@ -176,6 +176,7 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['POST', '/api/v1/prm/admin/deals/:id/milestones', `/api/v1/prm/admin/deals/${U}/milestones`, ADMIN],
   ['POST', '/api/v1/prm/admin/deals/:id/close', `/api/v1/prm/admin/deals/${U}/close`, ADMIN],
   ['POST', '/api/v1/prm/admin/deals/:id/payout', `/api/v1/prm/admin/deals/${U}/payout`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/landowner-payout', `/api/v1/prm/admin/deals/${U}/landowner-payout`, ADMIN],
   ['POST', '/api/v1/prm/admin/deals/:id/stage-payments', `/api/v1/prm/admin/deals/${U}/stage-payments`, ADMIN],
   ['POST', '/api/v1/prm/admin/deals/:id/appointments/:apptId/cancel', `/api/v1/prm/admin/deals/${U}/appointments/${U}/cancel`, ADMIN],
   ['PUT', '/api/v1/prm/admin/deals/:id/schedule', `/api/v1/prm/admin/deals/${U}/schedule`, ADMIN],
@@ -244,7 +245,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(171); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate
+    expect(routes).toHaveLength(172); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout
   });
 
   const results: string[] = [];

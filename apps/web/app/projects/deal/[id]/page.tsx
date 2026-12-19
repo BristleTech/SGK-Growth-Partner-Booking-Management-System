@@ -96,7 +96,11 @@ function Detail() {
         <section className="panel">
           <h2 className="section-title">Progress</h2>
           <ol className="prm-progress">
-            {stages.map(([label], i) => <li key={label} className={i < stageIdx ? 'done' : i === stageIdx ? 'on' : ''}>{label}</li>)}
+            {/* The last stage (Closed) counts as done once the deal reaches it, not as "in progress". */}
+            {stages.map(([label], i) => {
+              const done = i < stageIdx || (i === stageIdx && i === stages.length - 1);
+              return <li key={label} className={done ? 'done' : i === stageIdx ? 'on' : ''}>{label}</li>;
+            })}
           </ol>
           {!gpi && stageIdx >= stages.findIndex(([l]) => l === 'Go-ahead') && (() => {
             // After the go-ahead each closing step shows as a status, not just ticked or not (bug sheet 18 Dec 2026).
@@ -161,11 +165,13 @@ function Detail() {
           </>}
         </div>
         <div className="prm-list">
-          {d.commission && !d.commissionRecord && (
+          {d.commission && !d.commissionLines.lines.length && !d.closedAt && (
             <section className="panel">
               <h2 className="section-title">Commission</h2>
               <b className="prm-money">{inr(d.commission.amount)}</b>
-              <span className="help">{gpi ? `${d.commission.ratePercent}% of your investment, before TDS ${d.tdsPercent}%. Paid after the deal closes.` : `${d.commission.ratePercent}% of the asking price, before TDS ${d.tdsPercent}%. Paid on the final agreed land price after the deal closes.`}</span>
+              <span className="help">{gpi
+                ? `${d.commission.ratePercent}% of your investment, before TDS ${d.tdsPercent}%, once all of it is paid. You are paid in parts: on each phase payment SGK receives.`
+                : `About ${d.commission.ratePercent}% of the asking price, before TDS ${d.tdsPercent}%. You are paid in parts as investors pay for the land, up to the final land price.`}</span>
             </section>
           )}
           {d.status !== 'DRAFT' && (

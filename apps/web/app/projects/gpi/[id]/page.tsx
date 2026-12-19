@@ -237,7 +237,7 @@ function GpiForm() {
             {amt > 0 && <span className="help">{inr(amt)} · {rupeesInWords(amt)}</span>}
           </label>
           <h2 className="section-title">Payment stages<span className="req" aria-hidden="true"> *</span></h2>
-          <p className="help">Tick the stages you commit to now (at least one; tick all 4 to pay 100%). Each stage has a due date and an end date set by SGK.</p>
+          <p className="help">Tick the stages you commit to now (at least one; tick them all to pay 100%). Each stage has a due date and an end date set by SGK.</p>
           <ul className="prm-stage-ticks">
             {inv.stages.map((s) => (
               <li key={s.stageNo}>

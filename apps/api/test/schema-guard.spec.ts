@@ -75,6 +75,7 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'prm.investment_returns',
       'prm.investment_stages',
       'prm.kyc_checks',
+      'prm.landowner_payouts',
       'prm.legal_checks',
       'prm.milestones',
       'prm.money_events',

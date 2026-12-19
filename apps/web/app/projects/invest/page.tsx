@@ -28,8 +28,13 @@ function Choose() {
   const [sel, setSel] = useState<ProjectDetail | null>(null);
   const [err, setErr] = useState('');
   const [viewing, setViewing] = useState<{ id: string; name: string; label: string } | null>(null);
-  useEffect(() => { api<{ items: ProjectCard[] }>('/prm/projects').then((r) => setItems(r.items)).catch(() => setErr('Could not load projects.')); }, []);
-  const open = (id: string) => api<ProjectDetail>(`/prm/projects/${id}`).then(setSel).catch(() => setErr('This project is no longer open.'));
+  const open = (id: string) => api<ProjectDetail>(`/prm/projects/${id}`).then(setSel).catch(() => setErr('This project is no longer open for investment.'));
+  useEffect(() => {
+    api<{ items: ProjectCard[] }>('/prm/projects').then((r) => setItems(r.items)).catch(() => setErr('Could not load projects.'));
+    // A shared link (/projects/invest?project=…) opens that project straight away.
+    const shared = new URLSearchParams(window.location.search).get('project');
+    if (shared && /^[0-9a-f-]{36}$/i.test(shared)) open(shared);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   async function invest() {
     if (!sel) return;
     try {
@@ -65,7 +70,7 @@ function Choose() {
       {sel && (
         <>
           <section className="panel">
-            <div className="prm-card-top"><h2 className="section-title">{sel.name}</h2><PaymentTerms text={sel.paymentTerms} /></div>
+            <div className="prm-card-top"><h2 className="section-title">{sel.name}</h2><span className="row-actions"><ShareProject id={sel.id} name={sel.name} /><PaymentTerms text={sel.paymentTerms} /></span></div>
             <dl className="kvs">
               <div><dt>Location</dt><dd>{sel.location}</dd></div>
               <div><dt>Tenure</dt><dd>{sel.tenureMonths} months</dd></div>
@@ -93,10 +98,36 @@ function Choose() {
               <ul className="kyc">{sel.documents.map((f) => <li key={f.id}><div className="name"><b>{f.name}</b><span className="file">{f.fromLandDeal ? 'Land document' : 'Project document'}</span></div><div className="actions"><button className="btn btn-outline btn-sm" onClick={() => setViewing({ id: f.id, name: f.name, label: f.fromLandDeal ? 'Land document' : 'Project document' })}>Open</button></div></li>)}</ul>
             </section>
           )}
-          <div className="prm-wizard-nav"><button className="btn btn-ghost" onClick={() => setSel(null)}>All projects</button><button className="btn btn-primary" onClick={invest}>Invest in this project</button></div>
+          <div className="prm-wizard-nav"><button className="btn btn-ghost" onClick={() => { setSel(null); window.history.replaceState(null, '', '/projects/invest'); }}>All projects</button><button className="btn btn-primary" disabled={sel.open <= 0} onClick={invest}>{sel.open > 0 ? 'Invest in this project' : 'Fully invested'}</button></div>
         </>
       )}
       {viewing && <FileViewer file={viewing} onClose={() => setViewing(null)} />}
+    </>
+  );
+}
+
+/**
+ * Share a project: sends a link to this page. Whoever opens it must log in as a Growth Partner to see the project
+ * (nothing about the project is in the link or the message, only its name).
+ */
+function ShareProject({ id, name }: { id: string; name: string }) {
+  const [done, setDone] = useState('');
+  const url = `${window.location.origin}/projects/invest?project=${id}`;
+  const text = `SGK investment project: ${name}. Log in to the SGK Growth Partner app to see it.`;
+  async function share() {
+    try {
+      if (navigator.share) { await navigator.share({ title: name, text, url }); return; }
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      setDone('Link copied');
+    } catch {
+      /* the person closed the share sheet */
+    }
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-outline btn-sm" onClick={share}>Share</button>
+      <a className="btn btn-ghost btn-sm" href={`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+      {done && <span className="help" role="status">{done}</span>}
     </>
   );
 }

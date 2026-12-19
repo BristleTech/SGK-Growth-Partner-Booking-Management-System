@@ -4,7 +4,7 @@ import { api, apiForm } from '../lib/api';
 import { inr } from '../lib/prm';
 import { fmtDate } from '../lib/labels';
 import {
-  CO_KYC_FILE, NOMINEE_KYC_FILE, ClosingPart, CoInvestor, InvReturn, Investment, MODES, MarkStep, MoneyStatus, PURPOSE_LABEL, PartnerClosing, RETURN_TONE, STAGE_TONE,
+  CO_KYC_FILE, NOMINEE_KYC_FILE, ClosingPart, CoInvestor, CommissionLines, InvReturn, Investment, MODES, MarkStep, MoneyStatus, PURPOSE_LABEL, PartnerClosing, RETURN_TONE, STAGE_TONE,
   ScheduleReturn, ScheduleStage, StaffClosing, errorText, fmtDay, fmtWhen, todayIst,
 } from '../lib/prm-closing';
 import { MaskedAadhaar } from './PrmFiles';
@@ -52,17 +52,55 @@ export function VisitCard({ a, title }: { a: ClosingPart['appointments'][number]
   );
 }
 
-function CommissionCard({ c, title = 'Commission' }: { c: NonNullable<ClosingPart['commissionRecord']>; title?: string }) {
+/** Every line is paid and all the money behind the commission is in: the date of the last payout. */
+function allPaidOn(c: CommissionLines): string | null {
+  const full = c.lines.some((l) => l.wholeDeal) || (c.progress.total !== null && (c.progress.received ?? 0) >= c.progress.total - 0.005);
+  if (!c.lines.length || c.totals.due > 0 || !full) return null;
+  return c.lines.map((l) => l.paidOn ?? '').sort().at(-1) || null;
+}
+
+/**
+ * Commission, one row per investor phase payment SGK received (19 Dec 2026): the GPL partner earns on the land part of
+ * each payment, the GPI partner on each of their own payments. Each row is paid on its own date with its own UTR.
+ */
+function CommissionCard({ c, dealType, title = 'Commission' }: { c: CommissionLines; dealType: string; title?: string }) {
+  const p = c.progress;
+  const left = p.total !== null ? Math.max(0, p.total - (p.received ?? 0)) : null;
   return (
     <section className="panel">
-      <div className="prm-card-top"><h2 className="section-title">{title}</h2><span className={`badge ${c.status === 'PAID' ? 'badge-ok' : 'badge-pending'}`}>{c.status === 'PAID' ? 'Paid' : 'Due'}</span></div>
-      <dl className="kvs prm-kvs-1">
-        <div><dt>On</dt><dd>{inr(c.base)} × {c.ratePercent}%</dd></div>
-        <div><dt>Gross</dt><dd>{inr(c.gross)}</dd></div>
-        <div><dt>TDS ({c.tdsPercent}%)</dt><dd>− {inr(c.tds)}</dd></div>
-        <div><dt>Net</dt><dd><b>{inr(c.net)}</b></dd></div>
-        {c.status === 'PAID' && <div><dt>Paid</dt><dd>{fmtDay(c.paidOn)} · UTR {c.utr}{c.accountLast4 ? ` · A/c XXXX${c.accountLast4}` : ''}</dd></div>}
-      </dl>
+      <div className="prm-card-top">
+        <h2 className="section-title">{title}</h2>
+        {c.lines.length > 0 && <span className={`badge ${c.totals.due > 0 ? 'badge-pending' : 'badge-ok'}`}>{c.totals.due > 0 ? `${inr(c.totals.due)} due` : 'All paid'}</span>}
+      </div>
+      <p className="help">
+        {dealType === 'GPL'
+          ? `Earned as investors pay for this land${p.projectName ? ` (project ${p.projectName})` : ''}: your rate on each payment, up to the final land price.`
+          : 'Earned on each phase payment SGK receives on this investment.'}
+        {p.total !== null && <> {inr(p.received ?? 0)} of {inr(p.total)} received{left ? `; ${inr(left)} still to come` : ''}.</>}
+      </p>
+      {c.lines.length === 0 ? <p className="body-sm">No payment received yet, so no commission is due yet.</p> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Phase</th><th>Received</th><th>On</th><th>Gross</th><th>TDS</th><th>Net</th><th>Status</th></tr></thead>
+            <tbody>
+              {c.lines.map((l) => (
+                <tr key={l.id}>
+                  <td>{l.wholeDeal ? 'Whole deal' : `Phase ${l.stageNo}`}{l.fromDealCode ? <small className="help"> · {l.fromDealCode}</small> : null}</td>
+                  <td>{fmtDay(l.receivedOn)}</td>
+                  <td>{inr(l.base)} × {l.ratePercent}%</td>
+                  <td>{inr(l.gross)}</td>
+                  <td>− {inr(l.tds)}</td>
+                  <td><b>{inr(l.net)}</b></td>
+                  <td>{l.status === 'PAID'
+                    ? <span className="badge badge-ok" title={`UTR ${l.utr}${l.accountLast4 ? ` · A/c XXXX${l.accountLast4}` : ''}`}>Paid {fmtDay(l.paidOn)}</span>
+                    : <span className="badge badge-pending">Due</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td colSpan={5}>Total after TDS ({c.lines[0].tdsPercent}%)</td><td><b>{inr(c.totals.net)}</b></td><td>{inr(c.totals.paid)} paid</td></tr></tfoot>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
@@ -88,7 +126,8 @@ function PhysicalStages({ id, d, dealType, onOpen, canMark, run }: {
     ] : []),
     { step: 'AGREEMENT', on: d.milestones.AGREEMENT ? fmtDay(d.milestones.AGREEMENT.doneOn) : null, extra: '' },
     { step: 'CLOSE', on: d.closedAt ? fmtDay(d.closedAt.slice(0, 10)) : null, extra: d.finalAmount ? `Final ${inr(d.finalAmount)}` : '' },
-    { step: 'PAYOUT', on: d.commissionRecord?.status === 'PAID' ? fmtDay(d.commissionRecord.paidOn) : null, extra: '' },
+    { step: 'PAYOUT', on: allPaidOn(d.commissionLines) ? fmtDay(allPaidOn(d.commissionLines)) : null,
+      extra: d.commissionLines.lines.length ? `${inr(d.commissionLines.totals.paid)} of ${inr(d.commissionLines.totals.net)} paid so far` : '' },
   ];
   async function save(clear?: MarkStep) {
     if (!run || !id) return;
@@ -193,7 +232,7 @@ export function PartnerClosingPanels({ id, d, dealType, onDone, onError, onOpen 
           {d.appointments.filter((a) => a.id !== d.nextVisit?.id && !a.cancelled).length > 0 && <span className="help">Earlier visits: {d.appointments.filter((a) => a.id !== d.nextVisit?.id && !a.cancelled).map((a) => `${PURPOSE_LABEL[a.purpose]} ${fmtDay(a.visitAt.slice(0, 10))}`).join(' · ')}</span>}
         </section>
       )}
-      {d.commissionRecord && <CommissionCard c={d.commissionRecord} title="Your commission" />}
+      {(d.commissionLines.lines.length > 0 || d.closedAt) && <CommissionCard c={d.commissionLines} dealType={dealType} title="Your commission" />}
     </>
   );
 }
@@ -369,7 +408,12 @@ export function StaffClosingPanels({ id, partnerId, d, dealType, readiness, run,
   const [ms, setMs] = useState({ doneOn: todayIst(), reference: '' });
   const [msFile, setMsFile] = useState<File | null>(null);
   const [close, setClose] = useState({ finalAmount: d.acceptedPrice ? String(d.acceptedPrice) : '', accountEntryRef: '' }); // starts at the accepted price; can be changed
-  const [payout, setPayout] = useState({ paidOn: todayIst(), utr: '', mode: 'NEFT' });
+  const dueLines = d.commissionLines.lines.filter((l) => l.status === 'DUE');
+  const [payout, setPayout] = useState({ lineId: '', paidOn: todayIst(), utr: '', mode: 'NEFT' });
+  const payLine = dueLines.find((l) => l.id === payout.lineId) ?? dueLines[0];
+  const dueOwner = (d.commissionLines.landowner ?? []).filter((l) => l.status === 'DUE' && l.amount > 0);
+  const [owner, setOwner] = useState({ payoutId: '', paidOn: todayIst(), utr: '', mode: 'RTGS' });
+  const ownerLine = dueOwner.find((l) => l.id === owner.payoutId) ?? dueOwner[0];
   const [death, setDeath] = useState<{ note: string; file: File | null } | null>(null);
   const labels: Record<string, string> = {
     internalApproved: 'Internal review approved', kycVerified: dealType === 'GPL' ? 'Owner KYC verified (3/3)' : 'Every co-investor KYC verified',
@@ -393,7 +437,8 @@ export function StaffClosingPanels({ id, partnerId, d, dealType, readiness, run,
             : c.registration ? 'Record the registration with the registered document (below).'
               : c.agreement ? 'Record the agreement with the signed copy (below).'
                 : c.close ? 'Enter the account entry and close the deal (below).'
-                  : c.payout ? 'Pay the commission and record it (below).' : null;
+                  : c.payout ? 'Commission is due for a received payment: pay it and record it (below).'
+                    : c.landownerPayout ? 'Pay the landowner their part of the received payment and record it (below).' : null;
 
   return (
     <>
@@ -486,17 +531,26 @@ export function StaffClosingPanels({ id, partnerId, d, dealType, readiness, run,
       {c.close && <span id="rec-CLOSE" />}
       {c.close && (
         <ActionForm title="Account entry and close" button="Close deal"
-          onSubmit={() => run(() => api(`/prm/admin/deals/${id}/close`, { method: 'POST', body: close }), 'Deal closed; commission is due.')}
-          help={dealType === 'GPL' ? `Commission is worked out on the final price from the slab table, less TDS ${d.tdsPercent}%.` : `Commission is on the investment amount, less TDS ${d.tdsPercent}%.`}>
+          onSubmit={() => run(() => api(`/prm/admin/deals/${id}/close`, { method: 'POST', body: close }), 'Deal closed.')}
+          help={dealType === 'GPL'
+            ? `The rate comes from the slab of the final price. Commission is then due in parts, as investors pay for the land (less TDS ${d.tdsPercent}%).`
+            : `The rate comes from the slab of the investment amount. Commission is due on each phase payment received (less TDS ${d.tdsPercent}%).`}>
           {dealType === 'GPL' && <Field label="Final agreed land price (₹)"><input className="input" inputMode="numeric" value={close.finalAmount} onChange={(e) => setClose({ ...close, finalAmount: e.target.value.replace(/[^0-9]/g, '') })} />{close.finalAmount && <span className="help">{inr(Number(close.finalAmount))}</span>}</Field>}
           <Field label="Account entry reference"><input className="input" maxLength={80} value={close.accountEntryRef} onChange={(e) => setClose({ ...close, accountEntryRef: e.target.value })} placeholder="e.g. JV-2026-0142" /></Field>
         </ActionForm>
       )}
-      {d.commissionRecord && <CommissionCard c={d.commissionRecord} />}
+      {(d.commissionLines.lines.length > 0 || d.closedAt) && <CommissionCard c={d.commissionLines} dealType={dealType} />}
       {c.payout && <span id="rec-PAYOUT" />}
-      {c.payout && (
+      {c.payout && payLine && (
         <ActionForm title="Pay the commission" button="Mark paid"
-          onSubmit={() => run(() => api(`/prm/admin/deals/${id}/payout`, { method: 'POST', body: payout }), 'Commission marked paid; the partner is told.')}>
+          confirm={`Mark ${inr(payLine.net)} paid${payLine.stageNo ? ` for phase ${payLine.stageNo}` : ''}?`}
+          onSubmit={() => run(() => api(`/prm/admin/deals/${id}/payout`, { method: 'POST', body: { ...payout, lineId: payLine.id } }), 'Commission marked paid; the partner is told.')
+            .then((ok) => { if (ok) setPayout({ ...payout, lineId: '', utr: '' }); return ok; })}>
+          <Field label="Which payment">
+            <select className="input" value={payLine.id} onChange={(e) => setPayout({ ...payout, lineId: e.target.value })}>
+              {dueLines.map((l) => <option key={l.id} value={l.id}>{l.wholeDeal ? 'Whole deal' : `Phase ${l.stageNo}${l.fromDealCode ? ` (${l.fromDealCode})` : ''} received ${fmtDay(l.receivedOn)}`} · {inr(l.net)} after TDS</option>)}
+            </select>
+          </Field>
           {d.payee ? (
             <>
               {d.payee.paidTo === 'NOMINEE' && <p className="prm-nominee-flag">The partner&apos;s death is recorded: pay the nominee, {d.payee.nomineeName}.</p>}
@@ -507,6 +561,51 @@ export function StaffClosingPanels({ id, partnerId, d, dealType, readiness, run,
             <Field label="Paid on"><input className="input" type="date" max={todayIst()} value={payout.paidOn} onChange={(e) => setPayout({ ...payout, paidOn: e.target.value })} /></Field>
             <Field label="UTR / reference"><input className="input" maxLength={40} value={payout.utr} onChange={(e) => setPayout({ ...payout, utr: e.target.value })} /></Field>
           </div>
+        </ActionForm>
+      )}
+      {d.commissionLines.landowner && d.commissionLines.landowner.length > 0 && (
+        <section className="panel">
+          <div className="prm-card-top">
+            <h2 className="section-title">Landowner payments</h2>
+            <span className={`badge ${dueOwner.length ? 'badge-pending' : 'badge-ok'}`}>{dueOwner.length ? `${inr(dueOwner.reduce((a, l) => a + l.amount, 0))} to pay` : 'All paid'}</span>
+          </div>
+          <p className="help">For each investor payment towards this land: the land part, less the GPL and GPI commission on it, less SGK&apos;s Advance (taken back from the first payments; the landowner already has it).</p>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Payment</th><th>Received</th><th>Land part</th><th>GPL comm.</th><th>GPI comm.</th><th>Advance back to SGK</th><th>To landowner</th><th>Status</th></tr></thead>
+              <tbody>
+                {d.commissionLines.landowner.map((l) => (
+                  <tr key={l.id}>
+                    <td>{l.fromDealCode} · phase {l.stageNo}</td>
+                    <td>{fmtDay(l.receivedOn)} · {inr(l.received)}</td>
+                    <td>{inr(l.landPart)}</td>
+                    <td>− {inr(l.gplCommission)}</td>
+                    <td>− {inr(l.gpiCommission)}</td>
+                    <td>{l.advanceRecovered ? `− ${inr(l.advanceRecovered)}` : '—'}</td>
+                    <td><b>{inr(l.amount)}</b></td>
+                    <td>{l.status === 'PAID' ? <span className="badge badge-ok" title={`UTR ${l.utr} · ${l.mode}`}>Paid {fmtDay(l.paidOn)}</span> : l.amount > 0 ? <span className="badge badge-pending">To pay</span> : <span className="badge badge-neutral">Nothing to pay</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      {c.landownerPayout && ownerLine && (
+        <ActionForm title="Record a landowner payment" button="Mark paid"
+          confirm={`Mark ${inr(ownerLine.amount)} paid to the landowner?`}
+          onSubmit={() => run(() => api(`/prm/admin/deals/${id}/landowner-payout`, { method: 'POST', body: { ...owner, payoutId: ownerLine.id } }), 'Landowner payment recorded.')
+            .then((ok) => { if (ok) setOwner({ ...owner, payoutId: '', utr: '' }); return ok; })}>
+          <Field label="Which payment">
+            <select className="input" value={ownerLine.id} onChange={(e) => setOwner({ ...owner, payoutId: e.target.value })}>
+              {dueOwner.map((l) => <option key={l.id} value={l.id}>{l.fromDealCode} phase {l.stageNo} received {fmtDay(l.receivedOn)} · {inr(l.amount)}</option>)}
+            </select>
+          </Field>
+          <div className="prm-two">
+            <Field label="Paid on"><input className="input" type="date" max={todayIst()} value={owner.paidOn} onChange={(e) => setOwner({ ...owner, paidOn: e.target.value })} /></Field>
+            <Field label="How"><select className="input" value={owner.mode} onChange={(e) => setOwner({ ...owner, mode: e.target.value })}>{MODES.map((m) => <option key={m}>{m}</option>)}</select></Field>
+          </div>
+          <Field label="UTR / reference"><input className="input" maxLength={40} value={owner.utr} onChange={(e) => setOwner({ ...owner, utr: e.target.value })} /></Field>
         </ActionForm>
       )}
       <section className="panel">
@@ -689,7 +788,7 @@ export function InvestmentStaffPanels({ id, inv, canVerify, kycOpen, run, onOpen
 }
 
 // =====================================================================================================================
-// Schedule editor: 4 payment stages (% typed, due + end date by calendar) and the return rows.
+// Schedule editor: payment phases (4 to start with, Admin can add more; % typed, due + end date by calendar) and the return rows.
 // =====================================================================================================================
 
 export function ScheduleEditor({ title, initial, percentsFixed, onSave, onCancel }: {
@@ -697,7 +796,8 @@ export function ScheduleEditor({ title, initial, percentsFixed, onSave, onCancel
   onSave: (body: { stages: ScheduleStage[]; returns: ScheduleReturn[] }) => Promise<void>; onCancel?: () => void;
 }) {
   const blankStages = [1, 2, 3, 4].map((n) => ({ stageNo: n, percent: null, dueDate: null, endDate: null }));
-  const [stages, setStages] = useState<ScheduleStage[]>(initial.stages.length === 4 ? initial.stages : blankStages);
+  const [stages, setStages] = useState<ScheduleStage[]>(initial.stages.length ? initial.stages : blankStages);
+  const MAX_PHASES = 20;
   const [returns, setReturns] = useState<ScheduleReturn[]>(initial.returns.length ? initial.returns : [{ yearNo: 1, dueDate: null, kind: 'PERCENT', value: null, note: null }]);
   const [busy, setBusy] = useState(false);
   const total = stages.reduce((a, s) => a + (Number(s.percent) || 0), 0);
@@ -708,20 +808,24 @@ export function ScheduleEditor({ title, initial, percentsFixed, onSave, onCancel
       <h2 className="section-title">{title}</h2>
       <div className="table-wrap">
         <table className="list prm-edit">
-          <thead><tr><th>Stage</th><th>% of investment</th><th>Due date</th><th>End date</th></tr></thead>
+          <thead><tr><th>Phase</th><th>% of investment</th><th>Due date</th><th>End date</th>{!percentsFixed && <th />}</tr></thead>
           <tbody>
             {stages.map((s, i) => (
               <tr key={i}>
-                <td>Stage {i + 1}</td>
-                <td><input className="input" aria-label={`Stage ${i + 1} percent`} inputMode="decimal" disabled={percentsFixed} value={s.percent ?? ''} onChange={(e) => setStage(i, 'percent', e.target.value.replace(/[^0-9.]/g, ''))} /></td>
-                <td><input className="input" type="date" aria-label={`Stage ${i + 1} due date`} value={s.dueDate ?? ''} onChange={(e) => setStage(i, 'dueDate', e.target.value)} /></td>
-                <td><input className="input" type="date" aria-label={`Stage ${i + 1} end date`} min={s.dueDate ?? undefined} value={s.endDate ?? ''} onChange={(e) => setStage(i, 'endDate', e.target.value)} /></td>
+                <td>Phase {i + 1}</td>
+                <td><input className="input" aria-label={`Phase ${i + 1} percent`} inputMode="decimal" disabled={percentsFixed} value={s.percent ?? ''} onChange={(e) => setStage(i, 'percent', e.target.value.replace(/[^0-9.]/g, ''))} /></td>
+                <td><input className="input" type="date" aria-label={`Phase ${i + 1} due date`} value={s.dueDate ?? ''} onChange={(e) => setStage(i, 'dueDate', e.target.value)} /></td>
+                <td><input className="input" type="date" aria-label={`Phase ${i + 1} end date`} min={s.dueDate ?? undefined} value={s.endDate ?? ''} onChange={(e) => setStage(i, 'endDate', e.target.value)} /></td>
+                {!percentsFixed && <td><button className="link" disabled={stages.length === 1} onClick={() => setStages(stages.filter((_, j) => j !== i))}>Remove</button></td>}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {!percentsFixed && <span className={Math.abs(total - 100) < 0.01 ? 'help' : 'error'}>Total {total}% (must be 100%)</span>}
+      {!percentsFixed && stages.length < MAX_PHASES && (
+        <button className="btn btn-ghost btn-sm" onClick={() => setStages([...stages, { stageNo: stages.length + 1, percent: null, dueDate: null, endDate: null }])}>+ Add a phase</button>
+      )}
+      {!percentsFixed && <span className={Math.abs(total - 100) < 0.01 ? 'help' : 'error'}>{stages.length} phases · total {total}% (must be 100%)</span>}
       <h3 className="section-title" style={{ fontSize: 15 }}>Return schedule</h3>
       <div className="table-wrap">
         <table className="list prm-edit">
@@ -743,7 +847,7 @@ export function ScheduleEditor({ title, initial, percentsFixed, onSave, onCancel
       <button className="btn btn-ghost btn-sm" onClick={() => setReturns([...returns, { yearNo: Math.min(20, (returns[returns.length - 1]?.yearNo ?? 0) + 1), dueDate: null, kind: 'PERCENT', value: null, note: null }])}>+ Add a return row</button>
       <p className="help">A % return is a % of each investment, split by the co-investors&apos; shares. Each investment copies this schedule; it can be changed per investment until that investment is approved.</p>
       <div className="row-actions">
-        <button className="btn btn-primary" disabled={busy} onClick={async () => { setBusy(true); try { await onSave({ stages, returns }); } finally { setBusy(false); } }}>{busy ? 'Saving…' : 'Save schedule'}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={async () => { setBusy(true); try { await onSave({ stages: stages.map((x, i) => ({ ...x, stageNo: i + 1 })), returns }); } finally { setBusy(false); } }}>{busy ? 'Saving…' : 'Save schedule'}</button>
         {onCancel && <button className="btn btn-ghost" onClick={onCancel}>Cancel</button>}
       </div>
     </section>

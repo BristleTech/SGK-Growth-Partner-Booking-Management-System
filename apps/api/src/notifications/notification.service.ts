@@ -35,7 +35,9 @@ const PRM_NOTICE: Record<string, { headline: string; text?: string; partner?: bo
   PRM_STAGE_PAYMENT_RECORDED: { headline: 'Payment received', partner: true },
   PRM_REGISTRATION_RECORDED: { headline: 'Registration recorded', partner: true },
   PRM_AGREEMENT_RECORDED: { headline: 'Agreement recorded', partner: true, staff: () => 'prm.close' },
-  PRM_DEAL_CLOSED: { headline: 'Deal closed — commission due', partner: true, staff: () => 'prm.commission.payout' },
+  PRM_DEAL_CLOSED: { headline: 'Deal closed', partner: true },
+  // Commission follows the money (19 Dec 2026): due for each investor phase payment SGK receives.
+  PRM_COMMISSION_DUE: { headline: 'Commission due', partner: true, staff: () => 'prm.commission.payout' },
   PRM_COMMISSION_PAID: { headline: 'Commission paid', partner: true },
   PRM_RETURN_PAID: { headline: 'Return paid', partner: true },
   PRM_STAGE_OVERDUE: { headline: 'Payment stage overdue', staff: () => 'prm.record.payments' },

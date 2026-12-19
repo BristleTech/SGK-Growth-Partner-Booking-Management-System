@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { NotificationBell } from './Notifications';
 import { PartnerMe } from '../lib/me';
 import { meCache } from '../lib/me-cache';
+import { rememberPage } from '../lib/after-login';
 import { PageLoading } from './PageLoading';
 
 /** V0.5 Growth Partner layout (Dashboard, My bookings, Projects, Profile). Booking and Projects are for ACTIVE partners only. */
@@ -21,7 +22,7 @@ export function GpShell({ children }: { children: (me: PartnerMe) => ReactNode }
         meCache.setPartner(m);
         setMe(m);
       })
-      .catch(() => { meCache.clear(); router.replace('/login'); });
+      .catch(() => { meCache.clear(); rememberPage(window.location.pathname + window.location.search); router.replace('/login'); }); // back here after sign-in (e.g. a shared project)
   }, [router]);
 
   async function logout() {

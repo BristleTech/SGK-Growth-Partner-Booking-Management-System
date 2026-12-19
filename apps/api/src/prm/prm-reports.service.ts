@@ -55,8 +55,8 @@ export class PrmReportsService {
                 count(*) FILTER (WHERE d.deal_type = 'GPL') AS gpl, count(*) FILTER (WHERE d.deal_type = 'GPI') AS gpi,
                 count(*) FILTER (WHERE d.status IN ('CLOSED', 'COMMISSION_PAID')) AS closed,
                 count(*) FILTER (WHERE d.status = 'REJECTED') AS rejected,
-                coalesce(sum(c.net), 0) AS commission_net
-           FROM prm.deals d JOIN partner.growth_partners p ON p.id = d.growth_partner_id LEFT JOIN prm.commissions c ON c.deal_id = d.id
+                coalesce(sum((SELECT sum(c.net) FROM prm.commissions c WHERE c.deal_id = d.id)), 0) AS commission_net
+           FROM prm.deals d JOIN partner.growth_partners p ON p.id = d.growth_partner_id
           WHERE ${inRange} GROUP BY p.gp_id, p.full_name ORDER BY count(*) DESC, p.full_name`, range),
       this.pool.query(
         `SELECT pr.name, pr.status, pr.project_value, pr.tenure_months,
@@ -75,7 +75,7 @@ export class PrmReportsService {
           WHERE ${gpiOnly} AND d.status NOT IN ('DRAFT', 'REJECTED', 'WITHDRAWN') AND r.due_date BETWEEN $1::date AND $2::date
           ORDER BY r.due_date, d.deal_code`, range),
       this.pool.query(
-        `SELECT d.deal_code, d.deal_type, p.gp_id, p.full_name, c.base_amount, c.rate_percent, c.gross, c.tds_amount, c.net, c.status, c.paid_on,
+        `SELECT d.deal_code, d.deal_type, p.gp_id, p.full_name, c.stage_no, c.base_amount, c.rate_percent, c.gross, c.tds_amount, c.net, c.status, c.paid_on,
                 c.created_at
            FROM prm.commissions c JOIN prm.deals d ON d.id = c.deal_id JOIN partner.growth_partners p ON p.id = d.growth_partner_id
           WHERE ((c.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date OR c.paid_on BETWEEN $1::date AND $2::date)
@@ -95,7 +95,7 @@ export class PrmReportsService {
     const pipelineRows = [...byStatus.entries()].sort((a, b) => order(a[0]) - order(b[0])).map(([status, x]) => ({ status, label: STAFF_STATUS_LABEL[status as DealStatus], ...x }));
     const total = pipelineRows.reduce((a, r) => a + r.gpl + r.gpi, 0);
     const comms = comm.rows.map((r) => ({
-      dealCode: r.deal_code, dealType: r.deal_type, gpId: r.gp_id, partnerName: r.full_name, base: n(r.base_amount), ratePercent: n(r.rate_percent),
+      dealCode: r.deal_code, dealType: r.deal_type, gpId: r.gp_id, partnerName: r.full_name, stageNo: r.stage_no ?? null, base: n(r.base_amount), ratePercent: n(r.rate_percent),
       gross: n(r.gross), tds: n(r.tds_amount), net: n(r.net), status: r.status, paidOn: day(r.paid_on), closedOn: day(r.created_at),
     }));
     const roiRows = roi.rows.map((r) => ({ dealCode: r.deal_code, project: r.project, yearNo: r.year_no, dueDate: day(r.due_date), amount: n(r.amount), paid: r.paid, paidOn: day(r.paid_on),
