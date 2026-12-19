@@ -1,4 +1,6 @@
 'use client';
+import { PageLoading } from '../../components/PageLoading';
+import { BackIcon } from '../../components/BackLink';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
@@ -34,7 +36,7 @@ export default function Resubmit() {
     }
   }
 
-  if (!me) return null;
+  if (!me) return <PageLoading />;
   return (
     <AuthCard wide>
       <div className="head">
@@ -56,7 +58,7 @@ export default function Resubmit() {
         busy={busy}
         submitLabel="Resubmit for activation"
         onSubmit={submit}
-        footer={<button type="button" className="link center" onClick={() => router.push('/account')}>Back</button>}
+        footer={<button type="button" className="link center" onClick={() => router.push('/account')}><BackIcon />Back</button>}
       />
     </AuthCard>
   );

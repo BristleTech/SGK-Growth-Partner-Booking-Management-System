@@ -55,6 +55,8 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['GET', '/api/v1/admin/growth-partners/:id/kyc/:docId/url', `/api/v1/admin/growth-partners/${U}/kyc/${U}/url`, ADMIN],
   ['POST', '/api/v1/admin/growth-partners/:id/activate', `/api/v1/admin/growth-partners/${U}/activate`, ADMIN],
   ['POST', '/api/v1/admin/growth-partners/:id/reject', `/api/v1/admin/growth-partners/${U}/reject`, ADMIN],
+  ['POST', '/api/v1/admin/growth-partners/:id/deactivate', `/api/v1/admin/growth-partners/${U}/deactivate`, ADMIN],
+  ['POST', '/api/v1/admin/growth-partners/:id/reactivate', `/api/v1/admin/growth-partners/${U}/reactivate`, ADMIN],
   ['GET', '/api/v1/categories', '/api/v1/categories', ALL],
   ['GET', '/api/v1/reference-options/:listKey', '/api/v1/reference-options/MEETING_PURPOSE', SIGNED_IN],
   ['GET', '/api/v1/availability/calendar', '/api/v1/availability/calendar?month=2099-01', GP_ACTIVE],
@@ -118,6 +120,79 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['POST', '/api/v1/reception/bookings/:id/check-in', `/api/v1/reception/bookings/${U}/check-in`, DESK],
   ['POST', '/api/v1/reception/bookings/:id/no-show', `/api/v1/reception/bookings/${U}/no-show`, DESK],
   ['POST', '/api/v1/reception/bookings/:id/complete', `/api/v1/reception/bookings/${U}/complete`, DESK],
+  // PRM Layer 2 — Phase 1 (0050–0051)
+  ['GET', '/api/v1/prm/me', '/api/v1/prm/me', GP_ACTIVE],
+  ['POST', '/api/v1/prm/me/whatsapp', '/api/v1/prm/me/whatsapp', GP_ACTIVE],
+  ['GET', '/api/v1/prm/deals', '/api/v1/prm/deals', GP_ACTIVE],
+  ['GET', '/api/v1/prm/admin/queue', '/api/v1/prm/admin/queue', [...ADMIN, ...LEADERS]],
+  ['GET', '/api/v1/prm/settings', '/api/v1/prm/settings', ADMIN],
+  ['POST', '/api/v1/prm/settings/suggestions', '/api/v1/prm/settings/suggestions', ADMIN],
+  ['PATCH', '/api/v1/prm/settings/suggestions/:id', `/api/v1/prm/settings/suggestions/${U}`, ADMIN],
+  ['POST', '/api/v1/prm/settings/offices', '/api/v1/prm/settings/offices', ADMIN],
+  ['PATCH', '/api/v1/prm/settings/offices/:id', `/api/v1/prm/settings/offices/${U}`, ADMIN],
+  ['PUT', '/api/v1/prm/settings/commission', '/api/v1/prm/settings/commission', ADMIN],
+  // PRM Phase 2 (0052): GPL form and review
+  ['GET', '/api/v1/prm/deals/:id', `/api/v1/prm/deals/${U}`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/deals/:id/withdraw', `/api/v1/prm/deals/${U}/withdraw`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/deals/:id/whatsapp', `/api/v1/prm/deals/${U}/whatsapp`, GP_ACTIVE],
+  ['GET', '/api/v1/prm/gpl/form-options', '/api/v1/prm/gpl/form-options', GP_ACTIVE],
+  ['POST', '/api/v1/prm/gpl', '/api/v1/prm/gpl', GP_ACTIVE],
+  ['PATCH', '/api/v1/prm/gpl/:id', `/api/v1/prm/gpl/${U}`, GP_ACTIVE],
+  ['DELETE', '/api/v1/prm/gpl/:id', `/api/v1/prm/gpl/${U}`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/gpl/:id/files', `/api/v1/prm/gpl/${U}/files`, GP_ACTIVE],
+  ['DELETE', '/api/v1/prm/gpl/:id/files/:fileId', `/api/v1/prm/gpl/${U}/files/${U}`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/gpl/:id/submit', `/api/v1/prm/gpl/${U}/submit`, GP_ACTIVE],
+  ['GET', '/api/v1/prm/admin/deals/:id', `/api/v1/prm/admin/deals/${U}`, [...ADMIN, ...LEADERS]],
+  ['POST', '/api/v1/prm/admin/deals/:id/kyc', `/api/v1/prm/admin/deals/${U}/kyc`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/internal-decision', `/api/v1/prm/admin/deals/${U}/internal-decision`, ADMIN],
+  ['PUT', '/api/v1/prm/admin/deals/:id/legal', `/api/v1/prm/admin/deals/${U}/legal`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/legal-decision', `/api/v1/prm/admin/deals/${U}/legal-decision`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/comments', `/api/v1/prm/admin/deals/${U}/comments`, ADMIN],
+  ['GET', '/api/v1/prm/files/:id/url', `/api/v1/prm/files/${U}/url`, ['gpActive', ...ADMIN, ...LEADERS]],
+  // PRM Phases 3–5: closing, investments, reports
+  ['POST', '/api/v1/prm/deals/:id/confirm', `/api/v1/prm/deals/${U}/confirm`, GP_ACTIVE],
+  ['GET', '/api/v1/prm/me/bank', '/api/v1/prm/me/bank', GP_ACTIVE],
+  ['PUT', '/api/v1/prm/me/bank', '/api/v1/prm/me/bank', GP_ACTIVE],
+  ['GET', '/api/v1/prm/me/nominee', '/api/v1/prm/me/nominee', GP_ACTIVE],
+  ['PUT', '/api/v1/prm/me/nominee', '/api/v1/prm/me/nominee', GP_ACTIVE],
+  ['POST', '/api/v1/prm/deals/:id/landowner-code', `/api/v1/prm/deals/${U}/landowner-code`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/deals/:id/landowner-accept', `/api/v1/prm/deals/${U}/landowner-accept`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/gpi/:id/co-investors/:coId/code', `/api/v1/prm/gpi/${U}/co-investors/${U}/code`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/gpi/:id/co-investors/:coId/accept', `/api/v1/prm/gpi/${U}/co-investors/${U}/accept`, GP_ACTIVE],
+  ['GET', '/api/v1/prm/payments', '/api/v1/prm/payments', GP_ACTIVE],
+  ['GET', '/api/v1/prm/projects', '/api/v1/prm/projects', GP_ACTIVE],
+  ['GET', '/api/v1/prm/projects/:id', `/api/v1/prm/projects/${U}`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/gpi', '/api/v1/prm/gpi', GP_ACTIVE],
+  ['PATCH', '/api/v1/prm/gpi/:id', `/api/v1/prm/gpi/${U}`, GP_ACTIVE],
+  ['DELETE', '/api/v1/prm/gpi/:id', `/api/v1/prm/gpi/${U}`, GP_ACTIVE],
+  ['PUT', '/api/v1/prm/gpi/:id/co-investors', `/api/v1/prm/gpi/${U}/co-investors`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/gpi/:id/files', `/api/v1/prm/gpi/${U}/files`, GP_ACTIVE],
+  ['DELETE', '/api/v1/prm/gpi/:id/files/:fileId', `/api/v1/prm/gpi/${U}/files/${U}`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/gpi/:id/submit', `/api/v1/prm/gpi/${U}/submit`, GP_ACTIVE],
+  ['POST', '/api/v1/prm/admin/deals/:id/final-decision', `/api/v1/prm/admin/deals/${U}/final-decision`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/withdraw-go-ahead', `/api/v1/prm/admin/deals/${U}/withdraw-go-ahead`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/appointments', `/api/v1/prm/admin/deals/${U}/appointments`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/advance', `/api/v1/prm/admin/deals/${U}/advance`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/milestones', `/api/v1/prm/admin/deals/${U}/milestones`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/close', `/api/v1/prm/admin/deals/${U}/close`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/payout', `/api/v1/prm/admin/deals/${U}/payout`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/stage-payments', `/api/v1/prm/admin/deals/${U}/stage-payments`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/appointments/:apptId/cancel', `/api/v1/prm/admin/deals/${U}/appointments/${U}/cancel`, ADMIN],
+  ['PUT', '/api/v1/prm/admin/deals/:id/schedule', `/api/v1/prm/admin/deals/${U}/schedule`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/returns/:returnId/paid', `/api/v1/prm/admin/deals/${U}/returns/${U}/paid`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/stage-mark', `/api/v1/prm/admin/deals/${U}/stage-mark`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/accepted-price', `/api/v1/prm/admin/deals/${U}/accepted-price`, ADMIN],
+  ['POST', '/api/v1/prm/admin/deals/:id/coordinate', `/api/v1/prm/admin/deals/${U}/coordinate`, ['ADMIN', 'BDM']],
+  ['POST', '/api/v1/prm/admin/partners/:partnerId/death', `/api/v1/prm/admin/partners/${U}/death`, ADMIN],
+  ['GET', '/api/v1/prm/admin/projects', '/api/v1/prm/admin/projects', [...ADMIN, ...LEADERS]],
+  ['GET', '/api/v1/prm/admin/projects/:id', `/api/v1/prm/admin/projects/${U}`, [...ADMIN, ...LEADERS]],
+  ['POST', '/api/v1/prm/admin/projects', '/api/v1/prm/admin/projects', ADMIN],
+  ['PATCH', '/api/v1/prm/admin/projects/:id', `/api/v1/prm/admin/projects/${U}`, ADMIN],
+  ['POST', '/api/v1/prm/admin/projects/:id/status', `/api/v1/prm/admin/projects/${U}/status`, ADMIN],
+  ['PUT', '/api/v1/prm/admin/projects/:id/schedule', `/api/v1/prm/admin/projects/${U}/schedule`, ADMIN],
+  ['POST', '/api/v1/prm/admin/projects/:id/files', `/api/v1/prm/admin/projects/${U}/files`, ADMIN],
+  ['DELETE', '/api/v1/prm/admin/projects/:id/files/:fileId', `/api/v1/prm/admin/projects/${U}/files/${U}`, ADMIN],
+  ['GET', '/api/v1/prm/admin/reports', '/api/v1/prm/admin/reports', ADMIN],
   ['GET', '/api/v1/admin/dashboard', '/api/v1/admin/dashboard', ADMIN],
   ['GET', '/api/v1/admin/reports', '/api/v1/admin/reports', ADMIN],
   ['GET', '/api/v1/admin/reports/:key', '/api/v1/admin/reports/bookings?from=2099-01-01&to=2099-01-02', ADMIN],
@@ -133,7 +208,7 @@ const BASE: Array<[string, string, string, Role[]]> = [
  * Sub Admin (0046–0047): every Admin address EXCEPT staff management, settings/holidays/notification templates, and the
  * audit log / notification log / system health. An MD with Sub Admin access gets the MD addresses plus those.
  */
-const ADMIN_ONLY = /^\/api\/v1\/admin\/(staff|settings|holidays|notifications|notification-templates|audit|system)(\/|$)/;
+const ADMIN_ONLY = /^\/api\/v1\/(admin\/(staff|settings|holidays|notifications|notification-templates|audit|system)|prm\/settings)(\/|$)/; // PRM settings: Admin only
 const MATRIX: Array<[string, string, string, Role[]]> = BASE.map(([m, p, u, allowed]) => {
   const sub = allowed.includes('ADMIN') && !ADMIN_ONLY.test(p);
   const roles = new Set<Role>(allowed.filter((r) => r !== 'SUB_ADMIN' && r !== 'MD_SUB'));
@@ -169,7 +244,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(99);
+    expect(routes).toHaveLength(171); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate
   });
 
   const results: string[] = [];

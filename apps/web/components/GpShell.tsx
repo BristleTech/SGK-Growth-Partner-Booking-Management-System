@@ -5,26 +5,33 @@ import { usePathname, useRouter } from 'next/navigation';
 import { api } from '../lib/api';
 import { NotificationBell } from './Notifications';
 import { PartnerMe } from '../lib/me';
+import { meCache } from '../lib/me-cache';
+import { PageLoading } from './PageLoading';
 
-/** V0.5 Growth Partner layout (Dashboard, My bookings, Profile). Booking is for ACTIVE partners only. */
+/** V0.5 Growth Partner layout (Dashboard, My bookings, Projects, Profile). Booking and Projects are for ACTIVE partners only. */
 export function GpShell({ children }: { children: (me: PartnerMe) => ReactNode }) {
   const router = useRouter();
   const path = usePathname() ?? '';
-  const [me, setMe] = useState<PartnerMe | null>(null);
+  const [me, setMe] = useState<PartnerMe | null>(() => meCache.partner<PartnerMe>());
 
   useEffect(() => {
     api<PartnerMe>('/growth-partners/me')
-      .then((m) => (m.status === 'ACTIVE' ? setMe(m) : router.replace('/account')))
-      .catch(() => router.replace('/login'));
+      .then((m) => {
+        if (m.status !== 'ACTIVE') { meCache.clear(); return router.replace('/account'); }
+        meCache.setPartner(m);
+        setMe(m);
+      })
+      .catch(() => { meCache.clear(); router.replace('/login'); });
   }, [router]);
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    meCache.clear();
     router.push('/login');
   }
 
-  if (!me) return null;
-  const nav: Array<[string, string]> = [['/dashboard', 'Dashboard'], ['/bookings', 'My bookings'], ['/profile', 'Profile']];
+  if (!me) return <PageLoading full />;
+  const nav: Array<[string, string]> = [['/dashboard', 'Dashboard'], ['/bookings', 'My bookings'], ['/projects', 'Projects'], ['/profile', 'Profile']];
   return (
     <div className="gp">
       <header className="gp-bar">

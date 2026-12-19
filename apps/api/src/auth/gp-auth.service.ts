@@ -49,6 +49,10 @@ export class GpAuthService {
       await this.audit.record({ ...base, actorType: 'PUBLIC', action: 'LOGIN_FAILED', entityType: 'otp_challenge', entityId: ok.challengeId, metadata: { channel: 'GP_OTP', reason: 'NO_PARTNER' } });
       throw new ApiError('OTP_INVALID');
     }
+    if (p.status === 'DEACTIVATED') {
+      await this.audit.record({ ...base, actorType: 'GROWTH_PARTNER', actorId: p.id, action: 'LOGIN_FAILED', entityType: 'growth_partner', entityId: p.id, metadata: { channel: 'GP_OTP', reason: 'ACCOUNT_DEACTIVATED' } });
+      throw new ApiError('GP_DEACTIVATED');
+    }
     const session = await this.sessions.create('GROWTH_PARTNER', p.id, meta);
     await this.audit.record({
       ...base, actorType: 'GROWTH_PARTNER', actorId: p.id, action: 'LOGIN_SUCCEEDED', entityType: 'growth_partner', entityId: p.id,

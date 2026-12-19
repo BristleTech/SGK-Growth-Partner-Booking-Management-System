@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { BackIcon } from '../../components/BackLink';
 import Link from 'next/link';
 import { AuthCard } from '../../components/AuthCard';
 import { POLICY, POLICY_UPDATED } from '../../lib/privacy-policy';
@@ -32,7 +33,7 @@ export default function Privacy() {
             {s.after?.map((p) => <p key={p}>{p}</p>)}
           </section>
         ))}
-        <p><Link className="link" href="/">Back to SGK Growth Partner Platform</Link></p>
+        <p><Link className="link" href="/"><BackIcon />Back to SGK Growth Partner Platform</Link></p>
       </article>
     </AuthCard>
   );

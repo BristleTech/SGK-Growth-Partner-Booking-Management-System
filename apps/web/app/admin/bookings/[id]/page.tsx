@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../../components/PageLoading';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -65,7 +66,7 @@ function Detail({ can }: { can: (p: string) => boolean }) {
     setModal('confirm');
   }
 
-  if (!b) return null;
+  if (!b) return <PageLoading />;
   const leader = LEADER_NAME[b.decisionMaker];
   const direct = b.decisionMaker === 'NONE';
   const line = `${b.partner.name} · ${b.cabin.name} · ${longDate(b.date)} · ${clock12(b.slot.start)}–${clock12(b.slot.end)}`;
