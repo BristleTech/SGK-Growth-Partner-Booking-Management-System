@@ -2,7 +2,9 @@
  * Permanently deletes Growth Partners (named by GP ID) and everything that belongs to them: KYC documents and their
  * encrypted files, registration details, sessions, bookings with all their parts (guests on the booking, resources /
  * holds, decisions, references, special requirements, QR passes, check-ins, outcomes), notifications, and guest
- * records used only by those bookings. Meant for removing test / dummy partners from a live system.
+ * records used only by those bookings, and their GP PRM work (land deals / investments with every part, their uploaded
+ * files, bank, nominee and WhatsApp preference, and an investment project published from their own land deal when no
+ * other partner has invested in it). Meant for removing test / dummy partners from a live system.
  *
  * Kept on purpose: platform.audit_events (immutable by design — a trigger refuses deletes). One PARTNER_DELETED
  * event per partner is added so the removal itself is on record (GP ID only, no name or mobile).
@@ -69,9 +71,37 @@ export async function deletePartners(
     const kycKeys = (await client.query<{ storage_key: string }>(
       `SELECT storage_key FROM partner.kyc_documents WHERE growth_partner_id = ANY($1)`, [P])).rows.map((r) => r.storage_key);
 
-    const N = `SELECT id FROM platform.notifications WHERE partner_id = ANY($1) OR booking_id = ANY($2)`;
-    await del('notification attempts', `DELETE FROM platform.notification_attempts WHERE notification_id IN (${N})`, [P, B]);
-    await del('notifications', `DELETE FROM platform.notifications WHERE partner_id = ANY($1) OR booking_id = ANY($2)`, [P, B]);
+    // GP PRM (Layer 2): the partners' deals, and investment projects published from their own land deals.
+    const D = (await client.query<{ id: string }>(`SELECT id FROM prm.deals WHERE growth_partner_id = ANY($1)`, [P])).rows.map((r) => r.id);
+    const PJ = (await client.query<{ id: string }>(`SELECT id FROM prm.projects WHERE source_deal_id = ANY($1)`, [D])).rows.map((r) => r.id);
+    const othersInvested = await client.query(
+      `SELECT DISTINCT d.deal_code FROM prm.gpi_details g JOIN prm.deals d ON d.id = g.deal_id
+        WHERE g.project_id = ANY($1) AND NOT (g.deal_id = ANY($2))`, [PJ, D]);
+    if (othersInvested.rowCount) {
+      throw new Error(`Other partners invested in a project published from these partners' land deal (${othersInvested.rows.map((r) => r.deal_code).join(', ')}) — nothing was deleted`);
+    }
+    const prmKeys = (await client.query<{ storage_key: string }>(
+      `SELECT storage_key FROM prm.files WHERE growth_partner_id = ANY($1) OR deal_id = ANY($2) OR project_id = ANY($3)`, [P, D, PJ]))
+      .rows.map((r) => r.storage_key);
+
+    const N = `SELECT id FROM platform.notifications WHERE partner_id = ANY($1) OR booking_id = ANY($2) OR prm_deal_id = ANY($3)`;
+    await del('notification attempts', `DELETE FROM platform.notification_attempts WHERE notification_id IN (${N})`, [P, B, D]);
+    await del('notifications', `DELETE FROM platform.notifications WHERE partner_id = ANY($1) OR booking_id = ANY($2) OR prm_deal_id = ANY($3)`, [P, B, D]);
+    // Rows that point at PRM files go first, then the files, then the projects and the deals (the rest cascades).
+    await del('PRM payments', `DELETE FROM prm.money_events WHERE deal_id = ANY($1)`, [D]);
+    await del('PRM milestones', `DELETE FROM prm.milestones WHERE deal_id = ANY($1)`, [D]);
+    await del('PRM commissions', `DELETE FROM prm.commissions WHERE deal_id = ANY($1)`, [D]);
+    await del('PRM office visits', `DELETE FROM prm.appointments WHERE deal_id = ANY($1)`, [D]);
+    await del('PRM deal history', `DELETE FROM prm.deal_events WHERE deal_id = ANY($1)`, [D]);
+    await del('PRM KYC checks', `DELETE FROM prm.kyc_checks WHERE deal_id = ANY($1)`, [D]);
+    await del('PRM stage marks', `DELETE FROM prm.stage_marks WHERE deal_id = ANY($1)`, [D]);
+    await del('PRM investment details', `DELETE FROM prm.gpi_details WHERE deal_id = ANY($1)`, [D]);
+    await del('PRM nominee', `DELETE FROM prm.partner_nominee WHERE growth_partner_id = ANY($1)`, [P]);
+    await del('PRM bank details', `DELETE FROM prm.partner_bank WHERE growth_partner_id = ANY($1)`, [P]);
+    await del('PRM preferences', `DELETE FROM prm.partner_preferences WHERE growth_partner_id = ANY($1)`, [P]);
+    await del('PRM files', `DELETE FROM prm.files WHERE growth_partner_id = ANY($1) OR deal_id = ANY($2) OR project_id = ANY($3)`, [P, D, PJ]);
+    await del('PRM investment projects', `DELETE FROM prm.projects WHERE id = ANY($1)`, [PJ]);
+    await del('PRM deals', `DELETE FROM prm.deals WHERE id = ANY($1)`, [D]);
     await del('QR passes', `DELETE FROM booking.qr_passes WHERE booking_id = ANY($1)`, [B]);
     await del('check-ins', `DELETE FROM booking.check_ins WHERE booking_id = ANY($1)`, [B]);
     await del('meeting outcomes', `DELETE FROM booking.meeting_outcomes WHERE booking_id = ANY($1)`, [B]);
@@ -110,7 +140,7 @@ export async function deletePartners(
     }
 
     await client.query(opts.confirm ? 'COMMIT' : 'ROLLBACK');
-    const fileKeys = [...partners.map((p) => p.profile_image_key), ...kycKeys].filter((k) => k && !k.startsWith('test/'));
+    const fileKeys = [...partners.map((p) => p.profile_image_key), ...kycKeys, ...prmKeys].filter((k) => k && !k.startsWith('test/'));
     return { partners: partners.map((p) => ({ id: p.id, gpId: p.gp_id })), counts, fileKeys, numberingReset, committed: opts.confirm };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => undefined);
