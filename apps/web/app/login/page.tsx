@@ -1,4 +1,5 @@
 'use client';
+import { meCache } from '../../lib/me-cache';
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -32,6 +33,7 @@ export default function PartnerLogin() {
     try {
       const r = await api<OtpRequest>('/auth/gp/request-otp', { method: 'POST', body: { mobile: m } });
       sessionStorage.setItem('sgk_otp', JSON.stringify({ ...r, mobile: m }));
+      meCache.clear();
       router.push('/login/otp');
     } catch (err) {
       setError(err instanceof ApiCallError ? err.message : 'Something went wrong. Try again.');

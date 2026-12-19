@@ -35,6 +35,20 @@ export class AdminPartnersController {
     return this.partners.activate(id, body ?? {}, auth, meta);
   }
 
+  @Post(':id/deactivate')
+  @HttpCode(200)
+  @RequirePermissions('partner.activate')
+  deactivate(@Param('id') id: string, @Body() body: Record<string, unknown>, @Auth() auth: StaffContext, @Meta() meta: RequestMeta) {
+    return this.partners.deactivate(id, body ?? {}, auth, meta);
+  }
+
+  @Post(':id/reactivate')
+  @HttpCode(200)
+  @RequirePermissions('partner.activate')
+  reactivate(@Param('id') id: string, @Body() body: Record<string, unknown>, @Auth() auth: StaffContext, @Meta() meta: RequestMeta) {
+    return this.partners.reactivate(id, body ?? {}, auth, meta);
+  }
+
   @Post(':id/reject')
   @HttpCode(200)
   @RequirePermissions('partner.reject')

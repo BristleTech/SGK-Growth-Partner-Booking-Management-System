@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../components/PageLoading';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
@@ -36,7 +37,7 @@ export default function Profile() {
     }
   }
 
-  if (!me) return null;
+  if (!me) return <PageLoading />;
   const val = (v: string | null) => v || <span className="help">Not added yet</span>;
   const dl = (label: string, value: React.ReactNode) => (
     <div><dt>{label}</dt><dd>{value}</dd></div>

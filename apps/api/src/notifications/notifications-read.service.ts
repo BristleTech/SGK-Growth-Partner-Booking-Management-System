@@ -48,8 +48,9 @@ export class NotificationsReadService {
     const n = (await this.pool.query(
       `UPDATE platform.notifications SET read_at = coalesce(read_at, $4)
         WHERE id = $1 AND recipient_type = $2 AND recipient_id = $3 AND channel = 'IN_APP' AND status = 'SENT'
-        RETURNING event_type, booking_id, partner_id`, [id, me.type, me.id, this.clock.now()])).rows[0];
+        RETURNING event_type, booking_id, partner_id, prm_deal_id`, [id, me.type, me.id, this.clock.now()])).rows[0];
     if (!n) throw new ApiError('NOT_FOUND');
+    if (n.prm_deal_id) return { to: a.actorType === 'GROWTH_PARTNER' ? `/projects/deal/${n.prm_deal_id}` : `/admin/prm/deals/${n.prm_deal_id}` };
     const registration = REGISTRATION_EVENTS.includes(n.event_type);
     if (a.actorType === 'GROWTH_PARTNER') {
       if (registration || !n.booking_id) return { to: '/account' };

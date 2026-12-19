@@ -13,7 +13,7 @@ interface Row {
 interface ListResult { items: Row[]; total: number; statusCounts: Record<string, number> }
 interface Category { id: number; label: string }
 
-const TABS = ['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED'];
+const TABS = ['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED', 'DEACTIVATED'];
 
 /** V0.5 Admin → Growth Partners: tabs by status, category filter, search by name, mobile or GP ID. */
 function PartnersList() {

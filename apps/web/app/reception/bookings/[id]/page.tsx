@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { AdminShell } from '../../../../components/AdminShell';
@@ -22,7 +23,7 @@ function View({ can }: { can: (p: string) => boolean }) {
     return () => clearInterval(t);
   }, [load]);
   if (missing) return <div className="panel"><h1 className="h1">Booking not found</h1><BackLink fallback="/reception">Back</BackLink></div>;
-  if (!v) return null;
+  if (!v) return <PageLoading />;
   const noShowFrom = new Date(v.noShowFrom).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
   return (
     <>

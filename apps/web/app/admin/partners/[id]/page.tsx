@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -12,6 +13,7 @@ interface Detail {
   id: string; gpId: string | null; fullName: string; mobile: string; email: string; age: number; gender: string;
   categoryLabel: string; categoryOther: string | null; company: string | null; designation: string | null; location: string | null;
   status: string; kycStatus: string; registeredAt: string; activatedAt: string | null; rejectionReason: string | null;
+  deactivatedAt: string | null; deactivationReason: string | null; openWork: string[];
   profileImageUrl: string | null; kycDocuments: Doc[]; registration: Registration | null;
   history: Array<{ at: string; action: string; actorType: string; actorRole: string | null; metadata: Record<string, unknown> }>;
 }
@@ -37,13 +39,15 @@ const HISTORY: Record<string, string> = {
   PARTNER_REJECTED: 'Registration rejected',
   PARTNER_RESUBMITTED: 'Details corrected and resubmitted',
   PROFILE_UPDATED: 'Professional details updated',
+  PARTNER_DEACTIVATED: 'Account deactivated',
+  PARTNER_REACTIVATED: 'Account reactivated',
 };
 
 function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; canActivate: boolean; canReject: boolean }) {
   const { id } = useParams<{ id: string }>();
   const [p, setP] = useState<Detail | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [modal, setModal] = useState<null | 'activate' | 'reject' | { doc: Doc; url: string }>(null);
+  const [modal, setModal] = useState<null | 'activate' | 'reject' | 'deactivate' | 'reactivate' | { doc: Doc; url: string }>(null);
   const [checked, setChecked] = useState(false);
   const [reasons, setReasons] = useState<Reason[]>([]);
   const [reason, setReason] = useState('');
@@ -74,10 +78,16 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
     setModal('reject');
   }
 
-  async function act(kind: 'activate' | 'reject') {
+  async function act(kind: 'activate' | 'reject' | 'deactivate' | 'reactivate') {
     setError(null);
     try {
-      if (kind === 'activate') {
+      if (kind === 'deactivate') {
+        await api(`/admin/growth-partners/${id}/deactivate`, { method: 'POST', body: { reason: note } });
+        setToast('Account deactivated. The partner is signed out and cannot sign in.');
+      } else if (kind === 'reactivate') {
+        await api(`/admin/growth-partners/${id}/reactivate`, { method: 'POST', body: { note } });
+        setToast('Account active again. The partner can sign in.');
+      } else if (kind === 'activate') {
         await api(`/admin/growth-partners/${id}/activate`, { method: 'POST', body: { checked } });
         setToast('Account activated. The partner can now book cabins once booking opens.');
       } else {
@@ -93,7 +103,7 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
   }
 
   if (notFound) return <div className="panel"><h1 className="h1">Growth Partner not found</h1><Link className="link" href="/admin/partners">Growth Partners</Link></div>;
-  if (!p) return null;
+  if (!p) return <PageLoading />;
   const dl = (l: string, v: React.ReactNode) => <div><dt>{l}</dt><dd>{v || <span className="help">Not added yet</span>}</dd></div>;
 
   return (
@@ -187,8 +197,26 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
               </>
             ) : p.status === 'REJECTED' ? (
               <div className="banner banner-error"><b>Rejected:</b> {p.rejectionReason}. The applicant can update and resubmit.</div>
+            ) : p.status === 'DEACTIVATED' ? (
+              <>
+                <div className="banner banner-error"><b>Deactivated</b> {p.deactivatedAt && fmtDate(p.deactivatedAt)}: {p.deactivationReason}. The partner cannot sign in.</div>
+                {canActivate && <button className="btn btn-outline" onClick={() => { setError(null); setNote(''); setModal('reactivate'); }}>Reactivate account</button>}
+              </>
             ) : (
-              <div className="banner banner-info">Active since {p.activatedAt && fmtDate(p.activatedAt)}.</div>
+              <>
+                <div className="banner banner-info">Active since {p.activatedAt && fmtDate(p.activatedAt)}.</div>
+                {canActivate && (p.openWork.length === 0 ? (
+                  <button className="btn btn-ghost" style={{ color: '#C40D0D' }} onClick={() => { setError(null); setNote(''); setModal('deactivate'); }}>Deactivate account</button>
+                ) : (
+                  <div className="deact-wait">
+                    <button className="btn btn-ghost" disabled aria-describedby="deact-why">Deactivate account</button>
+                    <div id="deact-why" className="help">
+                      Available once everything is finished:
+                      <ul>{p.openWork.map((w) => <li key={w}>{w}</li>)}</ul>
+                    </div>
+                  </div>
+                ))}
+              </>
             )}
           </section>
           <section className="panel">
@@ -199,7 +227,7 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
                   <time>{fmtDate(h.at)} · {h.actorType === 'STAFF' ? h.actorRole ?? 'Staff' : 'Growth Partner'}</time>
                   {HISTORY[h.action] ?? h.action}
                   {typeof h.metadata?.documentType === 'string' && ` · ${KYC_DOC_LABEL[h.metadata.documentType] ?? ''}`}
-                  {h.action === 'PARTNER_REJECTED' && typeof h.metadata?.reason === 'string' && ` · ${h.metadata.reason}`}
+                  {(h.action === 'PARTNER_REJECTED' || h.action === 'PARTNER_DEACTIVATED') && typeof h.metadata?.reason === 'string' && ` · ${h.metadata.reason}`}
                 </li>
               ))}
             </ul>
@@ -248,6 +276,34 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
             <div className="row">
               <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancel</button>
               <button className="btn btn-danger" onClick={() => act('reject')}>Reject registration</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(modal === 'deactivate' || modal === 'reactivate') && (
+        <div className="modal-back" role="dialog" aria-modal="true" aria-labelledby="d-title">
+          <div className="modal">
+            <h2 id="d-title" className="section-title">{modal === 'deactivate' ? 'Deactivate this Growth Partner?' : 'Reactivate this Growth Partner?'}</h2>
+            <p className="body-sm">{p.fullName}{p.gpId ? ` · ${p.gpId}` : ''}</p>
+            {modal === 'deactivate' ? (
+              <>
+                <ul className="checks">
+                  <li className="is-ok"><span>✓ No cabin booking open</span></li>
+                  <li className="is-ok"><span>✓ Every PRM project closed and commission paid</span></li>
+                  <li className="is-ok"><span>✓ Every investment return paid</span></li>
+                </ul>
+                <p className="body-sm">The partner is signed out at once and cannot sign in, book a cabin or send a project. Their records stay. You can reactivate later.</p>
+                <label className="label" htmlFor="d-note">Reason (required, kept in the history)</label>
+              </>
+            ) : <label className="label" htmlFor="d-note">Note (optional)</label>}
+            <textarea id="d-note" className="input" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder={modal === 'deactivate' ? 'e.g. Partner asked to close the account' : ''} />
+            {error && <span className="error" role="alert">{error}</span>}
+            <div className="row">
+              <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancel</button>
+              {modal === 'deactivate'
+                ? <button className="btn btn-danger" disabled={!note.trim()} onClick={() => act('deactivate')}>Deactivate account</button>
+                : <button className="btn btn-primary" onClick={() => act('reactivate')}>Reactivate account</button>}
             </div>
           </div>
         </div>

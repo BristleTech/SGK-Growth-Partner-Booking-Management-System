@@ -13,7 +13,7 @@ export interface PartnerMe {
   company: string | null;
   designation: string | null;
   location: string | null;
-  status: 'PENDING_ACTIVATION' | 'ACTIVE' | 'REJECTED';
+  status: 'PENDING_ACTIVATION' | 'ACTIVE' | 'REJECTED' | 'DEACTIVATED';
   kycStatus: string;
   kycDocumentCount: number;
   kycDocuments: Array<{ documentType: string; status: string }>;

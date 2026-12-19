@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -46,7 +47,7 @@ function Detail() {
   }
 
   if (missing) return <div className="panel"><h1 className="h1">Booking not found</h1><Link className="link" href="/bookings">My bookings</Link></div>;
-  if (!b) return null;
+  if (!b) return <PageLoading />;
   const confirmed = b.status === 'CONFIRMED';
   const line = `${b.cabin.name} · ${longDate(b.date)} · ${clock12(b.slot.start)}–${clock12(b.slot.end)}`;
   const dl = (l: string, v: React.ReactNode) => <div><dt>{l}</dt><dd>{v}</dd></div>;

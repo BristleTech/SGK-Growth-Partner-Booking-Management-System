@@ -9,7 +9,7 @@ import { api, ApiCallError } from '../../../../lib/api';
 import { LEADER_NAME } from '../../../../lib/booking';
 import { Details, detailsBody, emptyDetails } from '../../../../lib/ops';
 import { clock12, longDate } from '../../../../lib/time';
-import { BackLink } from '../../../../components/BackLink';
+import { BackIcon, BackLink } from '../../../../components/BackLink';
 
 interface Partner { id: string; gpId: string; fullName: string; mobile: string; categoryLabel: string; categoryOther: string | null; status: string }
 const STEPS = ['Partner', 'Date', 'Cabin', 'Slot', 'Meeting details', 'Review'];
@@ -125,7 +125,7 @@ function NewManual() {
             <>
               <div className="banner banner-info hold" role="status"><span>Slot held for this request.</span><b aria-label="Time left">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</b></div>
               <button className="btn btn-primary" disabled={busy} onClick={create}>Create booking request</button>
-              <button className="btn btn-ghost btn-sm" onClick={release}>Back to edit</button>
+              <button className="btn btn-ghost btn-sm" onClick={release}><BackIcon />Back to edit</button>
             </>
           ) : (
             <>

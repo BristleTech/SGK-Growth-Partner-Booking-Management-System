@@ -109,4 +109,80 @@ export class JobsService {
     if (n) this.logger.log(`expired ${n} unanswered suggested slot(s)`);
     return n;
   }
+
+  /**
+   * prm-reminders (GP PRM): (1) a go-ahead not confirmed by the partner gets a reminder on each day set in PRM settings
+   * (prm_go_ahead_reminder_days, 7 and 14 by default); nothing is withdrawn automatically. (2) A committed payment stage
+   * still unpaid after its end date is marked Overdue and the Accounts team is told once. Safe to repeat.
+   */
+  async prmReminders(): Promise<{ goAhead: number; overdue: number }> {
+    const now = this.clock.now();
+    const days = (await this.pool.query(`SELECT value FROM platform.system_settings WHERE key = 'prm_go_ahead_reminder_days'`)).rows[0]?.value;
+    const steps: number[] = Array.isArray(days) ? days.map(Number).filter((n) => n > 0).sort((a, b) => a - b) : [];
+    let goAhead = 0;
+    if (steps.length) {
+      const { rows } = await this.pool.query<{ id: string; go_ahead_at: Date; go_ahead_reminders: number }>(
+        `SELECT id, go_ahead_at, go_ahead_reminders FROM prm.deals WHERE status = 'GO_AHEAD_SENT' AND go_ahead_at IS NOT NULL AND go_ahead_reminders < $1`,
+        [steps.length],
+      );
+      for (const d of rows) {
+        const waited = Math.floor((now.getTime() - d.go_ahead_at.getTime()) / 86_400_000);
+        const due = steps.filter((n) => waited >= n).length; // reminders that should have gone by now
+        if (due <= d.go_ahead_reminders) continue;
+        await this.inTx(async (c) => {
+          const upd = await c.query(
+            `UPDATE prm.deals SET go_ahead_reminders = $2 WHERE id = $1 AND status = 'GO_AHEAD_SENT' AND go_ahead_reminders = $3 RETURNING id`,
+            [d.id, due, d.go_ahead_reminders],
+          );
+          if (!upd.rowCount) return;
+          await this.audit.record({
+            category: 'BUSINESS', actorType: 'SYSTEM_JOB', action: 'PRM_GO_AHEAD_REMINDER', entityType: 'prm_deal', entityId: d.id,
+            after: { reminder: due, daysWaiting: waited },
+            metadata: { notice: `SGK sent the go-ahead ${waited} days ago and is waiting for your confirmation. Open the project and tap Confirm.` },
+          }, c);
+          goAhead++;
+        });
+      }
+    }
+    const today = new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    const late = (await this.pool.query<{ deal_id: string; stage_no: number; end_date: string; amount: string }>(
+      `SELECT s.deal_id, s.stage_no, s.end_date::text AS end_date, s.amount FROM prm.investment_stages s JOIN prm.deals d ON d.id = s.deal_id
+        WHERE s.committed AND s.overdue_notified_at IS NULL AND s.end_date < $1::date
+          AND d.status IN ('GO_AHEAD_SENT', 'PARTNER_CONFIRMED', 'ADVANCE_DONE', 'AGREEMENT_DONE', 'CLOSED', 'COMMISSION_PAID')
+          AND NOT EXISTS (SELECT 1 FROM prm.money_events m WHERE m.deal_id = s.deal_id AND m.kind = 'STAGE_PAYMENT' AND m.stage_no = s.stage_no AND m.status = 'SUCCESS')`,
+      [today],
+    )).rows;
+    let overdue = 0;
+    for (const s of late) {
+      await this.inTx(async (c) => {
+        const upd = await c.query(
+          'UPDATE prm.investment_stages SET overdue_notified_at = $3 WHERE deal_id = $1 AND stage_no = $2 AND overdue_notified_at IS NULL RETURNING deal_id',
+          [s.deal_id, s.stage_no, now],
+        );
+        if (!upd.rowCount) return;
+        await this.audit.record({
+          category: 'BUSINESS', actorType: 'SYSTEM_JOB', action: 'PRM_STAGE_OVERDUE', entityType: 'prm_deal', entityId: s.deal_id,
+          after: { stageNo: s.stage_no, endDate: s.end_date, amount: Number(s.amount) },
+          metadata: { notice: `Stage ${s.stage_no} payment (₹${Number(s.amount).toLocaleString('en-IN')}) was due by ${s.end_date} and is not marked received.` },
+        }, c);
+        overdue++;
+      });
+    }
+    if (goAhead || overdue) this.logger.log(`PRM reminders: ${goAhead} go-ahead, ${overdue} overdue stage(s)`);
+    return { goAhead, overdue };
+  }
+
+  private async inTx(fn: (c: import('pg').PoolClient) => Promise<void>): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await fn(client);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
 }

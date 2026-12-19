@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../../../components/PageLoading';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -66,7 +67,7 @@ function Edit() {
     } finally { setBusy(false); }
   }
 
-  if (!b || !d) return null;
+  if (!b || !d) return <PageLoading />;
   return (
     <>
       <BackLink fallback={`/admin/bookings/${id}`}>Back</BackLink>
