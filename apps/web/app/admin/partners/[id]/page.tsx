@@ -9,7 +9,7 @@ import { BackLink } from '../../../../components/BackLink';
 
 interface Doc { id: string; documentType: string; originalFilename: string; mimeType: string; sizeBytes: number; status: string; uploadedAt: string }
 interface Detail {
-  id: string; gpId: string | null; fullName: string; mobile: string; email: string; age: number; gender: string;
+  id: string; gpId: string | null; nextGpNumber: number | null; fullName: string; mobile: string; email: string; age: number; gender: string;
   categoryLabel: string; categoryOther: string | null; company: string | null; designation: string | null; location: string | null;
   status: string; kycStatus: string; registeredAt: string; activatedAt: string | null; rejectionReason: string | null;
   profileImageUrl: string | null; kycDocuments: Doc[]; registration: Registration | null;
@@ -45,6 +45,7 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
   const [notFound, setNotFound] = useState(false);
   const [modal, setModal] = useState<null | 'activate' | 'reject' | { doc: Doc; url: string }>(null);
   const [checked, setChecked] = useState(false);
+  const [gpNumber, setGpNumber] = useState('');
   const [reasons, setReasons] = useState<Reason[]>([]);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
@@ -78,7 +79,7 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
     setError(null);
     try {
       if (kind === 'activate') {
-        await api(`/admin/growth-partners/${id}/activate`, { method: 'POST', body: { checked } });
+        await api(`/admin/growth-partners/${id}/activate`, { method: 'POST', body: { checked, gpNumber: gpNumber.trim() || undefined } });
         setToast('Account activated. The partner can now book cabins once booking opens.');
       } else {
         await api(`/admin/growth-partners/${id}/reject`, { method: 'POST', body: { reasonCode: reason, note } });
@@ -183,7 +184,7 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
           <section className="panel">
             {p.status === 'PENDING_ACTIVATION' ? (
               <>
-                {canActivate && <button className="btn btn-primary" onClick={() => { setError(null); setChecked(false); setModal('activate'); }}>Activate account</button>}
+                {canActivate && <button className="btn btn-primary" onClick={() => { setError(null); setChecked(false); setGpNumber(p.nextGpNumber ? String(p.nextGpNumber) : ''); setModal('activate'); }}>Activate account</button>}
                 {canReject && <button className="btn btn-ghost" style={{ color: '#C40D0D' }} onClick={openReject}>Reject registration</button>}
               </>
             ) : p.status === 'REJECTED' ? (
@@ -218,6 +219,15 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
               <li><b>Profile picture</b><small>{p.profileImageUrl ? 'On file' : 'Missing'}</small></li>
               <li><b>KYC · {p.kycDocuments.length} documents</b><small>{p.kycDocuments.map((d) => KYC_DOC_LABEL[d.documentType]).join(', ')}</small></li>
             </ul>
+            <div className="field">
+              <label className="label" htmlFor="gp-number">GP ID number</label>
+              <input id="gp-number" className="input" inputMode="numeric" maxLength={6} value={gpNumber}
+                onChange={(e) => setGpNumber(e.target.value.replace(/\D/g, ''))} />
+              <span className="help">
+                {gpNumber ? `This partner becomes SGP-GP-${gpNumber.padStart(6, '0')}.` : 'Left empty, the next free number is used.'}
+                {' '}Change it to give this partner a particular number; a number already in use is refused.
+              </span>
+            </div>
             <label className="check">
               <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
               <span>I have checked the profile picture and identity documents</span>

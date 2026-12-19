@@ -112,6 +112,27 @@ describe('Phase 3 — Admin review, KYC viewing, activation and rejection', () =
     expect(audit.rows[0].after_state.gpId).toBe(r1.body.gpId);
   });
 
+  it('lets the Admin choose the GP ID number; a used number is refused and the automatic line skips chosen ones', async () => {
+    const a = await register(app);
+    const b = await register(app);
+    const c = await register(app);
+    const detail = await as(admin).get(`/api/v1/admin/growth-partners/${a.res.body.partner.id}`);
+    const next = detail.body.nextGpNumber as number;
+    expect(next).toBeGreaterThan(0);
+    // Admin gives partner A the number that is next in line, and partner B the one after it.
+    expect((await as(admin).post(`/api/v1/admin/growth-partners/${a.res.body.partner.id}/activate`, { checked: true, gpNumber: String(next) })).body.gpId)
+      .toBe(`SGP-GP-${String(next).padStart(6, '0')}`);
+    expect((await as(admin).post(`/api/v1/admin/growth-partners/${b.res.body.partner.id}/activate`, { checked: true, gpNumber: next })).body.error.code)
+      .toBe('GP_NUMBER_TAKEN');
+    expect((await as(admin).post(`/api/v1/admin/growth-partners/${b.res.body.partner.id}/activate`, { checked: true, gpNumber: '0' })).body.error.code)
+      .toBe('VALIDATION_FAILED');
+    expect((await as(admin).post(`/api/v1/admin/growth-partners/${b.res.body.partner.id}/activate`, { checked: true, gpNumber: next + 1 })).body.gpId)
+      .toBe(`SGP-GP-${String(next + 1).padStart(6, '0')}`);
+    // Left empty: the automatic line passes over both chosen numbers.
+    const auto = await as(admin).post(`/api/v1/admin/growth-partners/${c.res.body.partner.id}/activate`, { checked: true });
+    expect(Number(auto.body.gpId.slice(7))).toBeGreaterThan(next + 1);
+  });
+
   it('gives exactly one GP ID when two Admins activate at the same moment', async () => {
     const { res } = await register(app);
     const id = res.body.partner.id;
