@@ -18,11 +18,11 @@ const TEST_MODE = process.env.NEXT_PUBLIC_OTP_TEST_MODE !== 'false';
 /** Text fields of the form, by the names the API uses. */
 const TEXT_FIELDS = [
   'fullName', 'fatherName', 'dateOfBirth', 'mobile', 'altMobile', 'email', 'gender', 'categoryId', 'categoryOther', 'address', 'city', 'district',
-  'state', 'pinCode', 'linkedin', 'website', 'qualification', 'organisation', 'designation', 'industry', 'experience', 'panNumber',
+  'state', 'pinCode', 'linkedin', 'website', 'qualification', 'organisation', 'designation', 'industry', 'experience', 'reference', 'panNumber',
   'aadhaarLast4', 'nomineeName', 'nomineeRelation', 'nomineeMobile',
 ] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
-const OPTIONAL: TextField[] = ['altMobile', 'linkedin', 'website', 'categoryOther'];
+const OPTIONAL: TextField[] = ['altMobile', 'linkedin', 'website', 'categoryOther', 'reference'];
 const FILES = ['profileImage', 'kyc_PAN', 'kyc_AADHAAR', 'kyc_BANK_PROOF', 'kyc_SIGNATURE'] as const;
 type FileField = (typeof FILES)[number];
 type Tick = keyof typeof DECLARATIONS;
@@ -412,7 +412,8 @@ export default function Register() {
               {input('organisation', 'Organisation or business name', { extra: { maxLength: 120 } })}
               {input('designation', 'Designation', { extra: { maxLength: 120 } })}
               {input('industry', 'Industry', { extra: { maxLength: 120 } })}
-              {input('experience', 'Total professional experience', { full: true, extra: { maxLength: 120 } })}
+              {input('experience', 'Total professional experience', { extra: { maxLength: 120 } })}
+              {input('reference', 'Referred by', { extra: { maxLength: 120 } })}
               {group('Identity documents (KYC)', 'Upload self-attested copies. PDF, JPG or PNG, up to 5 MB each.')}
               {upload('kyc_PAN', 'PAN card', ['panNumber', 'PAN number', { maxLength: 10 }])}
               {upload('kyc_AADHAAR', 'Aadhaar card', ['aadhaarLast4', 'Aadhaar: last 4 digits', { maxLength: 4, inputMode: 'numeric' }])}

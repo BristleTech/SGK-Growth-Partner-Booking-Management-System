@@ -19,7 +19,7 @@ interface Reason { code: string; label: string }
 /** Registration form V2 details (partners registered from Dec 2026). */
 interface Registration {
   fatherName: string; dateOfBirth: string; altMobile: string | null; address: string; city: string; district: string; state: string; pinCode: string;
-  linkedin: string | null; website: string | null; qualification: string; organisation: string; designation: string; industry: string; experience: string;
+  linkedin: string | null; website: string | null; qualification: string; organisation: string; designation: string; industry: string; experience: string; reference: string | null;
   panNumber: string; aadhaarLast4: string; nomineeName: string; nomineeRelation: string; nomineeMobile: string;
   termsAcceptedAt: string; ndaAcceptedAt: string; bankDeclaredAt: string; declaredAt: string; agreementVersion: string;
 }
@@ -144,6 +144,7 @@ function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; ca
                   {dl('Designation', r.designation)}
                   {dl('Industry', r.industry)}
                   {dl('Experience', r.experience)}
+                  {dl('Referred by', r.reference)}
                   {dl('LinkedIn', r.linkedin)}
                   {dl('Website', r.website)}
                   {dl('PAN number', r.panNumber)}
