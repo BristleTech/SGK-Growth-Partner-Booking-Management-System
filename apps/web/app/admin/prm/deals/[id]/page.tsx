@@ -15,6 +15,8 @@ import {
   DealFile, EVENT_LABEL, FILE_LABEL, KYC_FILE, KYC_LABEL, KycItem, LAND_DOC_LABEL, LEGAL_ITEMS, LEGAL_LABEL, LegalItem, StaffDealFull, mapsLink, unitLabel,
 } from '../../../../../lib/prm-gpl';
 import { fmtDate, fmtSize } from '../../../../../lib/labels';
+import { EXPORTABLE, buildDealExport } from '../../../../../lib/prm-deal-export';
+import { ExportFormat, exportDocument } from '../../../../../lib/report-export';
 
 const KYC_TONE: Record<string, [string, string]> = {
   VERIFIED: ['badge-ok', 'Verified'], REJECTED: ['badge-bad', 'Rejected'], PENDING: ['badge-pending', 'To check'], MISSING: ['badge-neutral', 'Missing'],
@@ -74,7 +76,24 @@ function Decision({ title, options, onSend, note }: {
   );
 }
 
-function DealReview({ permissions }: { permissions: string[] }) {
+/** Export a completed deal (Closed / Commission paid): everything about it in one PDF, Excel or Word file. */
+function ExportDeal({ d, name }: { d: StaffDealFull; name: string }) {
+  const [busy, setBusy] = useState<ExportFormat | null>(null);
+  async function go(f: ExportFormat) {
+    setBusy(f);
+    try { await exportDocument(buildDealExport(d, name), f, `sgk-${d.dealCode.toLowerCase()}`); } finally { setBusy(null); }
+  }
+  return (
+    <div className="prm-deal-export" role="group" aria-label="Export this deal">
+      <span className="help">Export</span>
+      {(['PDF', 'EXCEL', 'WORD'] as const).map((f) => (
+        <button key={f} className="btn btn-outline btn-sm" disabled={!!busy} onClick={() => go(f)}>{busy === f ? 'Preparing…' : f === 'EXCEL' ? 'Excel' : f === 'WORD' ? 'Word' : 'PDF'}</button>
+      ))}
+    </div>
+  );
+}
+
+function DealReview({ permissions, name }: { permissions: string[]; name: string }) {
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<StaffDealFull | null>(null);
   const [missing, setMissing] = useState(false);
@@ -141,7 +160,10 @@ function DealReview({ permissions }: { permissions: string[] }) {
       <PrmStaffTabs permissions={permissions} />
       <BackLink fallback="/admin/prm">Review queue</BackLink>
       <div className="prm-deal-head">
-        <div className="prm-deal-id"><span className="prm-code">{d.dealCode}</span><span className={`badge ${statusTone(d.status)}`}>{d.statusLabel}</span></div>
+        <div className="prm-deal-top">
+          <div className="prm-deal-id"><span className="prm-code">{d.dealCode}</span><span className={`badge ${statusTone(d.status)}`}>{d.statusLabel}</span></div>
+          {EXPORTABLE.includes(d.status) && <ExportDeal d={d} name={name} />}
+        </div>
         <h1 className="h1">{d.title}{gpi ? ` · ${d.partner.name}` : ''}</h1>
         <p className="help">{gpi ? 'Investment (GPI)' : 'Land deal (GPL)'} · sent {d.submittedAt ? when(d.submittedAt) : '—'} · in this step since {fmtDate(d.statusChangedAt)}</p>
       </div>
@@ -343,5 +365,5 @@ function DealReview({ permissions }: { permissions: string[] }) {
 }
 
 export default function Page() {
-  return <AdminShell need="prm.view">{(me) => <DealReview permissions={me.permissions} />}</AdminShell>;
+  return <AdminShell need="prm.view">{(me) => <DealReview permissions={me.permissions} name={me.fullName} />}</AdminShell>;
 }

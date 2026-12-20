@@ -706,16 +706,16 @@ export function InvestmentStaffPanels({ id, inv, canVerify, kycOpen, run, onOpen
           <div key={p.id} className="prm-coinv">
             <b>{p.fullName}</b> {p.acceptedAt ? <span className="badge badge-ok">✓ Accepted {fmtDate(p.acceptedAt)}{p.acceptedAmount ? ` · ${inr(p.acceptedAmount)}` : ''}</span> : <span className="badge badge-pending">Not accepted by email code</span>}
             <span className="help">{p.email ?? 'no email'} · {p.sharePercent}% · {p.relation ?? '—'} · {p.mobile ?? 'no mobile'} · PAN {p.panNumber ?? '—'} · {p.isAdult ? '18+' : 'age not confirmed'} · {p.consent ? 'consent given' : 'no consent'}</span>
-            <ul className="kyc">
+            <ul className="kyc prm-kyc-rows">
               {(['PHOTO', 'AADHAAR', 'PAN'] as const).map((k) => {
                 const f = p.files.find((x) => x.kind === CO_KYC_FILE[k]);
                 const [tone, word] = KYC_TONE[p.kyc[k].status];
                 return (
                   <li key={k}>
-                    <div className="name"><b>{k === 'PHOTO' ? 'Photo' : k === 'PAN' ? 'PAN card' : 'Aadhaar'}</b>{f && <span className="file">{f.name}</span>}{k === 'AADHAAR' && f && <MaskedAadhaar last4={f.aadhaarLast4} />}</div>
+                    <div className="name"><b>{k === 'PHOTO' ? 'Photo' : k === 'PAN' ? 'PAN card' : 'Aadhaar'}</b>{f ? <span className="file" title={f.name}>{f.name}</span> : <span className="file">Not added</span>}{k === 'AADHAAR' && f && <MaskedAadhaar last4={f.aadhaarLast4} />}</div>
+                    <div className="status"><span className={`badge ${tone}`} title={p.kyc[k].note ?? undefined}>{p.kyc[k].status === 'VERIFIED' ? '✓ Verified' : p.kyc[k].status === 'REJECTED' ? '✗ Rejected' : word}</span></div>
                     <div className="actions">
                       <div className="prm-verify">
-                        <span className={`badge ${tone}`} title={p.kyc[k].note ?? undefined}>{p.kyc[k].status === 'VERIFIED' ? '✓ Verified' : p.kyc[k].status === 'REJECTED' ? '✗ Rejected' : word}</span>
                         {f && canVerify && kycOpen && <>
                           <button className={`btn btn-sm ${p.kyc[k].status === 'VERIFIED' ? 'btn-verified' : 'btn-outline'}`} disabled={p.kyc[k].status === 'VERIFIED'} onClick={() => kyc(p.id, k, 'VERIFY')}>{p.kyc[k].status === 'VERIFIED' ? 'Verified' : 'Verify'}</button>
                           <button className={`btn btn-sm ${p.kyc[k].status === 'REJECTED' ? 'btn-rejected' : 'btn-outline'}`} disabled={p.kyc[k].status === 'REJECTED'} onClick={() => { setRejecting({ subject: p.id, item: k }); setNote(''); }}>{p.kyc[k].status === 'REJECTED' ? 'Rejected' : 'Reject'}</button>
@@ -736,13 +736,14 @@ export function InvestmentStaffPanels({ id, inv, canVerify, kycOpen, run, onOpen
             <div className="prm-nominee">
               <b>Nominee</b>
               <span className="help">{p.nominee?.fullName ? `${p.nominee.fullName} · ${p.nominee.relation ?? '—'} · ${p.nominee.mobile ? `+91 ${p.nominee.mobile}` : 'no mobile'}` : 'Not added'}</span>
-              <ul className="kyc">
+              <ul className="kyc prm-kyc-rows">
                 {(['PHOTO', 'AADHAAR', 'PAN'] as const).map((k) => {
                   const f = p.files.find((x) => x.kind === NOMINEE_KYC_FILE[k]);
                   const label = k === 'PHOTO' ? 'Photo' : k === 'PAN' ? 'PAN card' : 'Aadhaar';
                   return (
                     <li key={k}>
-                      <div className="name"><b>{label}</b><span className="file">{f ? f.name : 'Not added'}</span>{k === 'AADHAAR' && f && <MaskedAadhaar last4={f.aadhaarLast4} />}</div>
+                      <div className="name"><b>{label}</b><span className="file" title={f?.name}>{f ? f.name : 'Not added'}</span>{k === 'AADHAAR' && f && <MaskedAadhaar last4={f.aadhaarLast4} />}</div>
+                      <div className="status">{!f && <span className="badge badge-neutral">Missing</span>}</div>
                       <div className="actions">{f && (f.canOpen ? <button className="btn btn-outline btn-sm" onClick={() => onOpen({ id: f.id, name: f.name, label: `${p.fullName}'s nominee: ${label}` })}>Open</button> : <span className="help">Masked</span>)}</div>
                     </li>
                   );

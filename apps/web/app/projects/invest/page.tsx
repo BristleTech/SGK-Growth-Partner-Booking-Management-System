@@ -6,6 +6,7 @@ import { PrmPartnerTabs } from '../../../components/PrmTabs';
 import { BackLink } from '../../../components/BackLink';
 import { FileViewer } from '../../../components/PrmFiles';
 import { PaymentTerms } from '../../../components/PrmClosing';
+import { Roi } from '../../../components/PrmRoi';
 import { api } from '../../../lib/api';
 import { inr, inrShort } from '../../../lib/prm';
 import { LEGAL_LABEL, LegalItem } from '../../../lib/prm-gpl';
@@ -13,7 +14,7 @@ import { errorText, fmtDay } from '../../../lib/prm-closing';
 
 interface ProjectCard { id: string; name: string; location: string; tenureMonths: number; projectValue: number; open: number; percentInvested: number; legalVerified: boolean | null; roi: string | null }
 interface ProjectDetail {
-  id: string; name: string; location: string; latitude: number | null; longitude: number | null; projectValue: number; govtValue: number | null; sizeText: string | null;
+  id: string; name: string; location: string; latitude: number | null; longitude: number | null; projectValue: number; sizeText: string | null;
   description: string | null; tenureMonths: number; paymentTerms: string; open: number;
   stages: Array<{ stageNo: number; percent: number; dueDate: string; endDate: string }>;
   returns: Array<{ id: string; yearNo: number; dueDate: string; kind: 'PERCENT' | 'AMOUNT'; value: number; note: string | null }>;
@@ -77,8 +78,9 @@ function Choose() {
               <div><dt>Project value</dt><dd>{inr(sel.projectValue)}</dd></div>
               <div><dt>Still open</dt><dd><b>{inr(sel.open)}</b></dd></div>
               {sel.sizeText && <div><dt>Size</dt><dd>{sel.sizeText}</dd></div>}
-              {sel.govtValue && <div><dt>Government value</dt><dd>{inr(sel.govtValue)}</dd></div>}
             </dl>
+            {/* The project's return on its value, from the return rows SGK set: like a share price, green ▲ profit / red ▼ loss. */}
+            <Roi projectValue={sel.projectValue} returns={sel.returns} />
             {sel.description && <p className="body-sm prm-pre">{sel.description}</p>}
           </section>
           {sel.legal && (

@@ -298,7 +298,7 @@ describe('GP PRM Phases 3–5 — closing, investments, reminders and reports', 
     expect(land.status).toBe('ADVANCE_DONE');
     expect(land.commissionLines.lines.map((l: { stageNo: number; base: number; gross: number; net: number; fromDealCode: string }) => [l.stageNo, l.base, l.gross, l.net, l.fromDealCode]))
       .toEqual([[1, 3000000, 90000, 85500, expect.stringMatching(/^GPI-/)], [2, 3000000, 90000, 85500, expect.stringMatching(/^GPI-/)]]);
-    expect(land.commissionLines.landowner.map((l: { landPart: number; gplCommission: number; gpiCommission: number; amount: number; status: string }) =>
+    expect(land.commissionLines.landowner.map((l: { landPart: number; gplCommission: number; gpiCommission: number; advanceRecovered: number; amount: number; status: string }) =>
       [l.landPart, l.gplCommission, l.gpiCommission, l.advanceRecovered, l.amount, l.status]))
       .toEqual([[3000000, 90000, 45000, 500000, 2365000, 'DUE'], [3000000, 90000, 45000, 0, 2865000, 'DUE']]);
     expect(land.closing).toMatchObject({ payout: true, landownerPayout: true });

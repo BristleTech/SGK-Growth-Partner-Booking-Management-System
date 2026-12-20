@@ -363,7 +363,7 @@ export class PrmGpiService {
     const invested = await this.invested(this.pool, id);
     const s = await this.settings.view();
     return {
-      ...this.projectView(p), sourceDealId: undefined, invested, open: Math.max(0, Number(p.project_value) - invested), ...(await this.schedule(this.pool, id)),
+      ...this.projectView(p), sourceDealId: undefined, govtValue: undefined, invested, open: Math.max(0, Number(p.project_value) - invested), ...(await this.schedule(this.pool, id)), // partners do not see the government value (20 Dec 2026)
       legal: await this.legalFor(this.pool, p), documents: await this.projectFiles(this.pool, id), slabs: s.slabs.filter((x) => x.dealType === 'GPI'),
     };
   }
