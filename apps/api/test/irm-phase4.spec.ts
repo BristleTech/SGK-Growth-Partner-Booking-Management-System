@@ -81,13 +81,13 @@ describe('IRM Phase 4 — materials, reminders, statements', () => {
     expect(opts.body.units).toContain('bags');
     const bad = await as(admin).post('/api/v1/irm/admin/materials', { projectId: pid, material: 'Gold', quantity: '0', unit: 'kg', arrivedOn: dayOffset(1) });
     expect(bad.status).toBe(400);
-    expect(Object.keys(bad.body.error.details.fields).sort()).toEqual(['arrivedOn', 'material', 'quantity']);
+    expect(Object.keys(bad.body.error.details.fields).sort()).toEqual(['arrivedOn', 'invoice', 'material', 'quantity', 'supplier']);
 
     const made = await as(admin).upload('/api/v1/irm/admin/materials', { projectId: pid, material: 'Cement', quantity: '400', unit: 'bags', supplier: 'Ultra Secret Traders', arrivedOn: TODAY, note: 'Rate 380 per bag' }, await realPdf(), 'challan.pdf', 'invoice');
     expect(made.status).toBe(201);
     const id = made.body.id;
     // Not shown before it has a site photo.
-    expect((await as(investorJar).get(`/api/v1/investor/projects/${gid}/materials`)).body.arrivals).toEqual([]);
+    expect((await as(investorJar).get(`/api/v1/investor/projects/${gid}/materials`)).body).toMatchObject({ arrivals: [], summary: { thisMonth: 0, totals: [] } });
     // The photo must be taken inside the site; no exception for materials.
     const outside = await uploadPhoto(id, { latitude: 13.3, longitude: 77.71 });
     expect(outside.status).toBe(400);
@@ -103,6 +103,7 @@ describe('IRM Phase 4 — materials, reminders, statements', () => {
 
     const seen = await as(investorJar).get(`/api/v1/investor/projects/${gid}/materials`);
     expect(seen.body.arrivals).toEqual([{ id, material: 'Cement', quantity: 400, unit: 'bags', arrivedOn: TODAY, milestoneName: null, photos: [{ id: ok.mediaId, capturedAt: expect.any(String) }] }]);
+    expect(seen.body.summary).toEqual({ thisMonth: 1, totals: [{ material: 'Cement', unit: 'bags', quantity: 400 }] });
     const text = JSON.stringify(seen.body);
     expect(text).not.toMatch(/Ultra Secret|380|challan|invoice|supplier|note/i);
     expect((await as(investorJar).get(`/api/v1/investor/media/${ok.mediaId}/url`)).status).toBe(200);

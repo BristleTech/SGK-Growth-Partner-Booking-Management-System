@@ -44,11 +44,18 @@ export class IrmPartnerService {
   }
 
   async investorPayments(partnerId: string, dealId: string) {
-    await this.projectOf(partnerId, dealId);
+    const projectId = await this.projectOf(partnerId, dealId);
     const today = todayIst();
     const books = await loadBooks(this.pool, { dealIds: [dealId] }, today);
+    // G01 summary line: "N% built · <current phase> · Latest: <update>, <when>". Site progress only, never money.
+    const p = (await this.me.projectProgress(projectId, {})) as unknown as { setUp: boolean; progress?: number; phaseName?: string | null; feed?: Array<{ milestoneName: string; note: string | null; publishedAt: string }> };
+    const last = p.feed?.[0];
     return {
       today,
+      progress: p.setUp ? {
+        percent: Number(p.progress ?? 0), phaseName: p.phaseName ?? null,
+        latest: last ? { title: (last.note || last.milestoneName).slice(0, 120), at: last.publishedAt } : null,
+      } : null,
       investors: books.map((b) => ({
         name: b.investorName, sharePercent: b.sharePercent,
         stages: b.stages.map((s) => ({ stageNo: s.stageNo, status: s.status, statusLabel: STAGE_LABEL[s.status], dueDate: s.dueDate, endDate: s.endDate, daysOverdue: s.daysOverdue })),

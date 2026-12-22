@@ -9,8 +9,9 @@ interface S {
   graceDays: number; dueSoonDays: number; atRiskDays: number; bankHoldDays: number; tdsPercent: number; bankProofMaxBytes: number; deskPhone: string; deskHours: string;
   stageRemindBeforeDueDays: number; stageRemindBeforeEndDays: number; overdueRepeatDays: number; returnRemindBeforeDueDays: number; chunkKeepHours: number;
   proofMaxAccuracyM: number; proofMaxAgeHours: number; proofClockGapMinutes: number; proofMaxVideoSeconds: number; proofMaxPhotos: number; proofMaxVideos: number;
-  materialList: string[];
+  materialList: string[]; siteRadiusM: number;
 }
+interface Template { id: string; name: string; kindLabel: string; active: boolean; phases: number; milestones: number; fromProject: boolean }
 type Num = Exclude<keyof S, 'deskPhone' | 'deskHours' | 'materialList'>;
 const NUM: Array<[Num, string, string]> = [
   ['graceDays', 'Return grace (days)', 'A return shows Overdue this many days after its due date.'],
@@ -18,6 +19,10 @@ const NUM: Array<[Num, string, string]> = [
   ['atRiskDays', 'At risk (days overdue)', 'A phase payment this many days overdue is flagged on Collections.'],
   ['bankHoldDays', 'Hold after a bank change (days)', 'Payouts wait this long after an investor changes their bank account.'],
   ['tdsPercent', 'Default TDS %', 'Filled in on Record payout; can be changed per payout.'],
+];
+/** A10 Projects: what "Set up project" starts with. */
+const PROJECT: Array<[Num, string, string]> = [
+  ['siteRadiusM', 'Default site radius (metres, 50 to 5000)', 'Filled in on “Set up project”. Photos and videos must be taken within this distance of the project pin; each project can change it.'],
 ];
 /** BR-PAY-04 / BR-RET-06: when reminders go to investors (a copy to their Growth Partner, without amounts). */
 const REMIND: Array<[Num, string, string]> = [
@@ -46,6 +51,8 @@ function Settings({ permissions }: { permissions: string[] }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [materials, setMaterials] = useState('');
+  const [templates, setTemplates] = useState<Template[] | null>(null);
+  useEffect(() => { api<Template[]>('/irm/admin/templates').then(setTemplates).catch(() => setTemplates([])); }, []);
   const take = (x: S) => { setS(x); setMaterials((x.materialList ?? []).join('\n')); };
   useEffect(() => { api<S>('/irm/admin/settings').then(take).catch((e) => setErr(errText(e))); }, []);
   async function save() {
@@ -68,9 +75,25 @@ function Settings({ permissions }: { permissions: string[] }) {
       <IrmTabs permissions={permissions} />
       <div className="prm-head"><div><span className="eyebrow">Investor RM</span><h1 className="h1">IRM settings</h1>
         <p className="body-sm">{can ? 'Changes apply at once and are recorded in the audit log.' : 'Only Admin can change these.'}</p></div></div>
-      <section className="panel irm-settings irm-risk">
-        <span><b>Project templates</b><br /><small className="caption">The phases and milestones a new project starts from.</small></span>
-        <Link className="btn btn-outline btn-sm" href="/admin/irm/settings/templates">Open templates</Link>
+      <section className="panel irm-settings">
+        <div className="irm-risk">
+          <span><b>Project templates</b><br /><small className="caption">The phases and milestones a new project starts from.</small></span>
+          <Link className="btn btn-outline btn-sm" href="/admin/irm/settings/templates">Open templates</Link>
+        </div>
+        {templates && templates.length > 0 && (
+          <table className="list">
+            <thead><tr><th>Template</th><th>Phases</th><th>Milestones</th><th /></tr></thead>
+            <tbody>
+              {templates.map((t) => (
+                <tr key={t.id}>
+                  <td><b>{t.name}</b><br /><small className="caption">{t.kindLabel}{t.fromProject ? ' · saved from a project' : ''}{t.active ? '' : ' · not offered'}</small></td>
+                  <td>{t.phases}</td><td>{t.milestones}</td>
+                  <td><Link className="link" href={`/admin/irm/settings/templates?edit=${t.id}`}>{can ? 'Edit' : 'View'}</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       {msg && <div className="banner banner-info" role="status">{msg}</div>}
@@ -78,8 +101,12 @@ function Settings({ permissions }: { permissions: string[] }) {
         <section className="panel irm-settings">
           <h2 className="section-title">Money</h2>
           {NUM.map(([k, label, help]) => num(k, label, help))}
+          <p className="body-sm"><b>Late fee:</b> Off. No late fee is charged on overdue phase payments.</p>
+          <h2 className="section-title">Projects</h2>
+          {PROJECT.map(([k, label, help]) => num(k, label, help))}
           <h2 className="section-title">Reminder schedule</h2>
           {REMIND.map(([k, label, help]) => num(k, label, help))}
+          <p className="body-sm"><b>Accounts:</b> a daily 09:00 list of overdue returns, and a Monday 09:00 list of returns due in the next 30 days (with bank not verified marked).</p>
           <h2 className="section-title">Site proof rules</h2>
           {PROOF.map(([k, label, help]) => num(k, label, help))}
           <h2 className="section-title">Materials</h2>

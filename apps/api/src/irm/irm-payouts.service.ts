@@ -9,6 +9,7 @@ import { MODES } from '../prm/prm-closing.service';
 import { inTx } from '../prm/prm-gpl.service';
 import { irmSettings, loadBooks } from './irm-book';
 import { IrmFilesService, Upload } from './irm-files.service';
+import { IRM_PERMISSION } from './irm-permissions';
 import { StatementData, advicePdf, fyOf, fyRange, statementPdf } from './irm-pdf';
 import { RETURN_LABEL, ReturnStatus, dayText, inr, round2, tdsMath, todayIst, ymd } from './irm-status';
 
@@ -32,11 +33,25 @@ export class IrmPayoutsService {
     }, c);
   }
 
-  /** A06: one row per investor per return row, with filters and totals. */
-  async list(q: Record<string, unknown>) {
+  /**
+   * A06: one row per investor per return row, with filters and totals. Each row carries the bank state (Verified / Waiting
+   * for check / Rejected / Not added); staff who record payouts also get the destination (holder, masked account, IFSC,
+   * verified date) for the Record payout form. The full account number is never returned here.
+   */
+  async list(q: Record<string, unknown>, actor?: StaffContext) {
     const today = todayIst();
     const s = await irmSettings(this.pool);
     const books = await loadBooks(this.pool, {}, today, s);
+    const canPay = !!actor?.permissions.includes(IRM_PERMISSION.payoutRecord);
+    const banks = new Map((await this.pool.query(`SELECT investor_id, holder_name, account_last4, ifsc, bank_name, status, verified_at FROM irm.investor_bank`)).rows
+      .map((b) => [b.investor_id as string, b]));
+    const bankOf = (investorId: string) => {
+      const b = banks.get(investorId);
+      return {
+        bankStatus: (b?.status ?? 'NONE') as 'VERIFIED' | 'PENDING' | 'REJECTED' | 'NONE',
+        destination: canPay && b ? { holderName: b.holder_name as string, accountMasked: `••••${b.account_last4}`, ifsc: b.ifsc as string, bankName: (b.bank_name ?? null) as string | null, verifiedAt: b.status === 'VERIFIED' && b.verified_at ? ymd(b.verified_at) : null } : null,
+      };
+    };
     const status = typeof q.status === 'string' ? q.status : '';
     const project = typeof q.projectId === 'string' && UUID_RE.test(q.projectId) ? q.projectId : '';
     const kind = typeof q.rowType === 'string' ? q.rowType : '';
@@ -45,6 +60,7 @@ export class IrmPayoutsService {
       holdingId: b.holdingId, investorId: b.investorId, investorName: b.investorName, dealId: b.dealId, dealCode: b.dealCode, projectId: b.projectId, projectName: b.projectName,
       returnId: r.id, yearNo: r.yearNo, rowType: r.rowType, rowLabel: ROW_LABEL[r.rowType], dueDate: r.dueDate, part: r.part, settled: r.settled, balance: r.balance,
       status: r.status, statusLabel: RETURN_LABEL[r.status], daysOverdue: r.daysOverdue, holdReason: r.holdReason, bankHold: r.bankHold, bankVerified: b.bankVerified, payouts: r.payouts,
+      ...bankOf(b.investorId),
     })));
     const open: ReturnStatus[] = ['DUE', 'DUE_SOON', 'PART_SETTLED', 'OVERDUE', 'ON_HOLD'];
     const items = rows.filter((r) => (status === 'OPEN' ? open.includes(r.status) : !status || r.status === status)

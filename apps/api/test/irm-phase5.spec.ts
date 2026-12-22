@@ -134,6 +134,9 @@ describe('IRM Phase 5 — requests, nominee claim, GP view, settings', () => {
     expect(raw).not.toContain(ravi.mobile);
     // No money keys at all (a "Paid" status label is fine).
     expect(raw).not.toMatch(/"[a-z]*(amount|paid|balance|ifsc|account|pan|email|mobile)[a-z]*"\s*:/i);
+    // G01 summary line: site progress only.
+    expect(pay.body).toHaveProperty('progress');
+    if (pay.body.progress) expect(Object.keys(pay.body.progress).sort()).toEqual(['latest', 'percent', 'phaseName']);
 
     const prog = await as(gp.jar).get(`/api/v1/prm/deals/${gid}/irm/progress`);
     expect(prog.status).toBe(200);

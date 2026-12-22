@@ -9,7 +9,7 @@ import { FileLine, FileViewer } from '../../../../components/PrmFiles';
 import { BackLink } from '../../../../components/BackLink';
 import { InvestmentPartnerPanel, PartnerClosingPanels } from '../../../../components/PrmClosing';
 import { LandownerPrice } from '../../../../components/PrmConsent';
-import { GpIrmPanels } from '../../../../components/GpIrm';
+import { GP_IRM_STATUSES, GpDealTab, GpDealTabs, GpInvestorPaymentsTab, GpProjectProgress } from '../../../../components/GpIrm';
 import { ApiCallError, api } from '../../../../lib/api';
 import { PARTNER_STATUS_LABEL, inr, statusTone } from '../../../../lib/prm';
 import { DealFile, EVENT_LABEL, FILE_LABEL, KYC_LABEL, KycItem, LEGAL_LABEL, PartnerDealFull, mapsLink, unitLabel } from '../../../../lib/prm-gpl';
@@ -37,6 +37,7 @@ function Detail() {
   const [viewing, setViewing] = useState<{ id: string; name: string; label: string } | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
   const [reason, setReason] = useState('');
+  const [tab, setTab] = useState<GpDealTab>('details');
   const load = useCallback(() => api<PartnerDealFull>(`/prm/deals/${id}`).then(setD).catch(() => setMissing(true)), [id]);
   useEffect(() => { load(); }, [load]);
 
@@ -67,6 +68,9 @@ function Detail() {
   const editHref = `/projects/${gpi ? 'gpi' : 'gpl'}/${d.id}`;
   const ended = ['REJECTED', 'WITHDRAWN'].includes(d.status);
   const open = (f: DealFile) => setViewing({ id: f.id, name: f.name, label: FILE_LABEL[f.kind] ?? f.kind });
+  // G01: after the Advance a GPI shows page-level tabs: Details · Project progress · Investor payments.
+  const irmTabs = gpi && GP_IRM_STATUSES.includes(d.status);
+  const showDetails = !irmTabs || tab === 'details';
 
   return (
     <>
@@ -81,7 +85,11 @@ function Detail() {
         {d.editable && <Link className="btn btn-primary btn-sm" href={editHref}>{d.status === 'DRAFT' ? 'Continue draft' : 'Edit and resubmit'}</Link>}
       </div>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
+      {irmTabs && <GpDealTabs tab={tab} onTab={setTab} />}
+      {irmTabs && tab === 'progress' && <GpProjectProgress dealId={d.id} />}
+      {irmTabs && tab === 'payments' && <GpInvestorPaymentsTab dealId={d.id} />}
 
+      {showDetails && <>
       {d.changeRequest && (
         <section className="panel prm-action">
           <b>SGK asked for changes</b>
@@ -120,7 +128,6 @@ function Detail() {
         </section>
       )}
 
-      {gpi && ['ADVANCE_DONE', 'REGISTRATION_DONE', 'AGREEMENT_DONE', 'CLOSED', 'COMMISSION_PAID'].includes(d.status) && <GpIrmPanels dealId={d.id} />}
       {!gpi && d.price && <LandownerPrice dealId={d.id} price={d.price} ownerEmail={d.owner.email} onDone={load} />}
       {d.status !== 'DRAFT' && <PartnerClosingPanels id={d.id} d={d} dealType={d.dealType} onDone={load} onError={setErr} onOpen={setViewing} />}
 
@@ -211,6 +218,7 @@ function Detail() {
           )}
         </div>
       </div>
+      </>}
       {viewing && <FileViewer file={viewing} onClose={() => setViewing(null)} />}
     </>
   );

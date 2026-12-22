@@ -19,6 +19,16 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().repl
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const maskPan = (p: string) => `${p.slice(0, 2)}XXXXX${p.slice(-3)}`;
 
+/** A07 History: the amount, phase and UTR / reference an audit row carries, when it has them (payments and payouts). */
+export function historyDetail(after: unknown, before: unknown): { amount: number | null; reference: string | null; stageNo: number | null } {
+  const a = (after && typeof after === 'object' ? after : {}) as Record<string, unknown>;
+  const b = (before && typeof before === 'object' ? before : {}) as Record<string, unknown>;
+  const num = (v: unknown) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const amount = num(a.net) ?? num(a.amount) ?? num(b.net) ?? num(b.amount);
+  const ref = a.utr ?? a.reference ?? b.utr ?? b.reference;
+  return { amount, reference: typeof ref === 'string' && ref ? ref.slice(0, 40) : null, stageNo: num(a.stageNo) ?? num(b.stageNo) };
+}
+
 /** IRM staff: the investor list and Investor 360 (A07), and account actions (irm.investor.manage). */
 @Injectable()
 export class IrmInvestorsService {
@@ -67,12 +77,13 @@ export class IrmInvestorsService {
     const i = (await this.pool.query('SELECT * FROM irm.investors WHERE id = $1', [investorId])).rows[0];
     if (!i) throw new ApiError('NOT_FOUND');
     const today = todayIst();
-    const [books, bank, sessions, pendingChange, history, nominees] = await Promise.all([
+    const [books, bank, verifier, sessions, pendingChange, history, nominees] = await Promise.all([
       loadBooks(this.pool, { investorId }, today),
       this.bank.mine(investorId),
+      this.pool.query(`SELECT s.full_name FROM irm.investor_bank b JOIN identity.staff_users s ON s.id = b.verified_by WHERE b.investor_id = $1`, [investorId]),
       this.pool.query(`SELECT created_at, last_used_at, revoked_at, user_agent FROM identity.sessions WHERE subject_type = 'INVESTOR' AND subject_id = $1 ORDER BY created_at DESC LIMIT 5`, [investorId]),
       this.pool.query('SELECT id, new_mobile, new_email, reason, requested_at FROM irm.contact_changes WHERE investor_id = $1 AND applied_at IS NULL ORDER BY requested_at DESC LIMIT 1', [investorId]),
-      this.pool.query(`SELECT a.action, a.occurred_at, s.full_name FROM platform.audit_events a LEFT JOIN identity.staff_users s ON s.id = a.actor_id
+      this.pool.query(`SELECT a.action, a.occurred_at, a.before_state, a.after_state, s.full_name FROM platform.audit_events a LEFT JOIN identity.staff_users s ON s.id = a.actor_id
                         WHERE a.entity_type = 'irm_investor' AND a.entity_id = $1 AND a.category = 'BUSINESS' ORDER BY a.occurred_at DESC LIMIT 30`, [investorId]),
       // Phase 5: the nominee named on each GPI (from the co-investor row in PRM), for the A07 nominee section.
       this.pool.query(`SELECT h.id AS holding_id, d.deal_code, pr.name AS project_name, c.nominee_name, c.nominee_relation, c.nominee_mobile_e164
@@ -86,7 +97,8 @@ export class IrmInvestorsService {
         id: i.id, fullName: i.full_name, mobile: i.mobile_e164, email: i.email, panMasked: maskPan(i.pan_number), status: i.status, whatsappOptIn: i.whatsapp_opt_in,
         welcomeSentAt: iso(i.welcome_sent_at), createdAt: iso(i.created_at),
       },
-      bank,
+      // A07: who checked the account ("Verified by <name>, <date>").
+      bank: bank ? { ...bank, verifiedByName: verifier.rows[0]?.full_name ?? null } : null,
       holdings: books.map((b) => ({
         ...b,
         stages: b.stages.map((s) => ({ ...s, statusLabel: STAGE_LABEL[s.status] })),
@@ -97,13 +109,13 @@ export class IrmInvestorsService {
         balance: round2(books.reduce((a, b) => a + b.totals.balance, 0)), returnsSettled: round2(books.reduce((a, b) => a + b.totals.returnsSettled, 0)),
         stillToCome: round2(books.reduce((a, b) => a + b.totals.stillToCome, 0)),
       },
-      signIns: sessions.rows.map((s) => ({ at: iso(s.created_at), lastUsedAt: iso(s.last_used_at), endedAt: iso(s.revoked_at), device: s.user_agent ? String(s.user_agent).slice(0, 80) : null })),
+      signIns: sessions.rows.map((s) => ({ at: iso(s.created_at), lastUsedAt: iso(s.last_used_at), endedAt: iso(s.revoked_at), device: s.user_agent ? String(s.user_agent).slice(0, 300) : null })),
       pendingContactChange: pendingChange.rows[0] ? { id: pendingChange.rows[0].id, mobile: pendingChange.rows[0].new_mobile, email: pendingChange.rows[0].new_email, reason: pendingChange.rows[0].reason, requestedAt: iso(pendingChange.rows[0].requested_at) } : null,
       nominees: nominees.rows.map((n) => ({
         holdingId: n.holding_id, dealCode: n.deal_code, projectName: n.project_name,
         name: n.nominee_name ?? null, relation: n.nominee_relation ?? null, mobile: n.nominee_mobile_e164 ?? null,
       })),
-      activity: history.rows.map((h) => ({ action: h.action, at: iso(h.occurred_at), by: h.full_name ?? null })),
+      activity: history.rows.map((h) => ({ action: h.action, at: iso(h.occurred_at), by: h.full_name ?? null, ...historyDetail(h.after_state, h.before_state) })),
       can: {
         manage: perms.includes('irm.investor.manage'), recordPayment: perms.includes('irm.payment.record'), recordPayout: perms.includes('irm.payout.record'),
         changeDates: perms.includes('irm.dates.change'), verifyBank: perms.includes('irm.bank.verify'),

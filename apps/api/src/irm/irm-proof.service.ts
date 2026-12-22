@@ -147,8 +147,11 @@ export class IrmProofService {
          FROM irm.site_updates u JOIN irm.milestones m ON m.id = u.milestone_id JOIN prm.projects p ON p.id = u.project_id
         WHERE u.posted_by = $1 AND u.status IN ('DRAFT', 'SENT_BACK', 'WAITING') ORDER BY u.updated_at DESC`, [actor.staffId])).rows;
     const name = (await this.pool.query('SELECT full_name FROM identity.staff_users WHERE id = $1', [actor.staffId])).rows[0]?.full_name ?? '';
+    const st = await irmSettings(this.pool);
     return {
       name, today,
+      // M05 offline banner: shots older than this are refused, so the PM is told to upload within it.
+      rules: { maxAgeHours: st.proofMaxAgeHours },
       sites: rows.map((r) => {
         const pl = pls.get(r.project_id)!;
         return {

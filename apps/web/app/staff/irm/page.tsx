@@ -4,10 +4,11 @@ import Link from 'next/link';
 import { PmShell } from '../../../components/PmShell';
 import { PageLoading } from '../../../components/PageLoading';
 import { api } from '../../../lib/api';
-import { allItems, onQueueChange } from '../../../lib/irm-queue';
+import { allItems, onQueueChange, rememberMaxAgeHours } from '../../../lib/irm-queue';
 
 interface Sites {
   name: string; today: string;
+  rules?: { maxAgeHours: number };
   sites: Array<{ projectId: string; name: string; location: string | null; kind: string; progress: number; inProgress: number; delayed: number; sentBack: number; current: string | null }>;
   updates: Array<{ id: string; projectId: string; projectName: string; milestoneName: string; status: string; statusLabel: string; caption: string | null; reviewNote: string | null; at: string }>;
 }
@@ -19,7 +20,15 @@ function MySites() {
   const [d, setD] = useState<Sites | null>(null);
   const [err, setErr] = useState('');
   const [waiting, setWaiting] = useState(0);
-  useEffect(() => { api<Sites>('/irm/pm/sites').then(setD).catch(() => setErr('Could not load your sites. Try again.')); }, []);
+  const [sent, setSent] = useState<string | null>(null);
+  useEffect(() => { api<Sites>('/irm/pm/sites').then((x) => { setD(x); if (x.rules) rememberMaxAgeHours(x.rules.maxAgeHours); }).catch(() => setErr('Could not load your sites. Try again.')); }, []);
+  // After "Send for review" (M04) the PM lands here with ?sent=<status>: show it once, then drop it from the address.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('sent');
+    if (!q) return;
+    setSent(q);
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
   useEffect(() => { const c = () => void allItems().then((l) => setWaiting(l.filter((i) => i.status === 'WAITING' || i.status === 'UPLOADING').length)); c(); return onQueueChange(c); }, []);
   if (err) return <div className="banner banner-error">{err}</div>;
   if (!d) return <PageLoading />;
@@ -28,6 +37,13 @@ function MySites() {
   return (
     <>
       <div><small className="caption">Your sites</small><h1 className="inv-h2">{hello()}, {d.name.split(' ').slice(-1)[0]}</h1></div>
+      {sent && (
+        <div className="inv-callout" role="status">
+          <b>{sent === 'PUBLISHED' ? 'Published.' : 'Sent for review.'}</b>
+          <span>{sent === 'PUBLISHED' ? 'Investors and Growth Partners were told.' : 'Admin checks it before investors see it.'}</span>
+          <button type="button" className="link" style={{ justifySelf: 'start' }} onClick={() => setSent(null)}>Dismiss</button>
+        </div>
+      )}
       {d.sites.map((s) => (
         <Link key={s.projectId} href={`/staff/irm/projects/${s.projectId}`} className="inv-card">
           <div className="inv-row"><small className="inv-type">{KIND[s.kind] ?? s.kind}{s.location ? ` · ${s.location}` : ''}</small><b>{s.progress}%</b></div>
@@ -51,7 +67,7 @@ function MySites() {
         <div key={u.id} className="inv-card">
           <b>{u.milestoneName}</b>
           <span className="inv-text">“{u.reviewNote}”</span>
-          <div className="inv-row"><small className="caption">{u.projectName}</small><Link className="btn btn-primary btn-sm" href={`/staff/irm/updates/${u.id}`}>Re-shoot</Link></div>
+          <div className="inv-row"><small className="caption">{u.projectName}</small><Link className="btn btn-primary btn-sm" href={`/staff/irm/updates/${u.id}?camera=1`}>Re-shoot</Link></div>
         </div>
       ))}
       {drafts.length > 0 && <h2 className="inv-h3">Not sent yet</h2>}

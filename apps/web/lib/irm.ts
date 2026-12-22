@@ -19,7 +19,7 @@ export interface Ret {
   status: ReturnStatus; statusLabel: string; daysOverdue: number; holdReason: string | null; bankHold: boolean;
   payouts: Array<{ id: string; gross: number; tds: number; net: number; paidOn: string; utr: string; legacy?: boolean }>;
 }
-export interface Totals { committed: number; paid: number; balance: number; returnsSettled: number; stillToCome: number }
+export interface Totals { committed: number; paid: number; balance: number; returnsSettled: number; stillToCome: number; returnsToCome?: number; principalToCome?: number }
 /** Site progress on a project card (IRM Phase 2); null until SGK sets the project up. */
 export interface ProgressCard {
   kindLabel: string; progress: number; phaseIndex: number | null; phases: number; phaseName: string | null; milestoneName: string | null;
@@ -28,14 +28,22 @@ export interface ProgressCard {
 export interface HoldingCard {
   dealId: string; dealCode: string | null; projectId: string; projectName: string; location: string | null; sharePercent: number; status: string; totals: Totals;
   pipeline: ProgressCard | null;
+  /** Newest published site photo (opens through /investor/media/:id/url). */
+  photoId?: string | null;
   nextPayment: { stageNo: number; amount: number; dueDate: string; endDate: string; status: StageStatus; statusLabel: string } | null;
   nextReturn: { id: string; rowType: string; rowLabel: string; yearNo: number; amount: number; dueDate: string; status: ReturnStatus; statusLabel: string } | null;
 }
 export interface ProjectView extends HoldingCard {
   project: { name: string; location: string | null; tenureMonths: number | null; paymentTerms: string | null };
-  gp: { name: string; gpId: string | null };
+  gp: { name: string; gpId: string | null; mobile?: string | null };
   stages: Stage[]; returns: Ret[];
   documents: Array<{ id: string; kind: string; name: string; mimeType: string; at: string }>;
+  dealTotal?: number | null;
+  acceptance?: { amount: number | null; sharePercent: number; acceptedAt: string | null } | null;
+  approvalLetters?: Array<{ id: string; name: string; approvedOn: string | null }>;
+  latestQuestion?: { id: string; subject: string; status: RequestStatus; askedAt: string | null; answer: { body: string; at: string } | null } | null;
+  payoutBank?: { bankName: string | null; last4: string } | null;
+  reminders?: { beforeDueDays: number; beforeEndDays: number };
 }
 export interface Bank {
   holderName: string; accountMasked: string; accountLast4: string; ifsc: string; bankName: string | null;
@@ -44,8 +52,8 @@ export interface Bank {
 export interface Desk { phone: string | null; hours: string | null }
 export interface Home {
   name: string; today: string;
-  totals: { invested: number; paid: number; balance: number; returnsReceived: number; stillToCome: number };
-  projects: number; attention: Array<{ kind: string; text: string; dealId?: string }>;
+  totals: { invested: number; paid: number; balance: number; returnsReceived: number; stillToCome: number; expectedReturns?: number; principalToCome?: number };
+  projects: number; attention: Array<{ kind: string; text: string; dealId?: string; pill?: string }>;
   nextPayment: { projectName: string; dealId: string; stageNo: number; amount: number; dueDate: string; endDate: string; status: StageStatus; statusLabel: string } | null;
   nextReturn: { projectName: string; dealId: string; rowType: string; rowLabel: string; yearNo: number; amount: number; dueDate: string; status: ReturnStatus; statusLabel: string } | null;
   unread: number; bank: { status: Bank['status']; accountMasked: string } | null; desk: Desk;
@@ -141,6 +149,8 @@ export interface FeedItem {
   id: string; milestoneName: string; phaseName: string; note: string | null; publishedAt: string; capturedAt: string | null; marksDone: boolean;
   exception: boolean; postedBy: string; postedByRole: string;
   media: Array<{ id: string; kind: 'PHOTO' | 'VIDEO'; capturedAt: string; durationS: number | null }>;
+  /** Investor/GP feed only: every photo and video passed the site-boundary and GPS checks. */
+  insideSite?: boolean;
 }
 /** I03 one published update. */
 export interface InvestorUpdate extends FeedItem {
@@ -203,6 +213,7 @@ export interface StaffMaterial {
 }
 export interface StaffMaterials { arrivals: StaffMaterial[]; quality: QualityRow[] }
 export interface InvestorMaterials {
+  summary?: { thisMonth: number; totals: Array<{ material: string; unit: string; quantity: number }> };
   arrivals: Array<{ id: string; material: string; quantity: number; unit: string; arrivedOn: string; milestoneName: string | null; photos: Array<{ id: string; capturedAt: string }> }>;
   quality: QualityRow[];
 }
@@ -229,5 +240,7 @@ export const requestBadge = (s: RequestStatus) =>
 export const requestClosed = (s: RequestStatus) => s === 'APPROVED' || s === 'DECLINED' || s === 'CLOSED';
 export interface GpInvestorPayments {
   today: string;
+  /** G01 summary: site progress only (no money). */
+  progress?: { percent: number; phaseName: string | null; latest: { title: string; at: string } | null } | null;
   investors: Array<{ name: string; sharePercent: number; stages: Array<{ stageNo: number; status: StageStatus; statusLabel: string; dueDate: string; endDate: string; daysOverdue: number }> }>;
 }

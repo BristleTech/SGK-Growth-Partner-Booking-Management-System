@@ -8,6 +8,7 @@ import { PageLoading } from '../../../../../components/PageLoading';
 import { PmShell } from '../../../../../components/PmShell';
 import { api } from '../../../../../lib/api';
 import { PmSite, StaffApproval, StaffMilestone, approvalBadge, day, milestoneBadge } from '../../../../../lib/irm';
+import { BackLink } from '../../../../../components/BackLink';
 
 type Tab = 'milestones' | 'approvals';
 
@@ -50,7 +51,8 @@ function Site() {
     setErr('');
     try {
       const r = await api<{ id: string }>('/irm/admin/updates', { method: 'POST', body: { milestoneId: m.id } });
-      router.push(`/staff/irm/updates/${r.id}`);
+      // M02 → M03: the camera opens straight away; closing it leaves the PM on M04 with the form.
+      router.push(`/staff/irm/updates/${r.id}?camera=1`);
     } catch (e) { setErr(errText(e)); }
   }
   if (!s) return err ? <div className="banner banner-error">{err}</div> : <PageLoading />;
@@ -60,14 +62,15 @@ function Site() {
   const waitingFor = (mid: string) => s.updates.find((u) => u.milestoneId === mid && u.status === 'WAITING');
   return (
     <>
-      <Link className="link" href="/staff/irm">‹ My sites</Link>
+      <BackLink fallback="/staff/irm">My sites</BackLink>
       <div><small className="inv-type">{s.project.location ?? ''}</small><h1 className="inv-h2">{s.project.name}</h1><small className="caption">{pl.progress}% · {pl.done} of {pl.milestones} done{pl.delayed ? ` · ${pl.delayed} delayed` : ''}</small></div>
       {s.project.latitude === null && <div className="banner banner-warn">The site pin is not set yet, so photos cannot be checked. Ask Admin to set it.</div>}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       {msg && <div className="banner banner-info" role="status">{msg}</div>}
       <div className="inv-pills" role="tablist">
-        {([['milestones', 'Milestones'], ['approvals', 'Approvals']] as Array<[Tab, string]>).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        <button type="button" role="tab" aria-selected={tab === 'milestones'} className={tab === 'milestones' ? 'on' : ''} onClick={() => setTab('milestones')}>Milestones</button>
         <Link href={`/staff/irm/projects/${id}/materials`} role="tab" aria-selected={false}>Materials</Link>
+        <button type="button" role="tab" aria-selected={tab === 'approvals'} className={tab === 'approvals' ? 'on' : ''} onClick={() => setTab('approvals')}>Approvals</button>
       </div>
       {tab === 'milestones' && pl.phases.map((ph, i) => (
         <details key={ph.id} className="inv-card" open={i === cur}>
@@ -78,7 +81,7 @@ function Site() {
             return (
               <div key={m.id} className="inv-li col">
                 <div className="inv-row"><b>{m.name}</b><span className={m.locked ? 'badge badge-neutral' : milestoneBadge(m.shown)}>{m.locked ? 'Locked' : m.label}</span></div>
-                {m.locked ? <small className="caption">Waiting for {m.lockedBy}</small> : (
+                {m.locked ? <small className="caption">{m.lockedBy}</small> : (
                   <small className="caption">
                     {m.openDateRequest ? `Was ${day(m.plannedEnd, true)} · proposed ${day(m.openDateRequest.proposedEnd, true)} (waiting Admin)` : m.revisedEnd ? `Revised end ${day(m.revisedEnd, true)}` : m.plannedEnd ? `Planned end ${day(m.plannedEnd, true)}` : 'No dates yet'}
                     {sent ? ' · update waiting for Admin' : ''}
@@ -86,7 +89,7 @@ function Site() {
                 )}
                 {!m.locked && m.status !== 'DONE' && (
                   <div className="irm-actions" style={{ justifyContent: 'flex-start' }}>
-                    {m.proofRequired && <button type="button" className="btn btn-primary btn-sm" onClick={() => (draft ? router.push(`/staff/irm/updates/${draft.id}`) : post(m))}>{draft ? (draft.status === 'SENT_BACK' ? 'Re-shoot' : 'Continue update') : 'Post update'}</button>}
+                    {m.proofRequired && <button type="button" className="btn btn-primary btn-sm" onClick={() => (draft ? router.push(`/staff/irm/updates/${draft.id}${draft.status === 'SENT_BACK' ? '?camera=1' : ''}`) : post(m))}>{draft ? (draft.status === 'SENT_BACK' ? 'Re-shoot' : 'Continue update') : 'Post update'}</button>}
                     {!m.openDateRequest && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDates(m)}>Propose new dates</button>}
                   </div>
                 )}

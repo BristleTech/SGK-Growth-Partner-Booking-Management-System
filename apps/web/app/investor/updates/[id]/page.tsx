@@ -1,12 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { InvestorShell } from '../../../../components/InvestorShell';
 import { PageLoading } from '../../../../components/PageLoading';
 import { useMediaUrl } from '../../../../components/InvestorProgress';
 import { api, ApiCallError } from '../../../../lib/api';
 import { InvestorUpdate, istTime, mapLink, metres } from '../../../../lib/irm';
+import { BackLink } from '../../../../components/BackLink';
 
 const MS_LABEL: Record<string, string> = { DONE: 'Done', IN_PROGRESS: 'In progress', NOT_STARTED: 'Not started', ON_HOLD: 'On hold', DELAYED: 'Delayed' };
 
@@ -30,11 +30,11 @@ function Update() {
   useEffect(() => {
     api<InvestorUpdate>(`/investor/updates/${id}`).then(setU).catch((e) => setErr(e instanceof ApiCallError ? e.message : 'Could not load this update.'));
   }, [id]);
-  if (!u) return err ? <><Link className="link" href="/investor">‹ My projects</Link><div className="banner banner-error">{err}</div></> : <PageLoading />;
+  if (!u) return err ? <><BackLink fallback="/investor">My projects</BackLink><div className="banner banner-error">{err}</div></> : <PageLoading />;
   const pr = u.proof;
   return (
     <>
-      <Link className="link" href={`/investor/projects/${u.dealId}`}>‹ {u.projectName}</Link>
+      <BackLink fallback={`/investor/projects/${u.dealId}`}>{u.projectName}</BackLink>
       <div>
         <small className="caption">{u.phaseName} · {u.milestoneName}</small>
         <h1 className="inv-h2">{u.note}</h1>
@@ -51,7 +51,12 @@ function Update() {
           {pr.capturedAt && <div><dt>Taken</dt><dd>{istTime(pr.capturedAt)} IST</dd></div>}
           <div><dt>Checked by SGK before showing</dt><dd>{pr.reviewed ? 'Yes' : 'Published directly'}</dd></div>
         </dl>
-        {pr.latitude !== null && pr.longitude !== null && <a className="link" href={mapLink(pr.latitude, pr.longitude)} target="_blank" rel="noopener noreferrer">Open map</a>}
+        {pr.latitude !== null && pr.longitude !== null && (
+          <div className="inv-row">
+            <span className="caption">{pr.latitude.toFixed(5)}, {pr.longitude.toFixed(5)}</span>
+            <a className="link" href={mapLink(pr.latitude, pr.longitude)} target="_blank" rel="noopener noreferrer">Open map</a>
+          </div>
+        )}
       </div>
       <p className="caption">Posted by {u.postedBy} ({u.postedByRole}) · published {istTime(u.publishedAt)}. Each photo and video carries the site name, time and GPS stamped on it.</p>
     </>

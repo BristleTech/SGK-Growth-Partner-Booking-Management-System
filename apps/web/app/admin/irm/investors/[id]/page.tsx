@@ -9,6 +9,7 @@ import { downloadPdf } from '../../../../../components/InvestorParts';
 import { TableScroll } from '../../../../../components/TableScroll';
 import { api, apiForm } from '../../../../../lib/api';
 import { BANK_LABEL, Bank, Ret, Stage, StaffRequestRow, Totals, bankBadge, day, inr, istTime, requestBadge, returnBadge, returnTitle, stageBadge } from '../../../../../lib/irm';
+import { BackLink } from '../../../../../components/BackLink';
 
 interface Holding {
   holdingId: string; dealId: string; dealCode: string | null; dealStatus: string; projectName: string; sharePercent: number; committed: number; gpName: string; gpCode: string | null;
@@ -16,22 +17,63 @@ interface Holding {
 }
 interface Detail {
   investor: { id: string; fullName: string; mobile: string; email: string; panMasked: string; status: string; whatsappOptIn: boolean; welcomeSentAt: string | null; createdAt: string };
-  bank: Bank | null; holdings: Holding[]; totals: Totals;
+  bank: (Bank & { verifiedByName?: string | null }) | null; holdings: Holding[]; totals: Totals;
   signIns: Array<{ at: string; lastUsedAt: string | null; endedAt: string | null; device: string | null }>;
   pendingContactChange: { id: string; mobile: string; email: string; reason: string | null; requestedAt: string } | null;
-  activity: Array<{ action: string; at: string; by: string | null }>;
+  activity: Array<{ action: string; at: string; by: string | null; amount?: number | null; reference?: string | null; stageNo?: number | null }>;
   nominees: Array<{ holdingId: string; dealCode: string | null; projectName: string; name: string | null; relation: string | null; mobile: string | null }>;
   can: { manage: boolean; recordPayment: boolean; recordPayout: boolean; changeDates: boolean; verifyBank: boolean };
 }
+/** Every IRM action code the API writes (src/irm, src/jobs, PRM's IRM_PAYMENT_RECEIVED), as a short line for History. */
 const ACTION: Record<string, string> = {
   IRM_ACCOUNT_CREATED: 'Account opened', IRM_HOLDING_ADDED: 'Investment linked by PAN', IRM_WELCOME_SENT: 'Welcome sent', IRM_ACCOUNT_DEACTIVATED: 'Deactivated',
-  IRM_ACCOUNT_REACTIVATED: 'Reactivated', IRM_CONTACT_CHANGE_REQUESTED: 'Contact change requested', IRM_CONTACT_CHANGED: 'Mobile / email changed',
+  IRM_ACCOUNT_REACTIVATED: 'Reactivated', IRM_ACCOUNTS_SKIPPED: 'Investor accounts skipped', IRM_CONTACT_CHANGE: 'Contact change',
+  IRM_CONTACT_CHANGE_REQUESTED: 'Contact change requested', IRM_CONTACT_CHANGED: 'Mobile / email changed',
   IRM_BANK_ADDED: 'Bank account added', IRM_BANK_CHANGED: 'Bank account changed', IRM_BANK_VERIFIED: 'Bank verified', IRM_BANK_REJECTED: 'Bank rejected',
-  IRM_BANK_ACCOUNT_VIEWED: 'Full account number viewed', IRM_PAYMENT_REVERSED: 'Payment reversed', IRM_STAGE_EXTENDED: 'Last date extended', IRM_STAGE_DEFAULTED: 'Phase marked defaulted',
+  IRM_BANK_ACCOUNT_VIEWED: 'Full account number viewed', IRM_BANK_NEEDED: 'Reminder: add a bank account',
+  IRM_PAYMENT_RECEIVED: 'Payment recorded', IRM_PAYMENT_REVERSED: 'Payment reversed',
+  IRM_STAGE_EXTENDED: 'Last date extended', IRM_STAGE_DEFAULTED: 'Phase marked defaulted',
+  IRM_STAGE_REMINDER: 'Phase payment reminder sent', IRM_STAGE_REMINDER_GP: 'Phase reminder copy to Growth Partner', IRM_STAGE_OVERDUE_ADMIN: 'Overdue phase flagged to Admin',
   IRM_PAYOUT_RECORDED: 'Payout recorded', IRM_PAYOUT_REVERSED: 'Payout reversed', IRM_RETURN_HELD: 'Return put on hold', IRM_RETURN_RELEASED: 'Hold released',
-  IRM_WHATSAPP_CHOICE: 'WhatsApp choice changed', IRM_PAYMENT_RECEIVED: 'Payment recorded',
-  IRM_REQUEST_RAISED: 'Request raised', IRM_NOMINEE_CLAIM_OPENED: 'Nominee claim opened',
+  IRM_RETURN_REMINDER: 'Return reminder sent', IRM_RETURNS_OVERDUE_LIST: 'Overdue returns list to Accounts', IRM_ACCOUNTS_WEEKLY: 'Weekly returns list to Accounts',
+  IRM_HOLDING_COMPLETED: 'Investment completed', IRM_HOLDING_TO_NOMINEE: 'Investment moved to the nominee',
+  IRM_WHATSAPP_CHOICE: 'WhatsApp choice changed', IRM_FILE_OPENED: 'Document opened',
+  IRM_REQUEST_RAISED: 'Request raised', IRM_REQUEST_MESSAGE: 'Request message', IRM_REQUEST_ANSWERED: 'Request answered', IRM_REQUEST_OPEN: 'Request reopened',
+  IRM_REQUEST_IN_REVIEW: 'Request in review', IRM_REQUEST_APPROVED: 'Request approved', IRM_REQUEST_DECLINED: 'Request declined', IRM_REQUEST_CLOSED: 'Request closed',
+  IRM_NOMINEE_CLAIM_OPENED: 'Nominee claim opened',
+  IRM_PROJECT_SET_UP: 'Project set up', IRM_PROJECT_SETTINGS_CHANGED: 'Project settings changed', IRM_SETTINGS_CHANGED: 'IRM settings changed',
+  IRM_TEMPLATE_ADDED: 'Template added', IRM_TEMPLATE_CHANGED: 'Template changed',
+  IRM_PHASE_ADDED: 'Phase added', IRM_PHASE_RENAMED: 'Phase renamed', IRM_PHASE_MOVED: 'Phase moved', IRM_PHASE_REMOVED: 'Phase removed',
+  IRM_MILESTONE_ADDED: 'Milestone added', IRM_MILESTONE_CHANGED: 'Milestone changed', IRM_MILESTONE_MOVED: 'Milestone moved', IRM_MILESTONE_REMOVED: 'Milestone removed',
+  IRM_MILESTONE_STATUS_CHANGED: 'Milestone status changed', IRM_MILESTONE_GATE_OVERRIDDEN: 'Milestone started before approval',
+  IRM_DATES_PROPOSED: 'New dates proposed', IRM_DATES_ACCEPTED: 'New dates accepted', IRM_DATES_DECLINED: 'New dates declined',
+  IRM_PM_ASSIGNED: 'Project Manager assigned', IRM_PM_REMOVED: 'Project Manager removed',
+  IRM_APPROVAL_ADDED: 'Approval added', IRM_APPROVAL_CHANGED: 'Approval changed', IRM_APPROVAL_REMOVED: 'Approval removed', IRM_APPROVAL_LETTER_ADDED: 'Approval letter added',
+  IRM_APPROVAL_LATE_ALERT: 'Approval late alert', IRM_APPROVAL_EXPIRY_ALERT: 'Approval ending alert',
+  IRM_UPDATE_STARTED: 'Site update started', IRM_UPDATE_SUBMITTED: 'Site update sent for review', IRM_UPDATE_PUBLISHED: 'Site update published',
+  IRM_UPDATE_AUTO_PUBLISHED: 'Site update published (no review)', IRM_UPDATE_SENT_BACK: 'Site update sent back', IRM_UPDATE_REJECTED: 'Site update rejected',
+  IRM_EXCEPTION_ASKED: 'Proof exception asked', IRM_EXCEPTION_GRANTED: 'Proof exception granted', IRM_MEDIA_UPLOADED: 'Photo / video uploaded',
+  IRM_MATERIAL_LOGGED: 'Material logged', IRM_MATERIAL_REMOVED: 'Material removed', IRM_QUALITY_RECORDED: 'Test result recorded', IRM_QUALITY_VISIBILITY: 'Test result visibility changed',
 };
+/** An unknown code still reads as words: IRM_SOME_THING → "Some thing". */
+const actionLabel = (code: string) => ACTION[code] ?? (code.replace(/^IRM_/, '').toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) || code);
+/** A short device name from a sign-in's user-agent: "Chrome on Windows", "Safari on iPhone", "Android", else "Browser". */
+function deviceLabel(ua: string | null): string {
+  if (!ua) return 'Browser';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  const br = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '';
+  if (os === 'Android' && (!br || br === 'Chrome')) return br ? 'Chrome on Android' : 'Android';
+  if (br && os) return `${br} on ${os}`;
+  return os || br || 'Browser';
+}
+/** "What's next" for one investment: the next phase payment due, else the next return. */
+function whatsNext(h: Holding): string {
+  const st = h.stages.find((s) => s.status === 'OVERDUE') ?? h.stages.find((s) => s.status === 'DUE' || s.status === 'PART_PAID') ?? h.stages.find((s) => s.status === 'UPCOMING');
+  if (st) return `Phase ${st.stageNo} ${st.status === 'OVERDUE' ? `overdue ${st.daysOverdue} days` : `due ${day(st.dueDate, true)}`} · ${inr(st.balance)} to pay`;
+  const r = h.returns.find((x) => x.status === 'OVERDUE') ?? h.returns.find((x) => x.status !== 'SETTLED');
+  if (r) return `${returnTitle(r)} ${r.status === 'OVERDUE' ? `overdue ${r.daysOverdue} days` : r.status === 'ON_HOLD' ? 'on hold' : `due ${day(r.dueDate, true)}`} · ${inr(r.balance)} to them`;
+  return 'Nothing due. All phases paid and returns settled.';
+}
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 type Dialog = 'STATUS' | 'CONTACT' | 'CONFIRM' | 'CLAIM' | null;
 
@@ -80,10 +122,14 @@ function Investor360({ permissions }: { permissions: string[] }) {
   const i = d.investor;
   const active = i.status === 'ACTIVE';
   const overdueToThem = d.holdings.flatMap((h) => h.returns).filter((r) => r.status === 'OVERDUE').reduce((a, r) => a + r.balance, 0);
+  const overdueProjects = [...new Set(d.holdings.filter((h) => h.returns.some((r) => r.status === 'OVERDUE')).map((h) => h.projectName))];
+  const payouts = d.holdings.flatMap((h) => h.returns.flatMap((r) => r.payouts));
+  const returnsNet = Math.round(payouts.reduce((a, p) => a + p.net, 0) * 100) / 100;
+  const returnsGross = Math.round(payouts.reduce((a, p) => a + p.gross, 0) * 100) / 100;
   return (
     <>
       <IrmTabs permissions={permissions} />
-      <Link className="link" href="/admin/irm/investors">‹ Investors</Link>
+      <BackLink fallback="/admin/irm/investors">Investors</BackLink>
       <div className="prm-head">
         <div className="irm-who">
           <span className="inv-avatar">{i.fullName.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
@@ -107,8 +153,8 @@ function Investor360({ permissions }: { permissions: string[] }) {
       <div className="kpis">
         <div className="kpi"><span>Committed</span><b>{inr(d.totals.committed)}</b><small>{d.holdings.length} investment{d.holdings.length === 1 ? '' : 's'}</small></div>
         <div className="kpi"><span>Paid</span><b>{inr(d.totals.paid)}</b></div>
-        <div className="kpi"><span>Returns paid (gross)</span><b>{inr(d.totals.returnsSettled)}</b></div>
-        <div className="kpi"><span>Overdue to them</span><b style={{ color: overdueToThem ? 'var(--status-error)' : undefined }}>{inr(overdueToThem)}</b></div>
+        <div className="kpi"><span>Returns paid</span><b>{inr(returnsNet)}</b><small>{inr(returnsNet)} net · {inr(returnsGross)} gross before TDS</small></div>
+        <div className="kpi"><span>Overdue to them</span><b style={{ color: overdueToThem ? 'var(--status-error)' : undefined }}>{inr(overdueToThem)}</b><small>{overdueProjects.length ? overdueProjects.join(', ') : 'Nothing overdue'}</small></div>
       </div>
 
       {d.holdings.map((h) => (
@@ -117,6 +163,7 @@ function Investor360({ permissions }: { permissions: string[] }) {
             <div>
               <h2 className="section-title"><Link className="link" href={`/admin/prm/deals/${h.dealId}`}>{h.dealCode}</Link> · {h.projectName}</h2>
               <p className="body-sm">Share {h.sharePercent}% · their part {inr(h.committed)} · via {h.gpName}{h.gpCode ? ` (${h.gpCode})` : ''}</p>
+              <p className="body-sm"><b>What’s next:</b> {whatsNext(h)}</p>
             </div>
           </div>
           <TableScroll label="Phases">
@@ -157,11 +204,12 @@ function Investor360({ permissions }: { permissions: string[] }) {
         <section className="panel">
           <h2 className="section-title">Bank {d.bank && <span className={bankBadge(d.bank.status)}>{BANK_LABEL[d.bank.status]}</span>}</h2>
           {d.bank ? (
-            <p className="body-sm">{d.bank.holderName} · {d.bank.accountMasked} · {d.bank.ifsc}{d.bank.verifiedAt ? ` · verified ${when(d.bank.verifiedAt)}` : ''}{d.bank.rejectReason ? ` · ${d.bank.rejectReason}` : ''}</p>
+            <p className="body-sm">{d.bank.holderName} · {d.bank.accountMasked} · {d.bank.ifsc}{d.bank.rejectReason ? ` · ${d.bank.rejectReason}` : ''}</p>
           ) : <p className="body-sm">Not added yet. The investor adds it in their portal.</p>}
+          {d.bank?.verifiedAt && <p className="caption">{d.bank.status === 'REJECTED' ? 'Rejected' : 'Verified'} by {d.bank.verifiedByName ?? 'SGK staff'}, {when(d.bank.verifiedAt)}</p>}
           {d.bank?.status === 'PENDING' && d.can.verifyBank && <Link className="btn btn-outline btn-sm" href="/admin/irm/bank">Open Bank checks</Link>}
           <h2 className="section-title">Sign-ins</h2>
-          {d.signIns.length ? d.signIns.map((s, k) => <p key={k} className="body-sm">{when(s.at)}{s.endedAt ? ' · ended' : ' · active'}{s.device ? ` · ${s.device}` : ''}</p>) : <p className="body-sm">Never signed in.</p>}
+          {d.signIns.length ? d.signIns.map((s, k) => <p key={k} className="body-sm">{when(s.at)}{s.endedAt ? ' · ended' : ' · active'} · <span title={s.device ?? undefined}>{deviceLabel(s.device)}</span></p>) : <p className="body-sm">Never signed in.</p>}
           <p className="caption">Investor Portal only. One phone at a time.</p>
           <StaffStatements investorId={id} />
         </section>
@@ -180,7 +228,9 @@ function Investor360({ permissions }: { permissions: string[] }) {
         </section>
         <section className="panel">
           <h2 className="section-title">History</h2>
-          {d.activity.map((a, k) => <p key={k} className="body-sm"><b>{when(a.at)}</b> · {ACTION[a.action] ?? a.action}{a.by ? ` · by ${a.by}` : ''}</p>)}
+          {d.activity.map((a, k) => (
+            <p key={k} className="body-sm"><b>{when(a.at)}</b> · {actionLabel(a.action)}{a.stageNo ? ` · phase ${a.stageNo}` : ''}{a.amount ? ` · ${inr(a.amount)}` : ''}{a.reference ? ` · UTR ${a.reference}` : ''}{a.by ? ` · by ${a.by}` : ''}</p>
+          ))}
           {d.activity.length === 0 && <p className="body-sm">Nothing yet.</p>}
         </section>
       </div>

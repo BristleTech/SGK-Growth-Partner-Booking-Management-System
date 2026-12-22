@@ -102,7 +102,9 @@ export class IrmMaterialsService {
     const quantity = ck.num(body, 'quantity', 'quantity', 0.01, 10_000_000);
     const unit = typeof body.unit === 'string' && (MATERIAL_UNITS as readonly string[]).includes(body.unit) ? body.unit : null;
     if (!unit) ck.fields.unit = 'Choose the unit';
-    const supplier = ck.text(body, 'supplier', 'supplier', 120, false);
+    // Supplier and the invoice or challan are required (M06); both stay inside SGK.
+    const supplier = ck.text(body, 'supplier', 'supplier', 120);
+    if (!invoice) ck.fields.invoice = 'Attach the invoice or delivery challan';
     const note = ck.text(body, 'note', 'note', 300, false);
     const today = todayIst();
     const arrivedOn = ck.day(body, 'arrivedOn', 'arrival date', true);
@@ -111,7 +113,7 @@ export class IrmMaterialsService {
     ck.done();
     return inTx(this.pool, async (c) => {
       if (!(await c.query('SELECT 1 FROM irm.project_settings WHERE project_id = $1', [projectId])).rowCount) throw new ApiError('NOT_FOUND');
-      const fileId = invoice ? await this.storeFile(c, actor, projectId, 'MATERIAL_INVOICE', invoice, 'invoice') : null;
+      const fileId = await this.storeFile(c, actor, projectId, 'MATERIAL_INVOICE', invoice!, 'invoice');
       const id = (await c.query(
         `INSERT INTO irm.material_arrivals (project_id, milestone_id, material, quantity, unit, supplier, invoice_file_id, arrived_on, note, logged_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
@@ -295,7 +297,15 @@ export class IrmMaterialsService {
     const quality = (await this.pool.query(
       `SELECT q.*, m.name AS milestone_name FROM irm.quality_records q LEFT JOIN irm.milestones m ON m.id = q.milestone_id
         WHERE q.project_id = $1 AND q.removed_at IS NULL AND q.investor_visible ORDER BY q.tested_on DESC`, [projectId])).rows;
+    // I05 tiles: deliveries this month (IST) and what has arrived so far per material, in the unit it was logged in.
+    const shown = `a.project_id = $1 AND a.removed_at IS NULL AND EXISTS (SELECT 1 FROM irm.media x WHERE x.material_id = a.id AND x.removed_at IS NULL AND x.processing = 'DONE')`;
+    const month = todayIst().slice(0, 7);
+    const [monthCount, sums] = await Promise.all([
+      this.pool.query(`SELECT count(*)::int AS n FROM irm.material_arrivals a WHERE ${shown} AND to_char(a.arrived_on, 'YYYY-MM') = $2`, [projectId, month]),
+      this.pool.query(`SELECT a.material, a.unit, sum(a.quantity) AS q FROM irm.material_arrivals a WHERE ${shown} GROUP BY a.material, a.unit ORDER BY sum(a.quantity) DESC, a.material`, [projectId]),
+    ]);
     return {
+      summary: { thisMonth: monthCount.rows[0].n as number, totals: sums.rows.map((r) => ({ material: r.material as string, unit: r.unit as string, quantity: num(r.q) })) },
       arrivals: rows.map((a) => ({
         id: a.id, material: a.material, quantity: num(a.quantity), unit: a.unit, arrivedOn: day(a.arrived_on)!, milestoneName: a.milestone_name ?? null,
         photos: media.filter((m) => m.material_id === a.id).map((m) => ({ id: m.id, capturedAt: new Date(m.captured_at).toISOString() })),

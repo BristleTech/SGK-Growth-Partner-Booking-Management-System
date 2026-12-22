@@ -474,6 +474,7 @@ details.how p { margin: 6px 0 0; line-height: 1.5; }
 .backlink:hover { background: var(--bg-secondary); }
 .backlink:hover .backlink-text { text-decoration: underline; text-underline-offset: 3px; }
 .backlink:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+button.backlink { background: none; border: 0; cursor: pointer; font-family: inherit; }
 /* Show / Hide button inside a password field */
 .pw-toggle { border: 0; border-left: 1px solid var(--border-default); background: var(--bg-secondary); color: var(--brand-primary); font: inherit; font-size: 14px; font-weight: 600; padding: 0 14px; cursor: pointer; min-width: 64px; }
 .pw-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
@@ -1115,3 +1116,12 @@ td.irm-actions > * + * { margin-left: 6px; }
 .gp-stages { display: flex; flex-wrap: wrap; gap: 6px; }
 .gp-irm { display: grid; gap: 12px; }
 .gp-irm .inv-card { box-shadow: none; }
+
+/* IRM investor design pass (I01 attention pills, card thumbnail, I05 material tiles). */
+.inv-alert-end { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.inv-alert-pill { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; background: #fff; border: 1px solid #F0D58A; color: #7A5A00; }
+.inv-alert-pill.bad { border-color: #F2C6C6; color: var(--status-error, #B42318); }
+.inv-thumb { overflow: hidden; }
+.inv-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.inv-tiles .inv-tile-note { color: rgba(255, 255, 255, .75); }
+.inv-mat-tiles { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }

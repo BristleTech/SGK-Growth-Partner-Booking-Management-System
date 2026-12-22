@@ -7,7 +7,13 @@ import { TableScroll } from '../../../../components/TableScroll';
 import { api } from '../../../../lib/api';
 import { Bank, day } from '../../../../lib/irm';
 
-interface Row extends Bank { investorId: string; investorName: string; nextReturnDue: string | null }
+interface Row extends Bank {
+  investorId: string; investorName: string; nextReturnDue: string | null;
+  /** The investor replaced an earlier account. */
+  changed?: boolean;
+  /** Their next unsettled return and its state, e.g. "Overdue (on hold)". */
+  nextReturn?: { dueDate: string; status: string; label: string } | null;
+}
 interface Full { accountNumber: string; proof: { url: string; mimeType: string } }
 
 /** The check panel: the full account number and the proof (opening it is logged), then Verify or Reject. */
@@ -30,7 +36,7 @@ function Check({ r, onDone }: { r: Row; onDone: (msg: string) => void }) {
   }
   return (
     <section className="panel">
-      <h2 className="section-title">{r.investorName}</h2>
+      <h2 className="section-title">{r.investorName}{r.changed ? <small className="caption"> · changed an earlier account</small> : null}</h2>
       <dl className="inv-dl irm-dl">
         <dt>Account holder</dt><dd>{r.holderName}</dd>
         <dt>Account number</dt><dd>{full ? full.accountNumber : r.accountMasked}</dd>
@@ -42,7 +48,7 @@ function Check({ r, onDone }: { r: Row; onDone: (msg: string) => void }) {
       <p className="caption">Opening the full number is recorded in the audit log.</p>
       {r.status === 'PENDING' && (
         <>
-          <label className="inv-check"><input type="checkbox" checked={ticks[0]} onChange={(e) => setTicks([e.target.checked, ticks[1]])} /> <span>Name on the proof matches the investor</span></label>
+          <label className="inv-check"><input type="checkbox" checked={ticks[0]} onChange={(e) => setTicks([e.target.checked, ticks[1]])} /> <span>Name on cheque matches PAN name</span></label>
           <label className="inv-check"><input type="checkbox" checked={ticks[1]} onChange={(e) => setTicks([ticks[0], e.target.checked])} /> <span>Account number and IFSC match the proof</span></label>
           <Field id="reason" label="Reason (needed to reject; the investor sees it)" optional error={fields.reason}><textarea id="reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
           {error && <span className="error" role="alert">{error}</span>}
@@ -90,10 +96,10 @@ function BankChecks({ permissions }: { permissions: string[] }) {
               <tbody>
                 {(items ?? []).map((r) => (
                   <tr key={r.investorId} className={pick?.investorId === r.investorId ? 'irm-picked' : ''}>
-                    <td><button className="link" onClick={() => { setPick(r); setDone(''); }}>{r.investorName}</button><br /><Link className="caption" href={`/admin/irm/investors/${r.investorId}`}>Investor 360</Link></td>
+                    <td><button className="link" onClick={() => { setPick(r); setDone(''); }}>{r.investorName}</button>{r.changed && <small className="caption"> (changed)</small>}<br /><Link className="caption" href={`/admin/irm/investors/${r.investorId}`}>Investor 360</Link></td>
                     <td>{r.bankName ?? r.ifsc.slice(0, 4)} {r.accountMasked}</td>
                     <td>{r.submittedAt ? new Date(r.submittedAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' }) : '—'}</td>
-                    <td>{day(r.nextReturnDue, true)}</td>
+                    <td>{r.nextReturn ? <>{day(r.nextReturn.dueDate, true)}<br /><small className={r.nextReturn.label.startsWith('Overdue') ? 'error' : 'caption'}>{r.nextReturn.label}</small></> : day(r.nextReturnDue, true)}</td>
                   </tr>
                 ))}
                 {items && items.length === 0 && <tr><td colSpan={4} className="center" style={{ padding: 24 }}>Nothing to check.</td></tr>}

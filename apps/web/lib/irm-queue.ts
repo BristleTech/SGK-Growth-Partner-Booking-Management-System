@@ -139,3 +139,18 @@ export function startQueue() {
 }
 
 export const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
+
+/**
+ * The server refuses shots older than this many hours (settings: irm_proof_max_age_hours). Kept on the phone whenever a
+ * PM screen loads it, so the M05 "No signal" banner can show it while offline.
+ */
+const MAX_AGE_KEY = 'sgk-irm-max-age-hours';
+export function rememberMaxAgeHours(h: number) {
+  try { if (Number.isFinite(h) && h > 0) localStorage.setItem(MAX_AGE_KEY, String(h)); } catch { /* private mode */ }
+}
+export function knownMaxAgeHours(): number | null {
+  try { const v = Number(localStorage.getItem(MAX_AGE_KEY)); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
+}
+
+/** Shown when the camera is asked for but the project has no site pin (the camera cannot check the boundary). */
+export const NO_PIN = 'This site has no location pin yet. Ask Admin to set it.';

@@ -49,19 +49,20 @@ function Requests({ permissions }: { permissions: string[] }) {
             </div>
             <TableScroll label="Requests">
               <table className="list">
-                <thead><tr><th>Request</th><th>Investor</th><th>Type</th><th>Status</th><th>Raised</th><th>Last reply</th></tr></thead>
+                <thead><tr><th>Opened</th><th>Investor</th><th>Project</th><th>Type</th><th>Summary</th><th>Status</th><th>Last reply</th></tr></thead>
                 <tbody>
                   {d.items.map((r) => (
                     <tr key={r.id}>
-                      <td><Link className="link" href={`/admin/irm/requests/${r.id}`}><b>{r.subject}</b></Link>{r.projectName && <><br /><small className="caption">{r.projectName}{r.dealCode ? ` · ${r.dealCode}` : ''}</small></>}</td>
-                      <td><Link className="link" href={`/admin/irm/investors/${r.investorId}`}>{r.investorName}</Link></td>
-                      <td>{r.kindLabel}</td>
-                      <td><span className={requestBadge(r.status)}>{r.statusLabel}</span></td>
                       <td><small>{istTime(r.createdAt)}<br />by {r.openedBy}</small></td>
+                      <td><Link className="link" href={`/admin/irm/investors/${r.investorId}`}>{r.investorName}</Link></td>
+                      <td>{r.projectName ? <>{r.projectName}{r.dealCode ? <><br /><small className="caption">{r.dealCode}</small></> : null}</> : <span className="caption">—</span>}</td>
+                      <td>{r.kindLabel}</td>
+                      <td><Link className="link" href={`/admin/irm/requests/${r.id}`}><b>{r.subject}</b></Link></td>
+                      <td><span className={requestBadge(r.status)}>{r.statusLabel}</span></td>
                       <td><small>{r.messages === 0 ? <span className="badge badge-pending">No reply yet</span> : r.lastFrom === 'INVESTOR' ? <span className="badge badge-pending">Investor waiting</span> : 'SGK'}</small></td>
                     </tr>
                   ))}
-                  {d.items.length === 0 && <tr><td colSpan={6} className="center" style={{ padding: 24 }}>No requests here.</td></tr>}
+                  {d.items.length === 0 && <tr><td colSpan={7} className="center" style={{ padding: 24 }}>No requests here.</td></tr>}
                 </tbody>
               </table>
             </TableScroll>

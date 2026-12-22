@@ -1,10 +1,10 @@
 'use client';
 import { FormEvent, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { InvestorShell } from '../../../../components/InvestorShell';
 import { api, ApiCallError } from '../../../../lib/api';
 import { HoldingCard } from '../../../../lib/irm';
+import { BackLink } from '../../../../components/BackLink';
 
 type Kind = 'QUESTION' | 'EXIT' | 'TRANSFER';
 const KINDS: Array<[Kind, string, string]> = [
@@ -24,11 +24,13 @@ function NewRequest() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [from, setFrom] = useState('');
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const k = q.get('kind') as Kind | null;
     if (k && KINDS.some(([x]) => x === k)) setKind(k);
     if (q.get('dealId')) setDealId(q.get('dealId')!);
+    if (/^[0-9a-f-]{36}$/i.test(q.get('dealId') ?? '')) setFrom(q.get('dealId')!);
     api<{ items: HoldingCard[] }>('/investor/projects').then((r) => setProjects(r.items)).catch(() => undefined);
   }, []);
   async function submit(e: FormEvent) {
@@ -36,7 +38,7 @@ function NewRequest() {
     setBusy(true); setErr(''); setErrors({});
     try {
       const r = await api<{ id: string }>('/investor/requests', { method: 'POST', body: { kind, dealId: dealId || undefined, subject, body } });
-      router.push(`/investor/requests/${r.id}`);
+      router.push(`/investor/requests/${r.id}${from ? `?dealId=${from}` : ''}`);
     } catch (x) {
       if (x instanceof ApiCallError) { setErrors((x.details?.fields as Record<string, string>) ?? {}); setErr(x.details?.fields ? '' : x.message); } else setErr('Could not send. Try again.');
       setBusy(false);
@@ -44,7 +46,7 @@ function NewRequest() {
   }
   return (
     <>
-      <Link className="inv-back link" href="/investor/requests">‹ Back</Link>
+      <BackLink fallback={from ? `/investor/requests?dealId=${from}` : '/investor/requests'}>Back</BackLink>
       <h1 className="inv-h2">Ask SGK</h1>
       <form className="form inv-card" onSubmit={submit} noValidate>
         <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>

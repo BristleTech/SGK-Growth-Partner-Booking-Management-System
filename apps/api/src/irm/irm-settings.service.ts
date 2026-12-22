@@ -25,6 +25,7 @@ const NUMBERS: Record<string, [keyof IrmSettings, number, number]> = {
   irm_overdue_repeat_days: ['overdueRepeatDays', 1, 30],
   irm_return_remind_before_due_days: ['returnRemindBeforeDueDays', 1, 30],
   irm_chunk_keep_hours: ['chunkKeepHours', 12, 168],
+  irm_default_site_radius_m: ['siteRadiusM', 50, 5000],
 };
 
 /** IRM settings page (irm.settings, Admin only). */

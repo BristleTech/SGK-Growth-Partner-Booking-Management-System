@@ -12,7 +12,14 @@ function greeting(): string {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-const ATTENTION_TONE: Record<string, string> = { STAGE_OVERDUE: 'bad', BANK_REJECTED: 'bad', STAGE_DUE: 'warn', RETURN_ON_HOLD: 'warn', BANK_MISSING: 'warn' };
+const ATTENTION_TONE: Record<string, string> = { STAGE_OVERDUE: 'bad', BANK_REJECTED: 'bad', RETURN_OVERDUE: 'bad', STAGE_DUE: 'warn', RETURN_ON_HOLD: 'warn', BANK_MISSING: 'warn' };
+/** Where an attention row opens. */
+function attentionHref(a: Home['attention'][number]): string {
+  if (a.kind.startsWith('BANK')) return '/investor/profile';
+  if (!a.dealId) return '/investor';
+  const tab = a.kind.startsWith('STAGE') ? 'payments' : a.kind.startsWith('RETURN') ? 'returns' : '';
+  return `/investor/projects/${a.dealId}${tab ? `?tab=${tab}` : ''}`;
+}
 
 /** I01 Home: what you put in, what came back, what needs you, your projects and what is coming up. */
 function HomeView() {
@@ -38,7 +45,10 @@ function HomeView() {
         <span className="inv-bar-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Paid so far"><span style={{ width: `${pct}%` }} /></span>
         <div className="inv-tiles">
           <div><span>Returns paid to you</span><b>{inr(t.returnsReceived)}</b></div>
-          <div><span>Still to come</span><b>{inr(t.stillToCome)}</b></div>
+          <div>
+            <span>Expected returns</span><b>{inr(t.expectedReturns ?? t.stillToCome)}</b><small className="inv-tile-note">all projects</small>
+            {(t.principalToCome ?? 0) > 0 && <small className="inv-tile-note">+ principal {inr(t.principalToCome)}</small>}
+          </div>
         </div>
       </section>
 
@@ -46,8 +56,12 @@ function HomeView() {
         <section className="inv-section">
           <h2 className="inv-h3">Needs attention</h2>
           {home.attention.map((a, i) => {
-            const href = a.kind.startsWith('BANK') ? '/investor/profile' : a.dealId ? `/investor/projects/${a.dealId}` : '/investor';
-            return <Link key={i} href={href} className={`inv-alert inv-alert-${ATTENTION_TONE[a.kind] ?? 'warn'}`}>{a.text}<span aria-hidden="true">›</span></Link>;
+            return (
+              <Link key={i} href={attentionHref(a)} className={`inv-alert inv-alert-${ATTENTION_TONE[a.kind] ?? 'warn'}`}>
+                <span>{a.text}</span>
+                <span className="inv-alert-end">{a.pill && <span className={`inv-alert-pill ${ATTENTION_TONE[a.kind] ?? 'warn'}`}>{a.pill}</span>}<span aria-hidden="true">›</span></span>
+              </Link>
+            );
           })}
         </section>
       )}

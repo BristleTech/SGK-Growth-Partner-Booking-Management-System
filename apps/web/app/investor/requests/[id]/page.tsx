@@ -7,6 +7,7 @@ import { PageLoading } from '../../../../components/PageLoading';
 import { Thread } from '../../../../components/IrmThread';
 import { api, ApiCallError } from '../../../../lib/api';
 import { RequestRow, ThreadMessage, istTime, requestBadge, requestClosed } from '../../../../lib/irm';
+import { BackLink } from '../../../../components/BackLink';
 
 /** I09 One request: the conversation with SGK, the outcome when decided, and a reply box while it is open. */
 function Request() {
@@ -21,6 +22,8 @@ function Request() {
       .catch((e) => setErr(e instanceof ApiCallError && e.status === 404 ? 'This request is not in your account.' : 'Could not load it. Try again.'));
   }, [id]);
   useEffect(load, [load]);
+  const [from, setFrom] = useState('');
+  useEffect(() => { const d = new URLSearchParams(window.location.search).get('dealId') ?? ''; if (/^[0-9a-f-]{36}$/i.test(d)) setFrom(d); }, []);
   async function send(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setSendErr('');
@@ -33,7 +36,7 @@ function Request() {
   const closed = requestClosed(r.status);
   return (
     <>
-      <Link className="inv-back link" href="/investor/requests">‹ Back</Link>
+      <BackLink fallback={from ? `/investor/requests?dealId=${from}` : '/investor/requests'}>Back</BackLink>
       <div className="inv-row"><small className="inv-type">{r.kindLabel}{r.projectName ? ` · ${r.projectName}` : ''}</small><span className={requestBadge(r.status)}>{r.statusLabel}</span></div>
       <h1 className="inv-h2">{r.subject}</h1>
       {r.outcome && (

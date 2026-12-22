@@ -23,17 +23,19 @@ interface Board {
 interface Template { id: string; name: string; kind: string; kindLabel: string; active: boolean; phases: number; milestones: number; fromProject: boolean }
 const STATUS_LABEL: Record<string, string> = { ACTIVE: 'Active', ON_HOLD: 'On hold', COMPLETED: 'Completed', CANCELLED: 'Cancelled' };
 
-/** "+ Set up project": a published PRM project, a template, the site radius and whether updates publish without review. */
+/** "Set up project": a published PRM project, a template, the site radius and whether updates publish without review. */
 function SetUp({ board, onClose }: { board: Board; onClose: () => void }) {
   const router = useRouter();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [projectId, setProjectId] = useState(board.notSetUp[0]?.projectId ?? '');
   const [templateId, setTemplateId] = useState('');
-  const [radius, setRadius] = useState('300');
+  const [radius, setRadius] = useState('');
   const [autoPublish, setAutoPublish] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A10: the default site radius from IRM settings (300 m if it cannot be read).
+  useEffect(() => { api<{ siteRadiusM?: number }>('/irm/admin/settings').then((s) => setRadius((r) => r || String(s.siteRadiusM ?? 300))).catch(() => setRadius((r) => r || '300')); }, []);
   useEffect(() => { api<Template[]>('/irm/admin/templates').then((t) => { const on = t.filter((x) => x.active); setTemplates(on); setTemplateId(on[0]?.id ?? ''); }).catch((e) => setError(errText(e))); }, []);
   const t = templates.find((x) => x.id === templateId);
   async function submit() {
@@ -60,7 +62,7 @@ function SetUp({ board, onClose }: { board: Board; onClose: () => void }) {
           </Field>
           <Field id="radius" label="Site radius for photos (metres)" error={fields.radius}>
             <input id="radius" className="input" inputMode="numeric" value={radius} onChange={(e) => setRadius(e.target.value)} />
-            <span className="caption">Photos and videos must be taken within this distance of the project pin. 300 m suits most plots.</span>
+            <span className="caption">Photos and videos must be taken within this distance of the project pin. The default comes from IRM settings.</span>
           </Field>
           <label className="check"><input type="checkbox" checked={autoPublish} onChange={(e) => setAutoPublish(e.target.checked)} /> Publish site updates without review (only for a trusted site team)</label>
         </>
@@ -89,7 +91,7 @@ function ProjectsBoard({ permissions }: { permissions: string[] }) {
           <h1 className="h1">Projects board</h1>
           <p className="body-sm">Site progress, approvals and money for every project investors can see.</p>
         </div>
-        {canSetUp && <button className="btn btn-primary btn-sm prm-export" onClick={() => setSetUp(true)}>+ Set up project</button>}
+        {canSetUp && <button className="btn btn-primary btn-sm prm-export" onClick={() => setSetUp(true)}>Set up project</button>}
       </div>
       <IrmViewOnly permissions={permissions} />
       {err && <div className="banner banner-error" role="alert">{err}</div>}
@@ -100,7 +102,7 @@ function ProjectsBoard({ permissions }: { permissions: string[] }) {
             <div className="kpi"><span>Investors</span><b>{b.totals.investors}</b><small>{b.totals.investments} investment{b.totals.investments === 1 ? '' : 's'}</small></div>
             <div className="kpi"><span>Collections overdue</span><b style={{ color: b.totals.collectionsOverdue ? 'var(--status-error)' : undefined }}>{inrShort(b.totals.collectionsOverdue)}</b><small>{b.totals.collectionsOverdueInvestors} investors</small></div>
             <div className="kpi"><span>Returns overdue</span><b style={{ color: b.totals.returnsOverdue ? 'var(--status-error)' : undefined }}>{inrShort(b.totals.returnsOverdue)}</b><small>{b.totals.returnsOverdueInvestors} investors</small></div>
-            <div className="kpi"><span>Updates to publish</span><b>{b.totals.waitingUpdates}</b></div>
+            <Link className="kpi" href="/admin/irm/updates"><span>Updates to publish</span><b>{b.totals.waitingUpdates}</b><small>Open the review queue</small></Link>
           </div>
           {canSetUp && b.notSetUp.length > 0 && (
             <div className="banner banner-info irm-risk">

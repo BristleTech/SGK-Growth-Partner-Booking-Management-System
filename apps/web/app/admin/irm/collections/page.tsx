@@ -15,7 +15,12 @@ interface Row {
   status: StageStatus; statusLabel: string; daysOverdue: number; lastRemindedOn: string | null;
   payments: Array<{ id: string; amount: number; paidOn: string; mode: string; reference: string | null }>;
 }
-interface Data { today: string; summary: { dueNow: number; overdue: number; overdueCount: number; defaulted: number; receivedThisMonth: number }; projects: Array<{ id: string; name: string }>; items: Row[] }
+interface Data {
+  today: string; atRiskDays: number;
+  summary: { dueNow: number; dueNowInvestors: number; overdue: number; overdueCount: number; overdueInvestors: number; atRisk: number; atRiskInvestors: number; defaulted: number; receivedThisMonth: number };
+  projects: Array<{ id: string; name: string }>; items: Row[];
+}
+const people = (n: number) => `${n} investor${n === 1 ? '' : 's'}`;
 type Dialog = { kind: 'PAY' | 'REVERSE' | 'EXTEND' | 'DEFAULT'; row: Row } | null;
 
 const STATUS: Array<[string, string]> = [['OPEN', 'Open (due, part paid, overdue)'], ['OVERDUE', 'Overdue'], ['DUE', 'Due'], ['PART_PAID', 'Part paid'], ['UPCOMING', 'Upcoming'], ['PAID', 'Paid'], ['DEFAULTED', 'Defaulted'], ['', 'All']];
@@ -91,6 +96,26 @@ function RowDialog({ d, onClose, onDone }: { d: NonNullable<Dialog>; onClose: ()
   );
 }
 
+/** "Record payment" from the page header: choose the investment and phase first, then the same form as on a row. */
+function PickRow({ onPick, onClose }: { onPick: (r: Row) => void; onClose: () => void }) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [key, setKey] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api<Data>('/irm/admin/collections?status=').then((x) => setRows(x.items.filter((r) => r.status !== 'PAID'))).catch((e) => setError(errText(e))); }, []);
+  const keyOf = (r: Row) => `${r.holdingId}-${r.stageNo}`;
+  return (
+    <FormModal title="Record payment" line="Choose the investor's investment and phase." error={error} busy={!rows} submitLabel="Next"
+      onCancel={onClose} onSubmit={() => { const r = rows?.find((x) => keyOf(x) === key); if (r) onPick(r); else setError('Choose the investment and phase'); }}>
+      <Field id="pick" label="Investment and phase">
+        <select id="pick" className="input" value={key} onChange={(e) => setKey(e.target.value)}>
+          <option value="">{rows ? 'Choose' : 'Loading…'}</option>
+          {(rows ?? []).map((r) => <option key={keyOf(r)} value={keyOf(r)}>{r.investorName} · {r.projectName}{r.dealCode ? ` (${r.dealCode})` : ''} · Phase {r.stageNo} · {inr(r.balance)} left · {r.statusLabel}</option>)}
+        </select>
+      </Field>
+    </FormModal>
+  );
+}
+
 /** A05 Collections: investor phase payments that are due or overdue. */
 function Collections({ permissions, name }: { permissions: string[]; name: string }) {
   const [status, setStatus] = useState('OPEN');
@@ -100,6 +125,7 @@ function Collections({ permissions, name }: { permissions: string[]; name: strin
   const [atRiskDays, setAtRiskDays] = useState(30);
   const [err, setErr] = useState('');
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [picking, setPicking] = useState(false);
   const [done, setDone] = useState('');
   const canPay = permissions.includes('irm.payment.record');
   const canDates = permissions.includes('irm.dates.change');
@@ -109,7 +135,7 @@ function Collections({ permissions, name }: { permissions: string[]; name: strin
     return api<Data>(`/irm/admin/collections?${p}`).then((r) => { setD(r); setErr(''); }).catch((e) => setErr(errText(e)));
   }, [status, projectId, q]);
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load, q]);
-  useEffect(() => { api<{ atRiskDays: number }>('/irm/admin/settings').then((s) => setAtRiskDays(s.atRiskDays)).catch(() => undefined); }, []);
+  useEffect(() => { if (d?.atRiskDays) setAtRiskDays(d.atRiskDays); }, [d?.atRiskDays]);
 
   async function remind(r: Row) {
     try {
@@ -137,7 +163,10 @@ function Collections({ permissions, name }: { permissions: string[]; name: strin
           <h1 className="h1">Collections</h1>
           <p className="body-sm">Investor phase payments that are due or overdue. Reminders are sent automatically.</p>
         </div>
-        <button className="btn btn-outline btn-sm prm-export" disabled={!rows.length} onClick={exportExcel}>Export to Excel</button>
+        <div className="irm-actions prm-export">
+          {canPay && <button className="btn btn-primary btn-sm" onClick={() => setPicking(true)}>Record payment</button>}
+          <button className="btn btn-outline btn-sm" disabled={!rows.length} onClick={exportExcel}>Export to Excel</button>
+        </div>
       </div>
       <IrmViewOnly permissions={permissions} />
       {err && <div className="banner banner-error" role="alert">{err}</div>}
@@ -145,8 +174,9 @@ function Collections({ permissions, name }: { permissions: string[]; name: strin
       {d && (
         <>
           <div className="kpis">
-            <div className="kpi"><span>Due now</span><b>{inrShort(d.summary.dueNow)}</b></div>
-            <div className="kpi"><span>Overdue</span><b style={{ color: d.summary.overdue ? 'var(--status-error)' : undefined }}>{inrShort(d.summary.overdue)}</b><small>{d.summary.overdueCount} phase payments</small></div>
+            <div className="kpi"><span>Due now</span><b>{inrShort(d.summary.dueNow)}</b><small>{people(d.summary.dueNowInvestors)}</small></div>
+            <div className="kpi"><span>Overdue</span><b style={{ color: d.summary.overdue ? 'var(--status-error)' : undefined }}>{inrShort(d.summary.overdue)}</b><small>{people(d.summary.overdueInvestors)} · {d.summary.overdueCount} phase payment{d.summary.overdueCount === 1 ? '' : 's'}</small></div>
+            <div className="kpi"><span>At risk ({atRiskDays}+ days)</span><b style={{ color: d.summary.atRisk ? 'var(--status-error)' : undefined }}>{inrShort(d.summary.atRisk)}</b><small>{people(d.summary.atRiskInvestors)}</small></div>
             <div className="kpi"><span>Defaulted</span><b>{inrShort(d.summary.defaulted)}</b></div>
             <div className="kpi"><span>Collected this month</span><b>{inrShort(d.summary.receivedThisMonth)}</b></div>
           </div>
@@ -175,7 +205,7 @@ function Collections({ permissions, name }: { permissions: string[]; name: strin
                       <td>{inr(r.part)}</td>
                       <td>{inr(r.received)}</td>
                       <td>{day(r.endDate, true)}{r.extended ? <><br /><small className="caption">extended</small></> : null}</td>
-                      <td><span className={stageBadge(r.status)}>{r.statusLabel}{r.status === 'OVERDUE' ? ` ${r.daysOverdue} days` : ''}</span>{r.lastRemindedOn && <><br /><small className="caption">reminded {day(r.lastRemindedOn, true)}</small></>}</td>
+                      <td><span className={stageBadge(r.status)}>{r.statusLabel}{r.status === 'OVERDUE' ? ` ${r.daysOverdue} days` : ''}</span>{r.status === 'OVERDUE' && r.received > 0 && <> <span className={stageBadge('PART_PAID')}>Part paid</span></>}{r.lastRemindedOn && <><br /><small className="caption">reminded {day(r.lastRemindedOn, true)}</small></>}</td>
                       <td>{r.gpName}</td>
                       <td className="irm-actions">
                         {canPay && r.status !== 'PAID' && <button className="btn btn-primary btn-sm" onClick={() => setDialog({ kind: 'PAY', row: r })}>Record payment</button>}
@@ -192,6 +222,7 @@ function Collections({ permissions, name }: { permissions: string[]; name: strin
           </section>
         </>
       )}
+      {picking && <PickRow onClose={() => setPicking(false)} onPick={(r) => { setPicking(false); setDialog({ kind: 'PAY', row: r }); }} />}
       {dialog && <RowDialog d={dialog} onClose={() => setDialog(null)} onDone={() => { setDone('Saved.'); setDialog(null); load(); }} />}
     </>
   );

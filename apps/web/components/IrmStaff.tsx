@@ -1,8 +1,8 @@
 'use client';
-import { FormEvent, ReactNode } from 'react';
+import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ApiCallError } from '../lib/api';
+import { ApiCallError, api } from '../lib/api';
 
 /**
  * The second row under the main menu on every Investors (IRM) screen (design order): Projects board · Updates to publish ·
@@ -10,9 +10,16 @@ import { ApiCallError } from '../lib/api';
  */
 export function IrmTabs({ permissions }: { permissions: string[] }) {
   const path = usePathname() ?? '';
+  // How many site updates wait for review, shown on the tab. A failure just leaves the count off.
+  const [waiting, setWaiting] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ counts?: { waiting?: number } }>('/irm/admin/updates?status=WAITING').then((r) => { if (live) setWaiting(r.counts?.waiting ?? null); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [path]);
   const items: Array<[string, string, boolean]> = [
     ['/admin/irm', 'Projects board', path === '/admin/irm' || path.startsWith('/admin/irm/projects')],
-    ['/admin/irm/updates', 'Updates to publish', path.startsWith('/admin/irm/updates')],
+    ['/admin/irm/updates', waiting ? `Updates to publish (${waiting})` : 'Updates to publish', path.startsWith('/admin/irm/updates')],
     ['/admin/irm/approvals', 'Approvals', path.startsWith('/admin/irm/approvals')],
     ['/admin/irm/collections', 'Collections', path.startsWith('/admin/irm/collections')],
     ['/admin/irm/payouts', 'Payouts', path.startsWith('/admin/irm/payouts')],

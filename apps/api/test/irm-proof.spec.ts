@@ -123,6 +123,7 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
     expect((await as(admin).post(`/api/v1/irm/admin/projects/${pid}/managers`, { staffId: pmId })).status).toBe(200);
     const sites = await as(pm).get('/api/v1/irm/pm/sites');
     expect(sites.body.sites.map((s: any) => s.projectId)).toEqual([pid]);
+    expect(sites.body.rules).toEqual({ maxAgeHours: 24 });
     const site = await as(pm).get(`/api/v1/irm/pm/projects/${pid}`);
     expect(site.body.project).toMatchObject({ latitude: PIN.lat, longitude: PIN.lng, radius: 300 });
     expect(site.body.rules).toMatchObject({ maxAccuracyM: 50, maxVideoSeconds: 90, maxPhotos: 10, maxVideos: 3 });
@@ -231,7 +232,7 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
     // Investor: feed, I03 detail, stamped media link; the notice opens the update.
     const pr = await as(investorJar).get(`/api/v1/investor/projects/${gid}/progress`);
     expect(pr.body.feed).toHaveLength(1);
-    expect(pr.body.feed[0]).toMatchObject({ id: u, note: 'Bhoomi pooja done at the site gate', marksDone: true, exception: false, postedByRole: 'Project Manager' });
+    expect(pr.body.feed[0]).toMatchObject({ id: u, note: 'Bhoomi pooja done at the site gate', marksDone: true, exception: false, postedByRole: 'Project Manager', insideSite: true });
     expect(pr.body.feed[0].media.map((m: any) => m.kind).sort()).toEqual(['PHOTO', 'VIDEO']);
     expect(pr.body.lastUpdateAt).toBeTruthy();
     const det = await as(investorJar).get(`/api/v1/investor/updates/${u}`);
@@ -275,7 +276,7 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
     expect((await as(pm).post(`/api/v1/irm/admin/updates/${u}/submit`)).status).toBe(200);
     expect((await as(admin).post(`/api/v1/irm/admin/updates/${u}/publish`)).status).toBe(200);
     const feed = (await as(investorJar).get(`/api/v1/investor/projects/${gid}/progress`)).body.feed;
-    expect(feed[0]).toMatchObject({ id: u, exception: true });
+    expect(feed[0]).toMatchObject({ id: u, exception: true, insideSite: false });
     const audit = await pool.query(`SELECT 1 FROM platform.audit_events WHERE entity_id = $1 AND action = 'IRM_EXCEPTION_GRANTED'`, [pid]);
     expect(audit.rowCount).toBe(1);
 

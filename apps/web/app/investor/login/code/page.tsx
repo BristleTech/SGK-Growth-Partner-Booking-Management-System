@@ -1,5 +1,6 @@
 'use client';
 import { FormEvent, useEffect, useState } from 'react';
+import { BackIcon } from '../../../../components/BackLink';
 import { useRouter } from 'next/navigation';
 import { InvestorAuth } from '../../../../components/InvestorAuth';
 import { OtpInput } from '../../../../components/OtpInput';
@@ -65,7 +66,7 @@ export default function InvestorCode() {
 
   return (
     <InvestorAuth>
-      <button type="button" className="link inv-back" onClick={() => router.push('/investor/login')}>‹ Change number</button>
+      <button type="button" className="backlink inv-back" onClick={() => router.push('/investor/login')}><BackIcon className="backlink-icon" /><span className="backlink-text">Change number</span></button>
       <h2 className="inv-h2">Enter the 6-digit code</h2>
       <p className="inv-text">
         If <b>{maskMobile(pending.mobile)}</b> belongs to an SGK investor, we sent a code to the registered email. It works until {until}.

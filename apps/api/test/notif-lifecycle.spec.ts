@@ -240,7 +240,7 @@ describe('Phase 9 — outbox lifecycle: rollback, dedupe, SKIPPED, retries, sche
   it('templates: allow-listed variables only; external drafts inactive and not production-approved (the database refuses activating them); read-only API', async () => {
     const t = (await A(app, s.admin).get('/api/v1/admin/notification-templates')).body;
     const PHASE_10 = ['NO_SHOW', 'MEETING_COMPLETED', 'SLOT_ENDING_10_MIN']; // added by migration 0039 (Phase 10)
-    expect(t.filter((x: { event: string }) => !PHASE_10.includes(x.event)).length).toBe(138); // + 5 GP PRM templates (migration 0054: PRM_UPDATE ×3, PRM_STAFF_UPDATE ×2); + 7 IRM (0064: IRM_WELCOME ×3, IRM_UPDATE ×3, IRM_STAFF_UPDATE)
+    expect(t.filter((x: { event: string }) => !PHASE_10.includes(x.event)).length).toBe(139); // + 5 GP PRM templates (migration 0054: PRM_UPDATE ×3, PRM_STAFF_UPDATE ×2); + 7 IRM (0064: IRM_WELCOME ×3, IRM_UPDATE ×3, IRM_STAFF_UPDATE); + 1 IRM (0068: IRM_STAFF_UPDATE email)
     expect(t.filter((x: { event: string }) => PHASE_10.includes(x.event)).length).toBe(12);
     for (const x of t) for (const v of templateVariables(`${x.title} ${x.subject ?? ''} ${x.body}`)) expect(ALLOWED_VARS).toContain(v);
     expect(t.filter((x: { channel: string }) => x.channel !== 'IN_APP').every((x: { active: boolean; approvedForProduction: boolean }) => !x.active && !x.approvedForProduction)).toBe(true);

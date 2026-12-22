@@ -21,6 +21,8 @@ export interface IrmSettings {
   /** Reminder schedule (Phase 4 jobs, BR-PAY-04 / BR-RET-06) and the material list (A10). */
   stageRemindBeforeDueDays: number; stageRemindBeforeEndDays: number; overdueRepeatDays: number; returnRemindBeforeDueDays: number; chunkKeepHours: number;
   materialList: string[];
+  /** A10: the site radius "Set up project" starts with (metres, 0070). */
+  siteRadiusM: number;
 }
 
 export async function irmSettings(db: Db): Promise<IrmSettings> {
@@ -37,6 +39,7 @@ export async function irmSettings(db: Db): Promise<IrmSettings> {
     overdueRepeatDays: Number(v.irm_overdue_repeat_days ?? 7), returnRemindBeforeDueDays: Number(v.irm_return_remind_before_due_days ?? 7),
     chunkKeepHours: Number(v.irm_chunk_keep_hours ?? 48),
     materialList: Array.isArray(v.irm_material_list) ? (v.irm_material_list as unknown[]).map(String) : [],
+    siteRadiusM: Number(v.irm_default_site_radius_m ?? 300),
   };
 }
 
@@ -58,7 +61,8 @@ export interface Book {
   projectId: string; projectName: string; location: string | null; sharePercent: number; committed: number; holdingStatus: string;
   gpName: string; gpCode: string | null; bankVerified: boolean;
   stages: BookStage[]; returns: BookReturn[];
-  totals: { committed: number; paid: number; balance: number; returnsSettled: number; stillToCome: number };
+  /** stillToCome = every unsettled row; returnsToCome = RETURN rows only; principalToCome = principal and refund rows. */
+  totals: { committed: number; paid: number; balance: number; returnsSettled: number; stillToCome: number; returnsToCome: number; principalToCome: number };
 }
 
 const day = ymd;
@@ -157,6 +161,8 @@ export async function loadBooks(db: Db, filter: { investorId?: string; dealIds?:
         committed: committed || n(h.committed_amount), paid, balance: round2(Math.max(0, committed - paid)),
         returnsSettled: round2(bookReturns.reduce((a, r) => a + r.settled, 0)),
         stillToCome: round2(bookReturns.filter((r) => r.status !== 'SETTLED').reduce((a, r) => a + r.balance, 0)),
+        returnsToCome: round2(bookReturns.filter((r) => r.status !== 'SETTLED' && r.rowType === 'RETURN').reduce((a, r) => a + r.balance, 0)),
+        principalToCome: round2(bookReturns.filter((r) => r.status !== 'SETTLED' && r.rowType !== 'RETURN').reduce((a, r) => a + r.balance, 0)),
       },
     };
   });

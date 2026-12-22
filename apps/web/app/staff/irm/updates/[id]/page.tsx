@@ -1,6 +1,5 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Field, FormModal, errFields, errText } from '../../../../../components/IrmStaff';
 import { PageLoading } from '../../../../../components/PageLoading';
@@ -8,7 +7,8 @@ import { PmShell } from '../../../../../components/PmShell';
 import { Capture, ProofCamera } from '../../../../../components/ProofCamera';
 import { api } from '../../../../../lib/api';
 import { PmSite, StaffUpdate, istTime, metres } from '../../../../../lib/irm';
-import { QueueItem, allItems, enqueue, mb, onQueueChange, retry, runQueue } from '../../../../../lib/irm-queue';
+import { NO_PIN, QueueItem, allItems, enqueue, mb, onQueueChange, retry, runQueue } from '../../../../../lib/irm-queue';
+import { BackLink } from '../../../../../components/BackLink';
 
 const PROC: Record<string, string> = { UPLOADING: 'Uploading', QUEUED: 'Stamping…', DONE: 'Ready', FAILED: 'Could not process' };
 
@@ -50,6 +50,19 @@ function UpdateScreen() {
     const t = setTimeout(() => void load(), 4000);
     return () => clearTimeout(t);
   }, [u, load]);
+  // M02 "Post update" / "Re-shoot" arrive with ?camera=1: open the camera once (M03); closing it leaves the PM here (M04).
+  const [wantCamera, setWantCamera] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('camera') !== '1') return;
+    setWantCamera(true);
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
+  useEffect(() => {
+    if (!wantCamera || !u || !site) return;
+    setWantCamera(false);
+    if (u.status !== 'DRAFT' && u.status !== 'SENT_BACK') return;
+    if (site.project.latitude === null || site.project.longitude === null) setErr(NO_PIN); else setCamera(true);
+  }, [wantCamera, u, site]);
   const thumbs = useMemo(() => new Map(local.filter((i) => i.blob && i.kind === 'PHOTO').map((i) => [i.id, URL.createObjectURL(i.blob!)])), [local]);
   useEffect(() => () => thumbs.forEach((v) => URL.revokeObjectURL(v)), [thumbs]);
 
@@ -65,6 +78,10 @@ function UpdateScreen() {
       updateId: id, projectName: u!.projectName, milestoneName: u!.milestoneName, kind: c.kind, mimeType: c.mimeType, blob: c.blob, capturedAt: c.capturedAt,
       latitude: c.latitude, longitude: c.longitude, accuracyM: c.accuracyM, durationS: c.durationS, device: navigator.userAgent.slice(0, 200),
     });
+  }
+  function openCamera() {
+    if (site!.project.latitude === null || site!.project.longitude === null) { setErr(NO_PIN); return; }
+    setErr(''); setCamera(true);
   }
   async function removeServer(mediaId: string) {
     try { await api(`/irm/admin/media/${mediaId}`, { method: 'DELETE' }); void load(); } catch (e) { setErr(errText(e)); }
@@ -90,7 +107,7 @@ function UpdateScreen() {
 
   return (
     <>
-      <Link className="link" href={`/staff/irm/projects/${u.projectId}`}>‹ {u.projectName}</Link>
+      <BackLink fallback={`/staff/irm/projects/${u.projectId}`}>{u.projectName}</BackLink>
       <div><small className="caption">{u.milestoneName} · {u.phaseName}</small><h1 className="inv-h2">{u.status === 'SENT_BACK' ? 'Re-shoot and send again' : editable ? 'New site update' : u.statusLabel}</h1></div>
       {u.status === 'SENT_BACK' && u.reviewNote && <div className="inv-callout bad"><b>Sent back by Admin</b><span>“{u.reviewNote}”</span></div>}
       {u.status === 'WAITING' && <div className="inv-callout"><b>Waiting for Admin</b><span>Admin reviews it before investors see it.</span></div>}
@@ -117,7 +134,7 @@ function UpdateScreen() {
               {i.status === 'FAILED' && <button type="button" className="link" onClick={() => retry(i.id)}>Retry</button>}
             </div>
           ))}
-          {editable && <button type="button" className="pm-add" onClick={() => setCamera(true)}>+ {live.length + local.length ? 'Add more' : 'Open camera'}</button>}
+          {editable && <button type="button" className="pm-add" onClick={openCamera}>+ {live.length + local.length ? 'Add more' : 'Open camera'}</button>}
         </div>
         <small className="caption">{photos} photo{photos === 1 ? '' : 's'} · {videos} video{videos === 1 ? '' : 's'}{u.checks.inside ? (live.length ? ' · all inside site' : '') : ' · some outside site (exception)'}</small>
         {fields.media && <span className="error" role="alert">{fields.media}</span>}
@@ -129,9 +146,14 @@ function UpdateScreen() {
           <textarea id="caption" className="input" rows={4} maxLength={1000} disabled={!editable} placeholder="For example: Roads 1–3 base layer done, 1.2 km." value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={saveDraft} />
         </Field>
         <label className="check"><input type="checkbox" disabled={!editable} checked={marksDone} onChange={(e) => { setMarksDone(e.target.checked); }} onBlur={saveDraft} /> Mark this milestone Done</label>
-        <small className="caption">{site.project.autoPublish ? 'This project publishes updates without review.' : 'Needs Admin approval. Investors see it after publishing.'}</small>
+        {!site.project.autoPublish && <small className="caption">Needs Admin approval.</small>}
       </div>
-      {editable && <button type="button" className="btn btn-primary" disabled={busy} onClick={send}>Send for review</button>}
+      {editable && (
+        <>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={send}>Send for review</button>
+          <small className="caption" style={{ textAlign: 'center' }}>{site.project.autoPublish ? 'This project publishes updates without review.' : 'Admin reviews before investors see it.'}</small>
+        </>
+      )}
 
       {camera && site.project.latitude !== null && (
         <ProofCamera

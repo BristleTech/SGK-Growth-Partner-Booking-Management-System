@@ -10,7 +10,7 @@ import { FileLinkService } from '../files/file-links';
 import { IrmBankService } from './irm-bank.service';
 import { BANK_HOLD_REASON, Book, irmSettings, loadBooks } from './irm-book';
 import { KIND_LABEL, Pipeline, loadPipelines } from './irm-pipeline';
-import { RETURN_LABEL, STAGE_LABEL, dayText, inr, round2, todayIst } from './irm-status';
+import { RETURN_LABEL, STAGE_LABEL, dayText, inr, round2, todayIst, ymd } from './irm-status';
 
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -58,12 +58,25 @@ export class IrmMeService {
     };
   }
 
-  private holdingCard(b: Book, pl?: { pl: Pipeline; kind: string }) {
+  /**
+   * The newest photo of a published site update for each project (I01 card thumbnail). Only the media id is sent; the
+   * picture itself opens through GET /investor/media/:id/url, which checks the investor holds the project.
+   */
+  private async latestPhotos(projectIds: string[]): Promise<Map<string, string>> {
+    if (!projectIds.length) return new Map();
+    const rows = (await this.pool.query(
+      `SELECT DISTINCT ON (u.project_id) u.project_id, x.id FROM irm.site_updates u JOIN irm.media x ON x.update_id = u.id
+        WHERE u.project_id = ANY($1::uuid[]) AND u.status = 'PUBLISHED' AND x.kind = 'PHOTO' AND x.removed_at IS NULL AND x.processing = 'DONE'
+        ORDER BY u.project_id, u.published_at DESC, x.captured_at`, [projectIds])).rows;
+    return new Map(rows.map((r) => [r.project_id as string, r.id as string]));
+  }
+
+  private holdingCard(b: Book, pl?: { pl: Pipeline; kind: string }, photoId: string | null = null) {
     const next = b.stages.find((s) => s.status !== 'PAID');
     const nextReturn = b.returns.find((r) => r.status !== 'SETTLED');
     return {
       dealId: b.dealId, dealCode: b.dealCode, projectId: b.projectId, projectName: b.projectName, location: b.location, sharePercent: b.sharePercent, status: b.holdingStatus,
-      totals: b.totals, pipeline: this.progressCard(pl),
+      totals: b.totals, pipeline: this.progressCard(pl), photoId,
       nextPayment: next ? { stageNo: next.stageNo, amount: next.balance, dueDate: next.dueDate, endDate: next.endDate, status: next.status, statusLabel: STAGE_LABEL[next.status] } : null,
       nextReturn: nextReturn ? { id: nextReturn.id, rowType: nextReturn.rowType, rowLabel: ROW_LABEL[nextReturn.rowType], yearNo: nextReturn.yearNo, amount: nextReturn.balance, dueDate: nextReturn.dueDate, status: nextReturn.status, statusLabel: RETURN_LABEL[nextReturn.status] } : null,
     };
@@ -80,20 +93,27 @@ export class IrmMeService {
       this.pool.query(`SELECT count(*)::int AS n FROM platform.notifications WHERE recipient_type = 'INVESTOR' AND recipient_id = $1 AND channel = 'IN_APP' AND status = 'SENT' AND read_at IS NULL`, [investorId]),
     ]);
     const sum = (f: (b: Book) => number) => round2(books.reduce((a, b) => a + f(b), 0));
-    const attention: Array<{ kind: string; text: string; dealId?: string }> = [];
+    const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+    // pill: the short word on the right of the row (design I01).
+    const attention: Array<{ kind: string; text: string; pill: string; dealId?: string }> = [];
     // A return held only for the bank account is told once, on the bank card, when the investor has to act on the bank.
     const bankOnly = (r: Book['returns'][number]) => r.status === 'ON_HOLD' && r.holdReason === BANK_HOLD_REASON;
     const bankActs = !bank || bank.status === 'REJECTED';
     const waiting = round2(books.reduce((a, b) => a + b.returns.filter(bankOnly).reduce((x, r) => x + r.balance, 0), 0));
     const waitingText = waiting > 0 ? ` ${inr(waiting)} is waiting to be paid to you.` : '';
-    if (!bank) attention.push({ kind: 'BANK_MISSING', text: `Add your bank account so SGK can pay your returns.${waitingText}` });
-    else if (bank.status === 'REJECTED') attention.push({ kind: 'BANK_REJECTED', text: `Your bank details need a fix: ${(bank.rejectReason ?? '').replace(/\.$/, '')}.${waitingText}` });
+    if (!bank) attention.push({ kind: 'BANK_MISSING', pill: 'Add', text: `Add your bank account so SGK can pay your returns.${waitingText}` });
+    else if (bank.status === 'REJECTED') attention.push({ kind: 'BANK_REJECTED', pill: 'Fix', text: `Your bank details need a fix: ${(bank.rejectReason ?? '').replace(/\.$/, '')}.${waitingText}` });
     for (const b of books) {
-      for (const st of b.stages.filter((x) => x.status === 'OVERDUE')) attention.push({ kind: 'STAGE_OVERDUE', dealId: b.dealId, text: `${b.projectName}: phase ${st.stageNo} payment is ${st.daysOverdue} days overdue.` });
-      for (const st of b.stages.filter((x) => x.status === 'DUE' || x.status === 'PART_PAID')) attention.push({ kind: 'STAGE_DUE', dealId: b.dealId, text: `${b.projectName}: phase ${st.stageNo} payment is due by ${dayText(st.endDate)}.` });
+      for (const st of b.stages.filter((x) => x.status === 'OVERDUE')) attention.push({ kind: 'STAGE_OVERDUE', dealId: b.dealId, pill: days(st.daysOverdue), text: `${b.projectName}: phase ${st.stageNo} payment is ${st.daysOverdue} days overdue.` });
+      for (const st of b.stages.filter((x) => x.status === 'DUE' || x.status === 'PART_PAID')) attention.push({ kind: 'STAGE_DUE', dealId: b.dealId, pill: 'Due', text: `${b.projectName}: phase ${st.stageNo} payment is due by ${dayText(st.endDate)}.` });
       for (const r of b.returns.filter((x) => x.status === 'ON_HOLD' && !(bankActs && bankOnly(x)))) {
         const why = bankOnly(r) ? ' until your bank account is verified' : `: ${r.holdReason ?? 'ask SGK for the reason'}`;
-        attention.push({ kind: 'RETURN_ON_HOLD', dealId: b.dealId, text: `${b.projectName}: a payout of ${inr(r.balance)} is on hold${why}.` });
+        attention.push({ kind: 'RETURN_ON_HOLD', dealId: b.dealId, pill: 'On hold', text: `${b.projectName}: a payout of ${inr(r.balance)} is on hold${why}.` });
+      }
+      // An overdue return needs nothing from the investor: it is shown so they know SGK is on it.
+      for (const r of b.returns.filter((x) => x.status === 'OVERDUE')) {
+        const what = r.rowType === 'RETURN' ? 'return' : ROW_LABEL[r.rowType].toLowerCase();
+        attention.push({ kind: 'RETURN_OVERDUE', dealId: b.dealId, pill: days(r.daysOverdue), text: `${b.projectName}: ${what} of ${inr(r.balance)} is ${days(r.daysOverdue)} overdue. SGK Accounts will contact you.` });
       }
     }
     const upcoming = books.flatMap((b) => b.stages.filter((x) => x.status !== 'PAID').map((x) => ({ projectName: b.projectName, dealId: b.dealId, stageNo: x.stageNo, amount: x.balance, dueDate: x.dueDate, endDate: x.endDate, status: x.status, statusLabel: STAGE_LABEL[x.status] })))
@@ -102,7 +122,8 @@ export class IrmMeService {
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null;
     return {
       name: i.rows[0]?.full_name, today,
-      totals: { invested: sum((b) => b.totals.committed), paid: sum((b) => b.totals.paid), balance: sum((b) => b.totals.balance), returnsReceived: sum((b) => b.totals.returnsSettled), stillToCome: sum((b) => b.totals.stillToCome) },
+      totals: { invested: sum((b) => b.totals.committed), paid: sum((b) => b.totals.paid), balance: sum((b) => b.totals.balance), returnsReceived: sum((b) => b.totals.returnsSettled), stillToCome: sum((b) => b.totals.stillToCome),
+        expectedReturns: sum((b) => b.totals.returnsToCome), principalToCome: sum((b) => b.totals.principalToCome) },
       projects: books.length, attention, nextPayment: upcoming, nextReturn, unread: unread.rows[0].n,
       bank: bank ? { status: bank.status, accountMasked: bank.accountMasked } : null,
       desk: { phone: s.deskPhone || null, hours: s.deskHours || null },
@@ -112,8 +133,8 @@ export class IrmMeService {
   async projects(investorId: string) {
     const today = todayIst();
     const books = await loadBooks(this.pool, { investorId }, today);
-    const pls = await this.pipelinesFor(books, today);
-    return { items: books.map((b) => this.holdingCard(b, pls.get(b.projectId))) };
+    const [pls, photos] = await Promise.all([this.pipelinesFor(books, today), this.latestPhotos([...new Set(books.map((b) => b.projectId))])]);
+    return { items: books.map((b) => this.holdingCard(b, pls.get(b.projectId), photos.get(b.projectId) ?? null)) };
   }
 
   /**
@@ -145,8 +166,19 @@ export class IrmMeService {
   }
 
   /** Published site updates of a project, newest first, 10 at a time (IRM Phase 3). */
-  private feed(projectId: string, q: Record<string, unknown>) {
-    return this.proof.feed(projectId, q);
+  private async feed(projectId: string, q: Record<string, unknown>) {
+    const f = await this.proof.feed(projectId, q);
+    const ids = f.feed.map((x) => x.id);
+    // "Inside site ✓": every finished photo and video was taken inside the site boundary within the GPS accuracy limit.
+    const ok = new Set<string>();
+    if (ids.length) {
+      const s = await irmSettings(this.pool);
+      const rows = (await this.pool.query(
+        `SELECT update_id FROM irm.media WHERE update_id = ANY($1::uuid[]) AND removed_at IS NULL AND processing = 'DONE'
+          GROUP BY update_id HAVING bool_and(inside_geofence) AND max(accuracy_m) <= $2`, [ids, s.proofMaxAccuracyM])).rows;
+      for (const r of rows) ok.add(r.update_id);
+    }
+    return { ...f, feed: f.feed.map((x) => ({ ...x, insideSite: !x.exception && ok.has(x.id) })) };
   }
 
   /** The project of an investment the investor holds (404 for anyone else's). */
@@ -166,15 +198,41 @@ export class IrmMeService {
     const b = books[0];
     if (!b) throw new ApiError('NOT_FOUND');
     const pls = await this.pipelinesFor(books, today);
+    const s = await irmSettings(this.pool);
     const p = (await this.pool.query('SELECT name, location, tenure_months, payment_terms FROM prm.projects WHERE id = $1', [b.projectId])).rows[0];
+    const [deal, accepted, letters, question, bank, photos] = await Promise.all([
+      this.pool.query(`SELECT g.amount, gp.mobile_e164 FROM prm.deals d JOIN prm.gpi_details g ON g.deal_id = d.id JOIN partner.growth_partners gp ON gp.id = d.growth_partner_id WHERE d.id = $1`, [dealId]),
+      this.pool.query('SELECT accepted_at, accepted_amount, accepted_share FROM prm.co_investors WHERE id = $1 AND deal_id = $2', [b.coInvestorId, dealId]),
+      this.pool.query(
+        `SELECT id, name, approved_on FROM irm.approvals WHERE project_id = $1 AND investor_visible AND status = 'APPROVED' AND file_id IS NOT NULL ORDER BY sort_order, name`, [b.projectId]),
+      this.pool.query(
+        `SELECT r.id, r.subject, r.status, r.created_at,
+                (SELECT row_to_json(x) FROM (SELECT m.body, m.created_at FROM irm.request_messages m WHERE m.request_id = r.id AND m.author_type = 'STAFF' ORDER BY m.created_at DESC LIMIT 1) x) AS answer
+           FROM irm.requests r WHERE r.investor_id = $1 AND r.holding_id = $2 AND r.kind = 'QUESTION' ORDER BY r.created_at DESC LIMIT 1`, [investorId, b.holdingId]),
+      this.bank.mine(investorId),
+      this.latestPhotos([b.projectId]),
+    ]);
+    const a = accepted.rows[0];
+    const q = question.rows[0];
+    const dealTotal = round2(b.stages.reduce((x, st) => x + st.stageAmount, 0)) || (deal.rows[0]?.amount != null ? Number(deal.rows[0].amount) : null);
     const docs = (await this.pool.query(
       `SELECT id, kind, original_filename, mime_type, created_at FROM prm.files
         WHERE removed_at IS NULL AND ((project_id = $1 AND kind = 'PROJECT_DOCUMENT') OR (deal_id = $2 AND kind IN ('AGREEMENT', 'REGISTRATION_DOCUMENT')))
         ORDER BY created_at DESC`, [b.projectId, dealId])).rows;
     return {
-      ...this.holdingCard(b, pls.get(b.projectId)),
+      ...this.holdingCard(b, pls.get(b.projectId), photos.get(b.projectId) ?? null),
       project: { name: p.name, location: p.location, tenureMonths: p.tenure_months, paymentTerms: p.payment_terms },
-      gp: { name: b.gpName, gpId: b.gpCode },
+      // The partner's mobile is sent only here: this investment is the investor's own (loadBooks is scoped to them).
+      gp: { name: b.gpName, gpId: b.gpCode, mobile: deal.rows[0]?.mobile_e164 ?? null },
+      dealTotal,
+      acceptance: a?.accepted_at ? { amount: a.accepted_amount != null ? Number(a.accepted_amount) : null, sharePercent: a.accepted_share != null ? Number(a.accepted_share) : b.sharePercent, acceptedAt: iso(a.accepted_at) } : null,
+      approvalLetters: letters.rows.map((l) => ({ id: l.id, name: l.name, approvedOn: l.approved_on ? ymd(l.approved_on) : null })),
+      latestQuestion: q ? {
+        id: q.id, subject: q.subject, status: q.status, askedAt: iso(q.created_at),
+        answer: q.answer ? { body: q.answer.body as string, at: new Date(q.answer.created_at).toISOString() } : null,
+      } : null,
+      payoutBank: bank?.status === 'VERIFIED' ? { bankName: bank.bankName ?? null, last4: bank.accountLast4 } : null,
+      reminders: { beforeDueDays: s.stageRemindBeforeDueDays, beforeEndDays: s.stageRemindBeforeEndDays },
       stages: b.stages.map((s) => this.stageView(s)),
       returns: b.returns.map((r) => this.returnView(r)),
       documents: docs.map((d) => ({ id: d.id, kind: d.kind, name: d.original_filename, mimeType: d.mime_type, at: iso(d.created_at) })),

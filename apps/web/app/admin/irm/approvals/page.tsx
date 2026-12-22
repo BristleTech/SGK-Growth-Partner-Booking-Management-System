@@ -48,7 +48,7 @@ function Approvals({ permissions }: { permissions: string[] }) {
           <h1 className="h1">Approvals</h1>
           <p className="body-sm">Government approvals per project. Milestones that wait for one cannot start until it is Approved.</p>
         </div>
-        {canEdit && projects.length > 0 && <button className="btn btn-primary btn-sm prm-export" onClick={() => setDialog({})}>+ Add approval</button>}
+        {canEdit && projects.length > 0 && <button className="btn btn-primary btn-sm prm-export" onClick={() => setDialog({})}>Add approval</button>}
       </div>
       <IrmViewOnly permissions={permissions} />
       {err && <div className="banner banner-error" role="alert">{err}</div>}
@@ -70,26 +70,29 @@ function Approvals({ permissions }: { permissions: string[] }) {
             </div>
             <TableScroll label="Approvals">
               <table className="list">
-                <thead><tr><th>Approval</th><th>Project</th><th>Status</th><th>Dates</th><th>Number</th><th>Investors</th><th /></tr></thead>
+                <thead><tr><th>Approval</th><th>Project</th><th>Authority</th><th>Status</th><th>Applied</th><th>Expected / approved</th><th>Valid to</th><th>Investors see</th><th /></tr></thead>
                 <tbody>
                   {d.approvals.map((a) => (
                     <tr key={a.id}>
-                      <td><b>{a.name}</b><br /><small className="caption">{a.authority ?? '—'}{a.milestones ? ` · ${a.milestones} milestone${a.milestones === 1 ? '' : 's'} wait` : ''}</small></td>
+                      <td><b>{a.name}</b>{a.number && <><br /><small className="caption">No. {a.number}</small></>}
+                        {a.milestones ? <><br /><small className="caption">{a.milestones} milestone{a.milestones === 1 ? '' : 's'} wait</small></> : null}
+                        {a.hasLetter && <><br /><button type="button" className="link" onClick={() => openFile(`/irm/admin/approvals/${a.id}/letter`)}>Letter</button></>}</td>
                       <td><Link className="link" href={`/admin/irm/projects/${a.projectId}`}>{a.projectName}</Link></td>
+                      <td>{a.authority ?? <span className="caption">—</span>}</td>
                       <td><span className={approvalBadge(a.status)}>{a.statusLabel}</span>
-                        {a.late && <><br /><span className="badge badge-bad">Late</span></>}
-                        {a.expiring && <><br /><span className="badge badge-pending">Expires in {a.daysToExpiry} days</span></>}</td>
-                      <td><small>{a.appliedOn && <>Applied {day(a.appliedOn, true)}<br /></>}{a.expectedOn && a.status !== 'APPROVED' && <>Expected {day(a.expectedOn, true)}<br /></>}
-                        {a.approvedOn && <>Approved {day(a.approvedOn, true)}<br /></>}{a.validUntil && <>Valid to {day(a.validUntil, true)}</>}</small></td>
-                      <td>{a.number ?? '—'}{a.hasLetter && <><br /><button type="button" className="link" onClick={() => openFile(`/irm/admin/approvals/${a.id}/letter`)}>Letter</button></>}</td>
-                      <td>{a.investorVisible ? 'Shown' : <span className="caption">Hidden</span>}</td>
+                        {a.late && <><br /><small className="error">Late: expected {day(a.expectedOn, true)}</small></>}</td>
+                      <td>{a.appliedOn ? day(a.appliedOn, true) : <span className="caption">—</span>}</td>
+                      <td>{a.approvedOn ? <>Approved {day(a.approvedOn, true)}</> : a.expectedOn ? <>Expected {day(a.expectedOn, true)}</> : <span className="caption">—</span>}</td>
+                      <td>{a.validUntil ? day(a.validUntil, true) : <span className="caption">—</span>}
+                        {a.expiring && <><br /><span className="badge badge-pending">Ends in {a.daysToExpiry} day{a.daysToExpiry === 1 ? '' : 's'}</span></>}</td>
+                      <td>{a.investorVisible ? 'Yes' : <span className="caption">No (hidden)</span>}</td>
                       <td className="irm-actions">
                         {canEdit && <button className="btn btn-outline btn-sm" onClick={() => setDialog({ a })}>Update</button>}
                         {canRemove && a.status !== 'APPROVED' && <button className="btn btn-ghost btn-sm" onClick={() => remove(a)}>Remove</button>}
                       </td>
                     </tr>
                   ))}
-                  {d.approvals.length === 0 && <tr><td colSpan={7} className="center" style={{ padding: 24 }}>No approvals here.</td></tr>}
+                  {d.approvals.length === 0 && <tr><td colSpan={9} className="center" style={{ padding: 24 }}>No approvals here.</td></tr>}
                 </tbody>
               </table>
             </TableScroll>

@@ -10,7 +10,8 @@ import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { inTx } from '../prm/prm-gpl.service';
 import { IrmFilesService, Upload } from './irm-files.service';
-import { ymd } from './irm-status';
+import { irmSettings, loadBooks } from './irm-book';
+import { RETURN_LABEL, addDays, todayIst, ymd } from './irm-status';
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -92,9 +93,30 @@ export class IrmBankService {
       `SELECT b.*, i.full_name, i.mobile_e164,
               (SELECT min(r.due_date) FROM irm.holdings h JOIN prm.investment_returns r ON r.deal_id = h.deal_id WHERE h.investor_id = i.id AND r.due_date >= current_date) AS next_due
          FROM irm.investor_bank b JOIN irm.investors i ON i.id = b.investor_id WHERE b.status = $1 ORDER BY b.submitted_at`, [status]);
+    const ids = rows.map((r) => r.investor_id as string);
+    // "(changed)": the investor replaced an earlier account (more than one account submitted in the history).
+    const changed = new Set(ids.length ? (await this.pool.query(
+      `SELECT investor_id FROM irm.investor_bank_history WHERE investor_id = ANY($1::uuid[]) AND changed_by_type = 'INVESTOR'
+        GROUP BY investor_id HAVING count(*) > 1`, [ids])).rows.map((r) => r.investor_id as string) : []);
+    // The state of each investor's next unsettled return, e.g. "Overdue (on hold)" when it waits for this check.
+    const today = todayIst();
+    const settings = await irmSettings(this.pool);
+    const holdingIds = ids.length ? (await this.pool.query('SELECT id FROM irm.holdings WHERE investor_id = ANY($1::uuid[])', [ids])).rows.map((h) => h.id as string) : [];
+    const books = holdingIds.length ? await loadBooks(this.pool, { holdingIds }, today, settings) : [];
+    const nextOf = (investorId: string) => {
+      const open = books.filter((b) => b.investorId === investorId).flatMap((b) => b.returns.filter((r) => r.status !== 'SETTLED' && r.part > 0))
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+      if (!open) return null;
+      const late = today > addDays(open.dueDate, settings.graceDays);
+      const label = open.status === 'ON_HOLD' ? (late ? 'Overdue (on hold)' : today >= open.dueDate ? 'Due (on hold)' : 'On hold') : RETURN_LABEL[open.status];
+      return { dueDate: open.dueDate, status: open.status, label };
+    };
     return {
       status,
-      items: rows.map((r) => ({ investorId: r.investor_id, investorName: r.full_name, ...this.view(r), nextReturnDue: r.next_due ? ymd(r.next_due) : null })),
+      items: rows.map((r) => ({
+        investorId: r.investor_id, investorName: r.full_name, ...this.view(r), nextReturnDue: r.next_due ? ymd(r.next_due) : null,
+        changed: changed.has(r.investor_id), nextReturn: nextOf(r.investor_id),
+      })),
     };
   }
 

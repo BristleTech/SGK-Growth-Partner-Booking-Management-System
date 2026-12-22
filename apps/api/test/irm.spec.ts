@@ -167,6 +167,9 @@ describe('IRM Phase 1 — investor accounts, money, sign-in, bank and payouts', 
     const col = (await as(admin).get(`/api/v1/irm/admin/collections?q=${encodeURIComponent(inv.ids[0] ? 'Rao' : '')}`)).body;
     const k1 = col.items.find((r: any) => r.holdingId === kAcc.holding_id && r.stageNo === 1);
     expect(k1).toMatchObject({ part: 150000, received: 150000, status: 'PAID' });
+    // A05 design: investor counts under Due now / Overdue and the At risk KPI (amount + investors).
+    expect(col.summary).toEqual(expect.objectContaining({ dueNowInvestors: expect.any(Number), overdueInvestors: expect.any(Number), atRisk: expect.any(Number), atRiskInvestors: expect.any(Number) }));
+    expect(col.atRiskDays).toBe(30);
 
     // Kiran pays phase 2 in parts: 1 lakh of 1.5 lakh → Part paid; more than what is left is refused.
     const kPay = (amount: string) => as(admin).upload(`/api/v1/irm/admin/holdings/${kAcc.holding_id}/stage-payments`, { stageNo: '2', amount, paidOn: TODAY, mode: 'UPI' }, uniquePdf(), 'r.pdf', 'receipt');
@@ -175,6 +178,8 @@ describe('IRM Phase 1 — investor accounts, money, sign-in, bank and payouts', 
     expect(over.status).toBe(400);
     expect(over.body.error.details.fields.amount).toContain('50,000');
     let k = (await as(admin).get(`/api/v1/irm/admin/investors/${kAcc.id}`)).body;
+    // A07 History: the payment line carries its amount and phase (not just the action code).
+    expect(k.activity.find((a: any) => a.action === 'IRM_PAYMENT_RECEIVED' && a.stageNo === 2)).toMatchObject({ amount: 100000 });
     const h1 = k.holdings.find((h: any) => h.dealId === inv.gid);
     expect(h1.stages[1]).toMatchObject({ part: 150000, received: 100000, balance: 50000, status: expect.stringMatching(/UPCOMING|PART_PAID/) });
     expect(h1.stages[1].payments).toHaveLength(1);
@@ -242,17 +247,28 @@ describe('IRM Phase 1 — investor accounts, money, sign-in, bank and payouts', 
     expect((await as(md).get('/api/v1/irm/admin/bank')).status).toBe(403);
     expect((await as(admin).get('/api/v1/irm/admin/bank')).body.items.some((x: any) => x.investorId === kAcc.id)).toBe(true);
     expect((await as(admin).get(`/api/v1/irm/admin/bank/${kAcc.id}/full`)).body.accountNumber).toBe('123456789012');
+    const queued = (await as(admin).get('/api/v1/irm/admin/bank')).body.items.find((x: any) => x.investorId === kAcc.id);
+    expect(queued).toMatchObject({ changed: false });
+    expect(queued.nextReturn).toEqual(expect.objectContaining({ dueDate: expect.any(String), label: expect.any(String) }));
     expect((await as(admin).post(`/api/v1/irm/admin/bank/${kAcc.id}/decision`, { decision: 'VERIFY' })).body.status).toBe('VERIFIED');
+    expect((await as(admin).get(`/api/v1/irm/admin/investors/${kAcc.id}`)).body.bank).toMatchObject({ status: 'VERIFIED', verifiedByName: expect.any(String) });
 
     // ---- payouts (after the Agreement) ----
     const kRet = (await as(admin).get(`/api/v1/irm/admin/payouts?q=Kiran`)).body.items.find((r: any) => r.holdingId === kAcc.holding_id && r.yearNo === 1);
-    expect(kRet).toMatchObject({ part: 72000, rowType: 'RETURN' });
+    expect(kRet).toMatchObject({ part: 72000, rowType: 'RETURN', bankStatus: 'VERIFIED' });
+    // A06: who records payouts sees where the money goes, masked; view-only staff see only the bank state.
+    expect(kRet.destination).toMatchObject({ holderName: 'Kiran Rao', accountMasked: '••••9012', ifsc: 'SBIN0001234', verifiedAt: expect.any(String) });
+    const kAll = (await as(admin).get('/api/v1/irm/admin/payouts?q=Kiran')).body;
+    expect(JSON.stringify(kAll)).not.toContain('123456789012');
+    const mdRet = (await as(md).get('/api/v1/irm/admin/payouts?q=Kiran')).body.items.find((r: any) => r.holdingId === kAcc.holding_id && r.yearNo === 1);
+    expect(mdRet).toMatchObject({ bankStatus: 'VERIFIED', destination: null });
     const payUrl = `/api/v1/irm/admin/holdings/${kAcc.holding_id}/returns/${kRet.returnId}/payouts`;
     const payBody = { gross: '72000', paidOn: TODAY, mode: 'NEFT', utr: 'UTRIRM0001' };
     expect((await as(admin).post(payUrl, payBody)).status).toBe(409); // before the Agreement
     await pool.query(`UPDATE prm.deals SET status = 'AGREEMENT_DONE' WHERE id = ANY($1::uuid[])`, [[inv.gid, inv2.gid]]);
     // Meena's bank is not verified: her payout is refused.
     const mRet = (await as(admin).get(`/api/v1/irm/admin/payouts?q=Meena`)).body.items.find((r: any) => r.holdingId === mAcc.holding_id && r.yearNo === 1);
+    expect(mRet).toMatchObject({ bankStatus: 'NONE', destination: null });
     expect((await as(admin).post(`/api/v1/irm/admin/holdings/${mAcc.holding_id}/returns/${mRet.returnId}/payouts`, { ...payBody, gross: '48000' })).status).toBe(409);
     expect((await as(admin).post(payUrl, { ...payBody, gross: '80000' })).status).toBe(400); // more than the part
     const paid = await as(admin).post(payUrl, payBody);
@@ -292,5 +308,10 @@ describe('IRM Phase 1 — investor accounts, money, sign-in, bank and payouts', 
     expect((await as(md).put('/api/v1/irm/admin/settings', { graceDays: 10 })).status).toBe(403);
     expect((await as(admin).put('/api/v1/irm/admin/settings', { graceDays: 10, deskPhone: '080 1234 5678' })).body).toMatchObject({ graceDays: 10, deskPhone: '080 1234 5678' });
     await as(admin).put('/api/v1/irm/admin/settings', { graceDays: 7 });
+    // A10: default site radius (50 to 5000 m) for "Set up project".
+    expect((await as(admin).get('/api/v1/irm/admin/settings')).body.siteRadiusM).toBe(300);
+    for (const bad of [20, 6000, 'x']) expect((await as(admin).put('/api/v1/irm/admin/settings', { siteRadiusM: bad })).body.error.details.fields.siteRadiusM).toBe('Enter 50 to 5000');
+    expect((await as(admin).put('/api/v1/irm/admin/settings', { siteRadiusM: 450 })).body.siteRadiusM).toBe(450);
+    await as(admin).put('/api/v1/irm/admin/settings', { siteRadiusM: 300 });
   });
 });

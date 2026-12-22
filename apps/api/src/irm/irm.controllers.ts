@@ -259,8 +259,8 @@ export class IrmStaffController {
   // ---------- A06 Payouts ----------
   @Get('payouts')
   @RequirePermissions(IRM_PERMISSION.view)
-  payoutList(@Query() q: Record<string, unknown>) {
-    return this.payouts.list(q ?? {});
+  payoutList(@Auth() a: StaffContext, @Query() q: Record<string, unknown>) {
+    return this.payouts.list(q ?? {}, a);
   }
 
   @Post('holdings/:holdingId/returns/:returnId/payouts')

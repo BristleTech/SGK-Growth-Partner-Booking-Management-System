@@ -8,7 +8,7 @@ import { ApiError } from '../errors/api-error';
 import { PrmGpiService } from '../prm/prm-gpi.service';
 import { addEvent, inTx } from '../prm/prm-gpl.service';
 import { PrmMoneyService, staffActor } from '../prm/prm-money.service';
-import { Book, loadBooks } from './irm-book';
+import { Book, irmSettings, loadBooks } from './irm-book';
 import { Upload } from './irm-files.service';
 import { STAGE_LABEL, StageStatus, dayText, inr, round2, todayIst, ymd } from './irm-status';
 
@@ -45,7 +45,8 @@ export class IrmMoneyService {
   /** A05: one row per investor per phase, with filters and the totals at the top. */
   async collections(q: Record<string, unknown>) {
     const today = todayIst();
-    const books = await loadBooks(this.pool, {}, today);
+    const settings = await irmSettings(this.pool);
+    const books = await loadBooks(this.pool, {}, today, settings);
     const status = typeof q.status === 'string' ? q.status : '';
     const project = typeof q.projectId === 'string' && UUID_RE.test(q.projectId) ? q.projectId : '';
     const search = typeof q.q === 'string' ? q.q.trim().toLowerCase() : '';
@@ -65,11 +66,16 @@ export class IrmMoneyService {
       && (!search || r.investorName.toLowerCase().includes(search) || (r.dealCode ?? '').toLowerCase().includes(search)));
     const month = today.slice(0, 7);
     const sum = (xs: typeof rows) => round2(xs.reduce((a, r) => a + r.balance, 0));
+    const people = (xs: typeof rows) => new Set(xs.map((r) => r.investorId)).size;
+    const dueNow = rows.filter((r) => r.status === 'DUE' || r.status === 'PART_PAID');
+    const overdue = rows.filter((r) => r.status === 'OVERDUE');
+    const atRisk = overdue.filter((r) => r.daysOverdue >= settings.atRiskDays);
     return {
-      today,
+      today, atRiskDays: settings.atRiskDays,
       summary: {
-        dueNow: sum(rows.filter((r) => r.status === 'DUE' || r.status === 'PART_PAID')),
-        overdue: sum(rows.filter((r) => r.status === 'OVERDUE')), overdueCount: rows.filter((r) => r.status === 'OVERDUE').length,
+        dueNow: sum(dueNow), dueNowInvestors: people(dueNow),
+        overdue: sum(overdue), overdueCount: overdue.length, overdueInvestors: people(overdue),
+        atRisk: sum(atRisk), atRiskInvestors: people(atRisk),
         defaulted: sum(rows.filter((r) => r.status === 'DEFAULTED')),
         receivedThisMonth: round2(rows.flatMap((r) => r.payments).filter((p) => p.paidOn.startsWith(month)).reduce((a, p) => a + p.amount, 0)),
       },

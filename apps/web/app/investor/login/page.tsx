@@ -54,7 +54,7 @@ export default function InvestorLogin() {
         </div>
         <button className="btn btn-primary" type="submit" disabled={busy}>Send code</button>
       </form>
-      <div className="inv-note"><LockIcon /> <span><b>Investors only.</b> This sign-in opens the Investor Portal, not cabin booking.</span></div>
+      <div className="inv-note"><LockIcon /> <span><b>Investors only.</b> This sign-in opens the Investor Portal, not cabin booking or the Growth Partner panel.</span></div>
       <p className="caption">
         Not an investor yet? Your account opens automatically once SGK records your first payment.{' '}
         Growth Partner? <Link className="link" href="/login">Sign in to the partner panel</Link>

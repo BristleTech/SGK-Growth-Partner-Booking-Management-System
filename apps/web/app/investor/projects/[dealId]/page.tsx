@@ -5,9 +5,9 @@ import { useParams } from 'next/navigation';
 import { InvestorShell } from '../../../../components/InvestorShell';
 import { PageLoading } from '../../../../components/PageLoading';
 import { api, ApiCallError } from '../../../../lib/api';
-import { Statements, adviceFor, openFile } from '../../../../components/InvestorParts';
+import { SiteThumb, Statements, adviceFor, openBlob, openFile, projectLabel } from '../../../../components/InvestorParts';
 import { ApprovalsTab, MaterialsTab, ProgressTab } from '../../../../components/InvestorProgress';
-import { ProjectView, day, inr, returnBadge, returnTitle, stageBadge } from '../../../../lib/irm';
+import { ProjectView, day, inr, requestBadge, returnBadge, returnTitle, stageBadge } from '../../../../lib/irm';
 
 type Tab = 'progress' | 'approvals' | 'materials' | 'payments' | 'returns' | 'documents' | 'contacts';
 /** Design order: Progress, Approvals, Materials (Phase 4), Payments, Returns, Documents, Contacts. */
@@ -18,19 +18,23 @@ function Payments({ p }: { p: ProjectView }) {
   const t = p.totals;
   const pct = t.committed > 0 ? Math.min(100, Math.round((t.paid / t.committed) * 100)) : 0;
   const due = p.stages.find((s) => s.status === 'DUE' || s.status === 'PART_PAID' || s.status === 'OVERDUE');
+  const r = p.reminders;
+  const d = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+  const reminders = r ? ` Reminders: ${d(r.beforeDueDays)} before, on the due date, ${d(r.beforeEndDays)} before the last date.` : '';
   return (
     <>
       <div className="inv-card">
-        <div className="inv-row"><span className="caption">You have paid</span><span className="caption">Your part: {p.sharePercent}%</span></div>
+        <div className="inv-row"><span className="caption">You have paid</span><span className="caption">Your part: {p.sharePercent}%{p.dealTotal ? ` of ${inr(p.dealTotal)}` : ''}</span></div>
         <div><span className="inv-big dark">{inr(t.paid)}</span> <span className="caption">of {inr(t.committed)}</span></div>
         <span className="inv-bar-track light"><span style={{ width: `${pct}%` }} /></span>
       </div>
       {due && (
         <div className={`inv-callout ${due.status === 'OVERDUE' ? 'bad' : ''}`}>
           <b>Phase {due.stageNo} {due.status === 'OVERDUE' ? `is overdue by ${due.daysOverdue} days` : 'is due'}: {inr(due.balance)} by {day(due.endDate)}</b>
-          <span>Pay SGK by bank transfer or at the office. Accounts records it and you get a receipt here.</span>
+          <span>Pay SGK by bank transfer or at the office. Accounts records it and you get a receipt here.{reminders}</span>
         </div>
       )}
+      {!due && reminders && <p className="caption">{reminders.trim()}</p>}
       <div className="inv-card inv-list">
         {p.stages.map((s) => (
           <div key={s.stageNo} className="inv-stage">
@@ -65,7 +69,10 @@ function Returns({ p }: { p: ProjectView }) {
     <>
       <div className="inv-tiles light">
         <div><span>Received</span><b>{inr(received)}</b><small>net after TDS</small></div>
-        <div><span>Still to come</span><b>{inr(p.totals.stillToCome)}</b></div>
+        <div>
+          <span>Still to come</span><b>{inr(p.totals.returnsToCome ?? p.totals.stillToCome)}</b>
+          {(p.totals.principalToCome ?? 0) > 0 && <small>+ principal {inr(p.totals.principalToCome)}</small>}
+        </div>
       </div>
       {overdue && (
         <div className="inv-callout bad">
@@ -89,15 +96,19 @@ function Returns({ p }: { p: ProjectView }) {
         ))}
         {p.returns.length === 0 && <p className="inv-text">The return schedule shows here once SGK sets it.</p>}
       </div>
-      <p className="caption">Returns are paid to your verified bank account. TDS is deducted as per the Income-tax Act.</p>
+      <p className="caption">
+        Returns are paid to your verified bank account{p.payoutBank ? ` (${p.payoutBank.bankName ? `${p.payoutBank.bankName} ` : ''}••••${p.payoutBank.last4})` : ''}. TDS is deducted as per the Income-tax Act.
+      </p>
     </>
   );
 }
 
 function Documents({ p }: { p: ProjectView }) {
+  const receipts = p.stages.flatMap((s) => s.payments.map((m) => ({ ...m, stageNo: s.stageNo }))).sort((a, b) => b.paidOn.localeCompare(a.paidOn));
+  const letters = p.approvalLetters ?? [];
+  const empty = !p.documents.length && !p.acceptance && !receipts.length && !letters.length;
   return (
     <>
-    <Statements />
     <div className="inv-card inv-list">
       {p.documents.map((d) => (
         <button key={d.id} type="button" className="inv-li" onClick={() => openFile(`/investor/files/${d.id}/url`)}>
@@ -105,25 +116,70 @@ function Documents({ p }: { p: ProjectView }) {
           <span aria-hidden="true">›</span>
         </button>
       ))}
-      {p.documents.length === 0 && <p className="inv-text">Your agreement and project documents show here once SGK adds them.</p>}
+      {p.acceptance && (
+        <div className="inv-li">
+          <span><b>Your acceptance record</b>
+            <small>Accepted {p.acceptance.amount !== null ? inr(p.acceptance.amount) : 'your part'} · {p.acceptance.sharePercent}%{p.acceptance.acceptedAt ? ` · ${day(p.acceptance.acceptedAt.slice(0, 10), true)}` : ''} · by email code</small>
+          </span>
+        </div>
+      )}
+      {receipts.map((m) => m.receiptFileId ? (
+        <button key={m.id} type="button" className="inv-li" onClick={() => openFile(`/investor/payments/${m.id}/receipt`)}>
+          <span><b>Receipt · Phase {m.stageNo}</b><small>{inr(m.amount)} · {day(m.paidOn, true)}{m.reference ? ` · ref …${m.reference.slice(-4)}` : ''}</small></span>
+          <span aria-hidden="true">›</span>
+        </button>
+      ) : (
+        <div key={m.id} className="inv-li">
+          <span><b>Payment · Phase {m.stageNo}</b><small>{inr(m.amount)} · {day(m.paidOn, true)}{m.reference ? ` · ref …${m.reference.slice(-4)}` : ''} · no receipt file</small></span>
+        </div>
+      ))}
+      {letters.map((l) => (
+        <button key={l.id} type="button" className="inv-li" onClick={() => openBlob(`/investor/approvals/${l.id}/letter`)}>
+          <span><b>{l.name}</b><small>Approval letter{l.approvedOn ? ` · ${day(l.approvedOn, true)}` : ''} · view only</small></span>
+          <span aria-hidden="true">›</span>
+        </button>
+      ))}
+      {empty && <p className="inv-text">Your agreement and project documents show here once SGK adds them.</p>}
     </div>
+    <Statements />
     </>
   );
 }
 
 function Contacts({ p, desk }: { p: ProjectView; desk: { phone: string | null; hours: string | null } }) {
+  const q = p.latestQuestion;
+  const back = `dealId=${p.dealId}`;
   return (
+    <>
     <div className="inv-card inv-list">
       <h2 className="inv-h3">Your contacts</h2>
-      <div className="inv-li"><span><b>{p.gp.name}</b><small>Growth Partner · brought this investment</small></span></div>
+      <div className="inv-li">
+        <span><b>{p.gp.name}</b><small>Growth Partner · brought this investment</small></span>
+        {p.gp.mobile && <a className="btn btn-outline btn-sm" href={`tel:${p.gp.mobile}`}>Call</a>}
+      </div>
       <div className="inv-li">
         <span><b>SGK Investor Desk</b><small>{desk.hours ?? 'Office hours'}</small></span>
         {desk.phone && <a className="btn btn-outline btn-sm" href={`tel:${desk.phone}`}>Call</a>}
       </div>
-      <Link className="inv-li" href="/investor/requests"><span><b>My questions</b><small>Ask SGK and see the answers</small></span><span aria-hidden="true">›</span></Link>
+    </div>
+    <div className="inv-card inv-list">
+      <div className="inv-row"><h2 className="inv-h3">My questions</h2><Link className="btn btn-outline btn-sm" href={`/investor/requests/new?${back}`}>Ask SGK</Link></div>
+      {q ? (
+        <Link className="inv-li col" href={`/investor/requests/${q.id}?${back}`}>
+          <span className="inv-row"><b>{q.subject}</b><span className={requestBadge(q.status)}>{q.answer ? 'Answered' : 'Waiting'}</span></span>
+          {q.answer && <small>SGK: {q.answer.body}</small>}
+          <small className="caption">Asked {day(q.askedAt?.slice(0, 10), true)}{q.answer ? ` · answered ${day(q.answer.at.slice(0, 10), true)}` : ''}</small>
+        </Link>
+      ) : <p className="inv-text">No question about this project yet.</p>}
+      <Link className="inv-li" href={`/investor/requests?${back}`}><span><b>All my questions and requests</b></span><span aria-hidden="true">›</span></Link>
+    </div>
+    <div className="inv-card inv-list">
+      <h2 className="inv-h3">Requests</h2>
       <Link className="inv-li" href={`/investor/requests/new?kind=EXIT&dealId=${p.dealId}`}><span><b>Request early exit</b><small>SGK reviews it and replies with the terms</small></span><span aria-hidden="true">›</span></Link>
       <Link className="inv-li" href={`/investor/requests/new?kind=TRANSFER&dealId=${p.dealId}`}><span><b>Transfer my share</b><small>To a family member or someone else</small></span><span aria-hidden="true">›</span></Link>
+      <p className="caption">SGK reviews each request. Nothing changes until SGK confirms.</p>
     </div>
+    </>
   );
 }
 
@@ -146,11 +202,11 @@ function Project() {
   return (
     <>
       <div className="inv-head">
-        <span className="inv-thumb" aria-hidden="true" />
+        <SiteThumb photoId={p.photoId} />
         <div>
-          <small className="inv-type">{p.project.location ?? 'SGK project'}</small>
+          <small className="inv-type">{projectLabel(p.pipeline?.kindLabel, p.project.location)}</small>
           <h1 className="inv-h2">{p.projectName}</h1>
-          <small className="caption">{p.dealCode ?? ''} · Your share {p.sharePercent}%</small>
+          <small className="caption">{p.dealCode ?? ''} · Your share {p.sharePercent}%{tab === 'returns' ? ` · ${inr(p.totals.paid)} paid` : ''}</small>
         </div>
       </div>
       <div className="inv-pills" role="tablist" ref={pills}>

@@ -391,7 +391,7 @@ function GpiForm() {
           })}
           <span className={Math.abs(share - 100) < 0.01 ? 'help' : 'error'}>Shares total {share}%{pErr.share ? ' — must be exactly 100%' : ''}</span>
           <div className="row-actions">
-            <button className="btn btn-ghost btn-sm" disabled={people.length >= 10} onClick={() => { setPeople([...people, blank()]); setPeopleDirty(true); }}>+ Add co-investor</button>
+            <button className="btn btn-ghost btn-sm" disabled={people.length >= 10} onClick={() => { setPeople([...people, blank()]); setPeopleDirty(true); }}>Add co-investor</button>
             <button className="btn btn-outline btn-sm" disabled={!peopleDirty} onClick={() => { if (checkPeople(false)) void savePeople(); }}>Save investors</button>
           </div>
         </section>

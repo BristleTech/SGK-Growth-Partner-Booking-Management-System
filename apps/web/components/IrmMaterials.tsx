@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, apiForm } from '../lib/api';
 import { MaterialOptions, QualityRow, StaffMaterial, StaffMaterials, day, istTime, qty } from '../lib/irm';
 import { Field, FormModal, errFields, errText } from './IrmStaff';
@@ -13,25 +13,58 @@ export function useMaterialOptions() {
   return o;
 }
 
-/** M06 Log material: the details and the invoice or challan; the site photo is taken next, with the live camera. */
-export function MaterialForm({ projectId, milestones, onCancel, onSaved }: { projectId: string; milestones: MilestonePick; onCancel: () => void; onSaved: (id: string) => void }) {
+/**
+ * The site photo slot of the PM's M06 form: the photo is taken inside the form with the live camera (onTake) and held on
+ * the phone until "Save arrival"; then it goes up through the upload queue. Admin's form has no slot (no camera there).
+ */
+export interface MaterialPhotoSlot {
+  /** Preview of the captured photo, or null before it is taken. */
+  url: string | null;
+  /** Stamp lines shown under the preview: site · time, then coordinates · ±m · who. */
+  stamp: string[];
+  /** Opens the camera; the chip shows the material name. */
+  onTake: (material: string) => void;
+  /** Why the camera cannot open (for example: no site pin). */
+  blocked?: string | null;
+}
+
+/**
+ * M06 Log material arrival: material, quantity, supplier and the invoice or challan (both required, SGK only). On the PM
+ * phone the site photo is taken in the same form (photo prop) and the form will not save without it.
+ */
+export function MaterialForm({ projectId, milestones, onCancel, onSaved, photo }: {
+  projectId: string; milestones: MilestonePick; onCancel: () => void; onSaved: (id: string, material: string) => void | Promise<void>; photo?: MaterialPhotoSlot;
+}) {
   const o = useMaterialOptions();
   const [f, setF] = useState({ material: '', quantity: '', unit: '', supplier: '', arrivedOn: todayYmd(), milestoneId: '', note: '' });
   const [invoice, setInvoice] = useState<File | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const invoiceInput = useRef<HTMLInputElement>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  function take() {
+    if (!photo) return;
+    if (photo.blocked) { setFields((x) => ({ ...x, photo: photo.blocked! })); return; }
+    setFields((x) => { const rest = { ...x }; delete rest.photo; return rest; });
+    photo.onTake(f.material);
+  }
   async function save() {
-    setBusy(true); setFields({}); setError(null);
+    setFields({}); setError(null);
+    const local: Record<string, string> = {};
+    if (!f.supplier.trim()) local.supplier = 'Enter the supplier';
+    if (!invoice) local.invoice = 'Attach the invoice or delivery challan';
+    if (photo && !photo.url) local.photo = photo.blocked ?? 'Take a photo of the material at the site';
+    if (Object.keys(local).length) { setFields(local); return; }
+    setBusy(true);
     const form = new FormData();
     form.append('projectId', projectId);
     Object.entries(f).forEach(([k, v]) => { if (v) form.append(k, v); });
-    if (invoice) form.append('invoice', invoice);
-    try { const r = await apiForm<{ id: string }>('/irm/admin/materials', form); onSaved(r.id); } catch (e) { const x = errFields(e); setFields(x); if (!Object.keys(x).length) setError(errText(e)); } finally { setBusy(false); }
+    form.append('invoice', invoice!);
+    try { const r = await apiForm<{ id: string }>('/irm/admin/materials', form); await onSaved(r.id, f.material); } catch (e) { const x = errFields(e); setFields(x); if (!Object.keys(x).length) setError(errText(e)); } finally { setBusy(false); }
   }
   return (
-    <FormModal title="Log material arrival" line="Investors see the material, quantity, date and site photo. Supplier and invoice stay inside SGK." error={error} busy={busy} submitLabel="Save and take site photo" onCancel={onCancel} onSubmit={save}>
+    <FormModal title="Log material arrival" line={photo ? undefined : 'Investors see the material, quantity, date and site photo. Supplier and invoice stay inside SGK.'} error={error} busy={busy} submitLabel={photo ? 'Save arrival' : 'Save'} onCancel={onCancel} onSubmit={save}>
       <Field id="mat" label="Material" error={fields.material}>
         <select id="mat" className="input" value={f.material} onChange={set('material')}><option value="">Choose…</option>{o?.materials.map((m) => <option key={m}>{m}</option>)}</select>
       </Field>
@@ -39,15 +72,34 @@ export function MaterialForm({ projectId, milestones, onCancel, onSaved }: { pro
         <Field id="qty" label="Quantity" error={fields.quantity}><input id="qty" className="input" inputMode="decimal" value={f.quantity} onChange={set('quantity')} /></Field>
         <Field id="unit" label="Unit" error={fields.unit}><select id="unit" className="input" value={f.unit} onChange={set('unit')}><option value="">Choose…</option>{o?.units.map((u) => <option key={u}>{u}</option>)}</select></Field>
       </div>
-      <Field id="sup" label="Supplier" optional error={fields.supplier}><input id="sup" className="input" maxLength={120} value={f.supplier} onChange={set('supplier')} /></Field>
+      <Field id="sup" label="Supplier" error={fields.supplier}><input id="sup" className="input" maxLength={120} value={f.supplier} onChange={set('supplier')} /></Field>
+      <small className="caption" style={{ marginTop: -10 }}>Staff only. Not shown to investors.</small>
+      <Field id="inv" label="Invoice or delivery challan" error={fields.invoice}>
+        <input ref={invoiceInput} id="inv" type="file" className={invoice ? 'sr-only' : 'input'} accept="image/jpeg,image/png,application/pdf" capture="environment" onChange={(e) => { const x = e.target.files?.[0]; if (x) setInvoice(x); }} />
+        {invoice && <span className="inv-row"><small>{invoice.name}</small><button type="button" className="link" onClick={() => invoiceInput.current?.click()}>Replace</button></span>}
+      </Field>
+      {photo && (
+        <div className="field">
+          <span className="label">Photo at site<em aria-hidden="true">*</em></span>
+          {photo.url ? (
+            <div style={{ display: 'grid', gap: 6 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo.url} alt="Material at the site" style={{ width: '100%', maxHeight: 240, objectFit: 'cover', borderRadius: 8 }} />
+              <small className="caption">{photo.stamp.map((l) => <span key={l} style={{ display: 'block' }}>{l}</span>)}</small>
+              <button type="button" className="link" style={{ justifySelf: 'start' }} onClick={take}>Replace</button>
+            </div>
+          ) : (
+            <button type="button" className="btn btn-outline btn-sm" style={{ justifySelf: 'start' }} onClick={take}>Take photo at site</button>
+          )}
+          {fields.photo && <span className="error" role="alert">{fields.photo}</span>}
+        </div>
+      )}
       <Field id="arr" label="Arrived on" error={fields.arrivedOn}><input id="arr" type="date" className="input" max={todayYmd()} value={f.arrivedOn} onChange={set('arrivedOn')} /></Field>
       <Field id="ms" label="For milestone" optional error={fields.milestoneId}>
         <select id="ms" className="input" value={f.milestoneId} onChange={set('milestoneId')}><option value="">None</option>{milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
       </Field>
-      <Field id="inv" label="Invoice or delivery challan (photo or PDF)" optional error={fields.invoice}>
-        <input id="inv" type="file" className="input" accept="image/jpeg,image/png,application/pdf" capture="environment" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} />
-      </Field>
       <Field id="note" label="Note (SGK only)" optional error={fields.note}><input id="note" className="input" maxLength={300} value={f.note} onChange={set('note')} /></Field>
+      {photo && <small className="caption">Investors see the material, quantity, date and site photo. Supplier and invoice stay inside SGK.</small>}
     </FormModal>
   );
 }

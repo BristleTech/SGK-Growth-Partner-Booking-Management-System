@@ -9,6 +9,7 @@ import { Thread } from '../../../../../components/IrmThread';
 import { PageLoading } from '../../../../../components/PageLoading';
 import { api } from '../../../../../lib/api';
 import { StaffRequestDetail, istTime, requestBadge, requestClosed } from '../../../../../lib/irm';
+import { BackLink } from '../../../../../components/BackLink';
 
 type Decision = 'APPROVE' | 'DECLINE' | 'CLOSE';
 
@@ -49,7 +50,7 @@ function RequestDetail({ permissions }: { permissions: string[] }) {
   return (
     <>
       <IrmTabs permissions={permissions} />
-      <Link className="link" href="/admin/irm/requests">‹ Back</Link>
+      <BackLink fallback="/admin/irm/requests">Back</BackLink>
       <div className="prm-head">
         <div>
           <span className="eyebrow">{r.kindLabel} · <Link className="link" href={`/admin/irm/investors/${r.investorId}`}>{r.investorName}</Link>{r.projectName ? ` · ${r.projectName}` : ''}</span>

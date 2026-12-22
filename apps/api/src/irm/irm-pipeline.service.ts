@@ -7,7 +7,7 @@ import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { IrmNotice } from '../notifications/notification.service';
 import { inTx } from '../prm/prm-gpl.service';
-import { loadBooks } from './irm-book';
+import { irmSettings, loadBooks } from './irm-book';
 import { IRM_PERMISSION } from './irm-permissions';
 import { KIND_LABEL, Pipeline, approvalClears, loadPipeline, loadPipelines } from './irm-pipeline';
 import { dayText, round2, todayIst, ymd } from './irm-status';
@@ -187,7 +187,7 @@ export class IrmPipelineService {
     const ck = new Check();
     const templateId = typeof body.templateId === 'string' && UUID_RE.test(body.templateId) ? body.templateId : null;
     if (!templateId) ck.fields.templateId = 'Choose a template';
-    const radius = body.radius === undefined || body.radius === '' ? 300 : ck.num(body, 'radius', 'radius in metres', 50, 5000);
+    const radius = body.radius === undefined || body.radius === '' ? (await irmSettings(this.pool)).siteRadiusM : ck.num(body, 'radius', 'radius in metres', 50, 5000);
     ck.done();
     return inTx(this.pool, async (c) => {
       const p = (await c.query(`SELECT id, name, status FROM prm.projects WHERE id = $1 FOR UPDATE`, [projectId])).rows[0];

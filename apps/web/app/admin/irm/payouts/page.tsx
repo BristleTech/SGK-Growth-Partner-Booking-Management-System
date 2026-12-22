@@ -15,7 +15,13 @@ interface Row {
   returnId: string; yearNo: number; rowType: 'RETURN' | 'PRINCIPAL' | 'REFUND'; rowLabel: string; dueDate: string; part: number; settled: number; balance: number;
   status: ReturnStatus; statusLabel: string; daysOverdue: number; holdReason: string | null; bankHold: boolean; bankVerified: boolean;
   payouts: Array<{ id: string; gross: number; tds: number; net: number; paidOn: string; utr: string; legacy: boolean }>;
+  bankStatus: 'VERIFIED' | 'PENDING' | 'REJECTED' | 'NONE';
+  /** Only for staff who record payouts: where the money goes (masked account). */
+  destination: { holderName: string; accountMasked: string; ifsc: string; bankName: string | null; verifiedAt: string | null } | null;
 }
+const BANK_STATE: Record<Row['bankStatus'], [string, string]> = {
+  VERIFIED: ['Verified', 'badge-ok'], PENDING: ['Waiting for check', 'badge-pending'], REJECTED: ['Rejected', 'badge-bad'], NONE: ['Not added', 'badge-neutral'],
+};
 interface Data {
   today: string; tdsPercent: number; graceDays: number;
   summary: { dueSoon: number; due: number; overdue: number; overdueCount: number; onHold: number; paidThisMonth: number };
@@ -57,6 +63,14 @@ function RowDialog({ d, tdsDefault, onClose, onDone }: { d: NonNullable<Dialog>;
           return apiForm(`/irm/admin/holdings/${r.holdingId}/returns/${r.returnId}/payouts`, f);
         })}>
         {!r.bankVerified && <div className="banner banner-error">This investor has no verified bank account yet. The payout will be refused until Bank checks verifies it.</div>}
+        {r.destination && (
+          <dl className="inv-dl irm-dl">
+            <dt>Pay to</dt><dd>{r.destination.holderName}</dd>
+            <dt>Account</dt><dd>{r.destination.accountMasked}{r.destination.bankName ? ` · ${r.destination.bankName}` : ''}</dd>
+            <dt>IFSC</dt><dd>{r.destination.ifsc}</dd>
+            <dt>Bank check</dt><dd>{r.destination.verifiedAt ? `Verified ${day(r.destination.verifiedAt)}` : BANK_STATE[r.bankStatus][0]}</dd>
+          </dl>
+        )}
         <div className="irm-grid2">
           <Field id="gross" label="Gross amount (₹)" error={fields.gross}><input id="gross" className="input" inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} /></Field>
           <Field id="tdsPercent" label="TDS %" error={fields.tdsPercent}><input id="tdsPercent" className="input" inputMode="decimal" value={tdsPercent} onChange={(e) => setTdsPercent(e.target.value)} /></Field>
@@ -120,8 +134,8 @@ function Payouts({ permissions, name }: { permissions: string[]; name: string })
     const rows = d?.items ?? [];
     await exportDocument({
       title: 'IRM payouts', meta: [['Showing', STATUS.find(([k]) => k === status)?.[1] ?? 'All'], ['Exported by', name], ['Exported at', `${exportedAt()} IST`]],
-      sections: [{ title: 'Returns', tables: [{ head: ['Investor', 'Investment', 'Project', 'Row', 'Due', 'Amount (₹)', 'Paid (₹)', 'Balance (₹)', 'Status', 'Bank verified'],
-        rows: rows.map((r) => [r.investorName, r.dealCode, r.projectName, returnTitle(r), r.dueDate, r.part, r.settled, r.balance, r.statusLabel, r.bankVerified ? 'Yes' : 'No']) }] }],
+      sections: [{ title: 'Returns', tables: [{ head: ['Investor', 'Investment', 'Project', 'Row', 'Due', 'Amount (₹)', 'Paid (₹)', 'Balance (₹)', 'Status', 'Bank'],
+        rows: rows.map((r) => [r.investorName, r.dealCode, r.projectName, returnTitle(r), r.dueDate, r.part, r.settled, r.balance, r.statusLabel, BANK_STATE[r.bankStatus ?? 'NONE'][0]]) }] }],
     }, 'EXCEL', 'sgk-irm-payouts');
   }
 
@@ -170,7 +184,7 @@ function Payouts({ permissions, name }: { permissions: string[]; name: string })
                       <td>{r.projectName} · {returnTitle(r)}<br /><small className="caption">{r.dealCode}</small></td>
                       <td>{inr(r.part)}{r.settled > 0 && r.balance > 0 ? <><br /><small className="caption">{inr(r.balance)} left</small></> : null}</td>
                       <td>{day(r.dueDate, true)}</td>
-                      <td><span className={`badge ${r.bankVerified ? 'badge-ok' : 'badge-pending'}`}>{r.bankVerified ? 'Verified' : 'Not verified'}</span></td>
+                      <td><span className={`badge ${BANK_STATE[r.bankStatus ?? 'NONE'][1]}`}>{BANK_STATE[r.bankStatus ?? 'NONE'][0]}</span></td>
                       <td><span className={returnBadge(r.status)}>{r.statusLabel}{r.status === 'OVERDUE' ? ` ${r.daysOverdue} days` : ''}</span>{r.holdReason ? <><br /><small className="caption">{r.holdReason}</small></> : null}</td>
                       <td>{r.payouts.map((p) => (
                         <div key={p.id}><small>{inr(p.net)} net · {day(p.paidOn, true)}{!p.legacy && <> · <button className="link" onClick={() => advice(p.id)}>Advice</button></>}</small></div>

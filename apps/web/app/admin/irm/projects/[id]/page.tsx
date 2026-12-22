@@ -7,6 +7,7 @@ import { Field, FormModal, IrmTabs, IrmViewOnly, errFields, errText } from '../.
 import { MaterialForm, QualityForm, RemoveMaterialDialog, StaffMaterialsList } from '../../../../../components/IrmMaterials';
 import { api } from '../../../../../lib/api';
 import { StaffMaterial, StaffMaterials, StaffMilestone, StaffProject, approvalBadge, day, milestoneBadge } from '../../../../../lib/irm';
+import { BackLink } from '../../../../../components/BackLink';
 
 type Phase = StaffProject['pipeline']['phases'][number];
 type Dialog =
@@ -126,7 +127,7 @@ function StatusDialog({ m, canSetUp, onClose, onDone }: { m: StaffMilestone; can
       {status === 'DONE' && m.proofRequired && <div className="banner banner-warn">This milestone becomes Done when a site update with a photo and a video that marks it Done is published.</div>}
       {gated && (
         <div className="banner banner-warn">
-          It waits for {m.lockedBy}.{canSetUp ? ' You can start it earlier with a reason; this is recorded in the audit log.' : ' Only Admin can start it earlier.'}
+          {m.lockedBy}.{canSetUp ? ' You can start it earlier with a reason; this is recorded in the audit log.' : ' Only Admin can start it earlier.'}
         </div>
       )}
       {gated && canSetUp && <label className="check"><input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} /> Start before the approval</label>}
@@ -239,12 +240,13 @@ function ProjectSetup({ permissions }: { permissions: string[] }) {
   return (
     <>
       <IrmTabs permissions={permissions} />
-      <Link className="link" href="/admin/irm">‹ Projects board</Link>
+      <BackLink fallback="/admin/irm">Projects board</BackLink>
       <div className="prm-head">
         <div>
-          <span className="eyebrow">{v.project.kindLabel}{v.project.templateName ? ` · from ${v.project.templateName}` : ''}</span>
+          <span className="eyebrow">{v.project.kindLabel}</span>
           <h1 className="h1">{v.project.name}</h1>
           <p className="body-sm">{v.project.location ?? ''}{v.project.status !== 'ACTIVE' ? ` · ${STATUS_LABEL[v.project.status]}: ${v.project.statusReason}` : ''} · site radius {v.project.radius} m · {v.project.autoPublish ? 'updates publish without review' : 'updates are checked before publishing'}</p>
+          <p className="body-sm"><b>Template:</b> {v.project.templateName ?? 'None (built by hand)'}</p>
         </div>
         <div className="irm-actions">
           {canTemplate && <button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'TEMPLATE' })}>Save as template</button>}
@@ -270,7 +272,7 @@ function ProjectSetup({ permissions }: { permissions: string[] }) {
       <section className="panel">
         <div className="irm-risk">
           <h2 className="section-title">Phases and milestones</h2>
-          {canSetUp && <button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'PHASE' })}>+ Add phase</button>}
+          {canSetUp && <button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'PHASE' })}>Add phase</button>}
         </div>
         {pl.phases.length === 0 && <p className="body-sm">No phases yet. {canSetUp ? 'Add the first phase.' : ''}</p>}
         {pl.phases.map((p, i) => (
@@ -285,22 +287,23 @@ function ProjectSetup({ permissions }: { permissions: string[] }) {
                   <button className="btn btn-ghost btn-sm" aria-label={`Move ${p.name} down`} disabled={i === pl.phases.length - 1} onClick={() => quick(`/irm/admin/phases/${p.id}`, 'PATCH', { move: 'down' })}>↓</button>
                   <button className="btn btn-ghost btn-sm" onClick={() => setDialog({ kind: 'PHASE', phase: p })}>Rename</button>
                   {p.total === 0 && <button className="btn btn-ghost btn-sm" onClick={() => quick(`/irm/admin/phases/${p.id}`, 'DELETE')}>Remove</button>}
-                  <button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'MILESTONE', phase: p })}>+ Milestone</button>
+                  <button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'MILESTONE', phase: p })}>Milestone</button>
                 </span>
               )}
             </div>
             {isOpen(p, i) && (
               <table className="list irm-ms">
-                <thead><tr><th>Milestone</th><th>Planned</th><th>Status</th><th>Waits for</th><th /></tr></thead>
+                <thead><tr><th>Milestone</th><th>Weight</th><th>Needs approval</th><th>Planned</th><th>Status</th><th /></tr></thead>
                 <tbody>
                   {p.milestones.map((m, j) => (
                     <tr key={m.id}>
-                      <td><b>{m.name}</b><br /><small className="caption">weight {m.weight}{m.proofRequired ? ' · photo + video proof' : ' · paperwork'}{m.publishedUpdates ? ` · ${m.publishedUpdates} updates` : ''}</small>
+                      <td><b>{m.name}</b><br /><small className="caption">{m.proofRequired ? 'photo + video proof' : 'paperwork'}{m.publishedUpdates ? ` · ${m.publishedUpdates} updates` : ''}</small>
                         {m.gateOverrideReason && <><br /><small className="caption">Started before approval: {m.gateOverrideReason}</small></>}</td>
+                      <td>{m.weight}</td>
+                      <td>{m.approvals.length === 0 ? <span className="caption">No</span> : m.approvals.map((a) => <span key={a.id} className={approvalBadge(a.status)} title={a.label}>{a.status === 'APPROVED' || a.status === 'NOT_REQUIRED' ? '✓ ' : '🔒 '}{a.name}</span>)}</td>
                       <td>{m.plannedStart ? `${day(m.plannedStart, true)} – ` : ''}{day(m.plannedEnd, true)}
                         {m.revisedEnd && <><br /><small className="caption">revised to {day(m.revisedEnd, true)}</small></>}</td>
                       <td><span className={milestoneBadge(m.shown)}>{m.label}</span>{m.holdReason && <><br /><small className="caption">{m.holdReason}</small></>}</td>
-                      <td>{m.approvals.length === 0 ? <span className="caption">—</span> : m.approvals.map((a) => <span key={a.id} className={approvalBadge(a.status)} title={a.label}>{a.status === 'APPROVED' || a.status === 'NOT_REQUIRED' ? '✓ ' : '🔒 '}{a.name}</span>)}</td>
                       <td className="irm-actions">
                         {(canSetUp || (canPost && m.status === 'NOT_STARTED')) && m.status !== 'DONE' && <button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'STATUS', m })}>Status</button>}
                         {canSetUp && m.status === 'DONE' && <button className="btn btn-ghost btn-sm" onClick={() => setDialog({ kind: 'STATUS', m })}>Status</button>}
@@ -314,7 +317,7 @@ function ProjectSetup({ permissions }: { permissions: string[] }) {
                       </td>
                     </tr>
                   ))}
-                  {p.milestones.length === 0 && <tr><td colSpan={5} className="caption">No milestones in this phase.</td></tr>}
+                  {p.milestones.length === 0 && <tr><td colSpan={6} className="caption">No milestones in this phase.</td></tr>}
                 </tbody>
               </table>
             )}
@@ -324,14 +327,14 @@ function ProjectSetup({ permissions }: { permissions: string[] }) {
       {mats && (
         <section className="panel">
           <div className="inv-row"><h2 className="section-title">Materials and quality</h2>
-            {canPost && <span className="irm-actions"><button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'MATERIAL' })}>+ Log material</button><button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'QUALITY' })}>+ Test result</button></span>}</div>
+            {canPost && <span className="irm-actions"><button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'MATERIAL' })}>Log material</button><button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'QUALITY' })}>Test result</button></span>}</div>
           <p className="body-sm">Investors see material, quantity, date and the site photo only. Supplier, invoice and notes stay inside SGK.</p>
           <StaffMaterialsList data={mats} canRemove={permissions.includes('irm.update.publish')} canEdit={canPost} onRemove={(m) => setDialog({ kind: 'REMOVE_MATERIAL', m })}
             onToggle={(q) => quick(`/irm/admin/quality-records/${q.id}`, 'PATCH', { investorVisible: !q.investorVisible })} />
         </section>
       )}
       <section className="panel">
-        <div className="inv-row"><h2 className="section-title">Project managers</h2>{canSetUp && <button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'PM' })}>+ Assign</button>}</div>
+        <div className="inv-row"><h2 className="section-title">Project managers</h2>{canSetUp && <button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'PM' })}>Assign</button>}</div>
         {v.projectManagers.length === 0 ? <p className="body-sm">No project manager on this project yet. Site updates need one.</p> : (
           <ul className="irm-plain">{v.projectManagers.map((m) => <li key={m.staffId}><b>{m.name}</b> · {m.mobile} · since {day(m.since.slice(0, 10))}
             {canSetUp && <> · <button type="button" className="link" onClick={() => { if (confirm(`Remove ${m.name} from ${v.project.name}? Their sent updates stay.`)) quick(`/irm/admin/projects/${v.project.id}/managers/${m.staffId}`, 'DELETE'); }}>Remove</button></>}</li>)}</ul>

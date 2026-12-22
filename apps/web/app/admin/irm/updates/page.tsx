@@ -53,6 +53,13 @@ function Updates({ permissions }: { permissions: string[] }) {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const canPublish = permissions.includes('irm.update.publish');
+  // "Publish to N investors": active investors holding each project (from the Projects board).
+  const [reach, setReach] = useState<Record<string, number>>({});
+  useEffect(() => {
+    api<{ projects: Array<{ projectId: string; investors: number }> }>('/irm/admin/projects')
+      .then((b) => setReach(Object.fromEntries(b.projects.map((p) => [p.projectId, p.investors])))).catch(() => undefined);
+  }, []);
+  const reachText = (projectId: string) => (reach[projectId] === undefined ? 'Publish to investors' : `Publish to ${reach[projectId]} investor${reach[projectId] === 1 ? '' : 's'}`);
   useEffect(() => { const id = new URLSearchParams(window.location.search).get('id'); if (id) setOpenId(id); }, []);
   const load = useCallback(() => {
     api<Queue>(`/irm/admin/updates?status=${status}`).then((x) => { setQ(x); setOpenId((o) => o ?? x.items[0]?.id ?? null); }).catch((e) => setErr(errText(e)));
@@ -127,7 +134,7 @@ function Updates({ permissions }: { permissions: string[] }) {
                 {stamp && <p className="irm-stamp">{u.projectName} · {istTime(stamp.capturedAt)} IST<br />{stamp.latitude.toFixed(4)}° N, {stamp.longitude.toFixed(4)}° E · ±{Math.round(stamp.accuracyM)} m · {u.postedBy} · <a className="link" href={mapLink(stamp.latitude, stamp.longitude)} target="_blank" rel="noopener noreferrer">Open map</a></p>}
                 {canPublish && u.status === 'WAITING' && (
                   <div className="irm-review-actions">
-                    <button className="btn btn-primary" disabled={u.checks.processing > 0 || u.checks.failed > 0} onClick={() => setAct('publish')}>Publish to investors</button>
+                    <button className="btn btn-primary" disabled={u.checks.processing > 0 || u.checks.failed > 0} onClick={() => setAct('publish')}>{reachText(u.projectId)}</button>
                     <button className="btn btn-outline" onClick={() => { setAct('send-back'); setText(''); }}>Send back to PM</button>
                     <button className="btn btn-ghost" onClick={() => { setAct('reject'); setText(''); }}>Reject</button>
                   </div>
@@ -153,7 +160,7 @@ function Updates({ permissions }: { permissions: string[] }) {
         </div>
       )}
       {act && u && (
-        <FormModal title={ACT[act].title} line={ACT[act].line} error={null} busy={busy} submitLabel={ACT[act].button} danger={ACT[act].danger} onCancel={() => setAct(null)} onSubmit={run}>
+        <FormModal title={ACT[act].title} line={ACT[act].line} error={null} busy={busy} submitLabel={act === 'publish' ? reachText(u.projectId) : ACT[act].button} danger={ACT[act].danger} onCancel={() => setAct(null)} onSubmit={run}>
           {ACT[act].field ? <Field id="why" label={ACT[act].label} error={fields[ACT[act].field]}><textarea id="why" className="input" rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} /></Field> : null}
         </FormModal>
       )}

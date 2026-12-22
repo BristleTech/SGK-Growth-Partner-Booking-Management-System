@@ -1,9 +1,9 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { AdminShell } from '../../../../../components/AdminShell';
 import { IrmTabs, errFields, errText } from '../../../../../components/IrmStaff';
 import { api } from '../../../../../lib/api';
+import { BackLink } from '../../../../../components/BackLink';
 
 interface Summary { id: string; name: string; kind: string; kindLabel: string; active: boolean; phases: number; milestones: number; fromProject: boolean }
 interface TM { name: string; weight: number | string; proofRequired: boolean; approvals: string[] }
@@ -66,12 +66,12 @@ function Editor({ t, can, onSaved, onClose }: { t: Full; can: boolean; onSaved: 
               })}
             </tbody>
           </table>
-          {can && <button className="btn btn-ghost btn-sm" onClick={() => setPhase(i, { ...p, milestones: [...p.milestones, { name: '', weight: 1, proofRequired: true, approvals: [] }] })}>+ Milestone</button>}
+          {can && <button className="btn btn-ghost btn-sm" onClick={() => setPhase(i, { ...p, milestones: [...p.milestones, { name: '', weight: 1, proofRequired: true, approvals: [] }] })}>Milestone</button>}
         </div>
       ))}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       {can && <div className="irm-actions" style={{ justifyContent: 'flex-start' }}>
-        <button className="btn btn-outline btn-sm" onClick={() => setX({ ...x, phases: [...x.phases, { name: '', milestones: [] }] })}>+ Phase</button>
+        <button className="btn btn-outline btn-sm" onClick={() => setX({ ...x, phases: [...x.phases, { name: '', milestones: [] }] })}>Phase</button>
         <button className="btn btn-primary btn-sm" disabled={busy} onClick={save}>Save template</button>
       </div>}
     </section>
@@ -88,14 +88,16 @@ function Templates({ permissions }: { permissions: string[] }) {
   const load = useCallback(() => { api<Summary[]>('/irm/admin/templates').then(setList).catch((e) => setErr(errText(e))); }, []);
   useEffect(load, [load]);
   async function edit(id: string) { setMsg(''); try { setOpen(await api<Full>(`/irm/admin/templates/${id}`)); } catch (e) { setErr(errText(e)); } }
+  // Opened from IRM settings with ?edit=<template id>: go straight to that template.
+  useEffect(() => { const id = new URLSearchParams(window.location.search).get('edit'); if (id && /^[0-9a-f-]{36}$/i.test(id)) void edit(id); }, []);
   return (
     <>
       <IrmTabs permissions={permissions} />
-      <Link className="link" href="/admin/irm/settings">‹ IRM settings</Link>
+      <BackLink fallback="/admin/irm/settings">IRM settings</BackLink>
       <div className="prm-head">
         <div><span className="eyebrow">IRM settings</span><h1 className="h1">Project templates</h1>
           <p className="body-sm">{can ? 'Phases and milestones a new project starts from. Changing a template does not change projects already set up.' : 'Only Admin can change templates.'}</p></div>
-        {can && <button className="btn btn-primary btn-sm prm-export" onClick={() => setOpen({ name: '', kind: 'CUSTOM', active: true, phases: [{ name: '', milestones: [] }] })}>+ New template</button>}
+        {can && <button className="btn btn-primary btn-sm prm-export" onClick={() => setOpen({ name: '', kind: 'CUSTOM', active: true, phases: [{ name: '', milestones: [] }] })}>New template</button>}
       </div>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       {msg && <div className="banner banner-info" role="status">{msg}</div>}

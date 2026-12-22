@@ -20,6 +20,8 @@ const EXPECTED: Record<string, string[]> = {
     'prm.settings', 'prm.view',
     'reports.view', 'settings.manage', 'staff.manage', // + booking.no_show, meeting.complete: R2 (Phase 10)
   ],
+  // Project Manager (0066–0067): sees IRM and posts site updates only.
+  PROJECT_MANAGER: ['irm.update.post', 'irm.view'],
   // Sub Admin (0046–0047): Admin minus staff.manage, settings.manage and audit.view.
   SUB_ADMIN: [
     'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',

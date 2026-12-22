@@ -25,7 +25,7 @@ function Milestone({ m }: { m: InvestorMilestone }) {
     <div className={`inv-ms ${tone(m)}`}>
       <div className="inv-row"><b>{m.name}</b><span className={milestoneBadge(m.status)}>{m.label}</span></div>
       <small className="caption">
-        {m.status === 'DONE' && m.doneAt ? `Done ${day(m.doneAt.slice(0, 10), true)}` : m.revisedEnd ? `Now expected by ${day(m.revisedEnd)} (planned ${day(m.plannedEnd)})` : m.plannedEnd ? `Planned by ${day(m.plannedEnd)}` : 'Dates to be set'}
+        {m.status === 'DONE' && m.doneAt ? `Done ${day(m.doneAt.slice(0, 10), true)}` : m.revisedEnd ? `Was ${day(m.plannedEnd, true)} · now ${day(m.revisedEnd, true)}` : m.plannedEnd ? `Planned ${m.plannedStart ? `${day(m.plannedStart, true)} – ` : ''}${day(m.plannedEnd, true)}` : 'Dates to be set'}
         {m.publishedUpdates ? ` · ${m.publishedUpdates} site update${m.publishedUpdates === 1 ? '' : 's'}` : ''}
       </small>
       {m.revisedReason && <small className="caption">Why the date moved: {m.revisedReason}</small>}
@@ -61,7 +61,7 @@ function FeedCard({ f, gpDealId }: { f: FeedItem; gpDealId?: string }) {
         <small className="caption">{f.milestoneName}{f.marksDone ? ' · Done' : ''}</small>
         <b>{f.note}</b>
         <small className="caption">{istTime(f.publishedAt)} · {photos} photo{photos === 1 ? '' : 's'}{videos ? ` · ${videos} video${videos === 1 ? '' : 's'}` : ''}</small>
-        {f.exception && <span className="badge badge-pending">Outside site (allowed)</span>}
+        {f.exception ? <span className="badge badge-pending">Outside site (allowed)</span> : f.insideSite ? <small className="caption">Inside site ✓</small> : null}
       </span>
     </Wrap>
   );
@@ -133,7 +133,10 @@ export function ApprovalsTab({ dealId }: { dealId: string }) {
   if (!data || error) return <TabState error={error}>{null}</TabState>;
   return (
     <>
-      <div className="inv-card"><div className="inv-row"><span>Approvals in place</span><b>{data.inPlace} of {data.total}</b></div></div>
+      <div className="inv-card">
+        <div className="inv-row"><span>Approvals in place</span><b>{data.inPlace} of {data.total}</b></div>
+        <small className="caption">Site work that needs an approval cannot start until it is approved.</small>
+      </div>
       <div className="inv-card inv-list">
         {data.approvals.map((a) => (
           <div key={a.id} className="inv-li col">
@@ -162,8 +165,17 @@ function MaterialPhoto({ id, alt }: { id: string | undefined; alt: string }) {
 export function MaterialsTab({ dealId }: { dealId: string }) {
   const { data, error } = useTab<InvestorMaterials>(`/investor/projects/${dealId}/materials`);
   if (!data || error) return <TabState error={error}>{null}</TabState>;
+  const sum = data.summary;
   return (
     <>
+      {sum && (sum.thisMonth > 0 || sum.totals.length > 0) && (
+        <div className="inv-tiles light inv-mat-tiles">
+          <div><span>This month</span><b>{sum.thisMonth}</b><small>{sum.thisMonth === 1 ? 'delivery' : 'deliveries'}</small></div>
+          {sum.totals.slice(0, 5).map((t) => (
+            <div key={`${t.material}|${t.unit}`}><span>{t.material}</span><b>{qty(t.quantity, t.unit)}</b><small>so far</small></div>
+          ))}
+        </div>
+      )}
       <div className="inv-card">
         <b className="inv-h3">Materials at the site</b>
         {!data.arrivals.length && <p className="inv-text">No material arrivals shown yet. Each arrival appears here with a photo taken at the site.</p>}
@@ -173,7 +185,8 @@ export function MaterialsTab({ dealId }: { dealId: string }) {
             <span className="inv-feed-body">
               <b>{a.material}</b>
               <span>{qty(a.quantity, a.unit)}</span>
-              <small className="caption">Arrived {day(a.arrivedOn)}{a.milestoneName ? ` · for ${a.milestoneName}` : ''}{a.photos[0] ? ` · photo ${istTime(a.photos[0].capturedAt)}` : ''}</small>
+              <small className="caption">Arrived {day(a.arrivedOn)}{a.milestoneName ? ` · for ${a.milestoneName}` : ''}</small>
+              {a.photos[0] && <small className="caption">GPS-stamped photo · {istTime(a.photos[0].capturedAt)}</small>}
             </span>
           </div>
         ))}
