@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../components/PageLoading';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
@@ -35,7 +36,7 @@ export default function Resubmit() {
     }
   }
 
-  if (!me) return null;
+  if (!me) return <PageLoading />;
   return (
     <AuthCard wide>
       <div className="head">

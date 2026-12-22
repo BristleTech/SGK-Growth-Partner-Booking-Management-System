@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import { AdminShell } from '../../../components/AdminShell';
 import { api, ApiCallError } from '../../../lib/api';
@@ -80,7 +81,7 @@ function SettingsScreen() {
     load();
   }
 
-  if (!s || !form) return null;
+  if (!s || !form) return <PageLoading />;
   const windowEnd = Number.isInteger(form.bookingWindowDays) ? addDays(istToday(), form.bookingWindowDays) : s.lastBookableDate;
   const err = (k: string) => errors[k] && <span className="error" role="alert">{errors[k]}</span>;
   const resultBanner = result && <div className={`banner ${result.ok ? 'banner-info' : 'banner-error'}`} role={result.ok ? 'status' : 'alert'} style={{ justifySelf: 'stretch' }}>{result.text}</div>;

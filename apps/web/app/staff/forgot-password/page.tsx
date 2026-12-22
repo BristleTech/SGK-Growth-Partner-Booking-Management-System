@@ -1,5 +1,6 @@
 'use client';
 import { FormEvent, useState } from 'react';
+import { BackIcon } from '../../../components/BackLink';
 import Link from 'next/link';
 import { AuthCard } from '../../../components/AuthCard';
 import { PasswordInput } from '../../../components/PasswordInput';
@@ -124,7 +125,7 @@ export default function StaffForgotPassword() {
         </div>
         {error && <div className="banner banner-error" role="alert">{error}</div>}
         <button className="btn btn-primary" type="submit" disabled={busy}>Email me a code</button>
-        <Link className="btn btn-outline" href="/staff/login">Back to log in</Link>
+        <Link className="btn btn-outline" href="/staff/login"><BackIcon />Back to log in</Link>
       </form>
     </AuthCard>
   );

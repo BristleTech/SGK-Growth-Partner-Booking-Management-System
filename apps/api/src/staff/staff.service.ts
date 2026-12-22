@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { normaliseIndianMobile } from '../common/mobile';
 import { UUID_RE } from '../common/crypto';
 import { PG_POOL } from '../database/database.module';
@@ -7,16 +7,36 @@ import { ApiError } from '../errors/api-error';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { RequestMeta, StaffContext } from '../auth/auth-context';
+import { randomBytes } from 'node:crypto';
 import { checkPasswordPolicy, hashPassword } from '../auth/password';
 import { SessionService } from '../auth/session.service';
+import { PRM_GRANTABLE, isPrmRole } from '../prm/prm-permissions';
 
-export const STAFF_ROLES = ['ADMIN', 'SUB_ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM'] as const;
+export const STAFF_ROLES = ['ADMIN', 'SUB_ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM', 'INTERNAL', 'LEGAL', 'ACCOUNTS'] as const;
 /** Leaders who can also be given "Sub Admin access" without losing their own leadership decisions (migration 0046–0047). */
 export const SUB_ADMIN_ACCESS_ROLES = ['MD', 'CEO', 'BDM'];
-const ROLE_ERROR = 'Must be one of ADMIN, SUB_ADMIN, RECEPTION, MD, CEO, BDM';
+const ROLE_ERROR = 'Must be one of ADMIN, SUB_ADMIN, RECEPTION, MD, CEO, BDM, INTERNAL, LEGAL, ACCOUNTS';
 const MOBILE_NEEDED = 'Sub Admins log in with their mobile number, so a mobile number is required';
 const isSubAdmin = (role: string, access: boolean) => role === 'SUB_ADMIN' || access;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PRM_ONLY_TEAMS = 'PRM actions can be given only to Internal team, Legal or Accounts staff';
+
+/**
+ * GP PRM (migration 0051): the PRM actions Admin ticks for one Internal team / Legal / Accounts member.
+ * undefined = not sent (no change). Only grantable PRM actions; final approval and PRM settings stay with the roles.
+ */
+function parsePrmPermissions(raw: unknown, role: string, fields: Record<string, string>): string[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.some((p) => typeof p !== 'string')) {
+    fields.prmPermissions = 'Must be a list of PRM actions';
+    return undefined;
+  }
+  const list = [...new Set(raw as string[])].sort();
+  if (list.length && !isPrmRole(role)) fields.prmPermissions = PRM_ONLY_TEAMS;
+  else if (list.some((p) => !(PRM_GRANTABLE as readonly string[]).includes(p))) fields.prmPermissions = 'One of these actions cannot be given per person';
+  return list;
+}
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export interface StaffView {
   id: string;
@@ -30,6 +50,8 @@ export interface StaffView {
   secondFactorRequired: boolean;
   secondFactorEnrolled: boolean;
   lastLoginAt: string | null;
+  /** GP PRM actions given to this person (Internal team, Legal, Accounts only). */
+  prmPermissions: string[];
 }
 
 /** Staff accounts and their single role (C41). Back end only in Phase 2; the screen is not designed yet (C09). */
@@ -49,17 +71,20 @@ export class StaffService {
   async list(id?: string): Promise<StaffView[]> {
     const { rows } = await this.pool.query(
       `SELECT u.id, u.full_name, u.email, u.mobile_e164, r.code AS role, u.sub_admin_access, u.is_active, u.second_factor_required,
-              u.totp_confirmed_at, u.last_login_at
+              u.totp_confirmed_at, u.last_login_at,
+              ARRAY(SELECT p.code FROM identity.staff_user_permissions sp JOIN identity.permissions p ON p.id = sp.permission_id
+                     WHERE sp.staff_user_id = u.id ORDER BY p.code) AS prm_permissions
          FROM identity.staff_users u
          JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id
          JOIN identity.roles r ON r.id = ur.role_id
-        ${id ? 'WHERE u.id = $1' : ''} ORDER BY u.full_name`,
+        WHERE u.deleted_at IS NULL ${id ? 'AND u.id = $1' : ''} ORDER BY u.full_name`,
       id ? [id] : [],
     );
     return rows.map((r) => ({
       id: r.id, fullName: r.full_name, email: r.email, mobile: r.mobile_e164, role: r.role, subAdminAccess: r.sub_admin_access, isActive: r.is_active,
       secondFactorRequired: r.second_factor_required, secondFactorEnrolled: !!r.totp_confirmed_at,
       lastLoginAt: r.last_login_at ? r.last_login_at.toISOString() : null,
+      prmPermissions: r.prm_permissions,
     }));
   }
 
@@ -92,6 +117,7 @@ export class StaffService {
     if (!fields.role && !fields.mobile && !mobile && isSubAdmin(role, subAdminAccess)) fields.mobile = MOBILE_NEEDED;
     const pw = checkPasswordPolicy(input.password, s.staffPasswordMinLength);
     if (pw) fields.password = pw;
+    const prmPermissions = fields.role ? [] : (parsePrmPermissions(input.prmPermissions, role, fields) ?? []);
     if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
 
     const client = await this.pool.connect();
@@ -110,9 +136,10 @@ export class StaffService {
          SELECT $1, id, $3 FROM identity.roles WHERE code = $2`,
         [u.rows[0].id, role, actor.staffId],
       );
+      await this.setPrmPermissions(client, u.rows[0].id, prmPermissions, actor.staffId);
       await this.audit.record({
         category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'STAFF_CREATED',
-        entityType: 'staff_user', entityId: u.rows[0].id, after: { fullName, email, mobile, role, subAdminAccess, isActive: true },
+        entityType: 'staff_user', entityId: u.rows[0].id, after: { fullName, email, mobile, role, subAdminAccess, isActive: true, prmPermissions },
         ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
       }, client);
       await client.query('COMMIT');
@@ -160,12 +187,16 @@ export class StaffService {
     // Moving to a role that can't hold the add-on (e.g. to Sub Admin itself, or Reception) removes it.
     if (!SUB_ADMIN_ACCESS_ROLES.includes(next.role)) next.subAdminAccess = false;
     if (!fields.mobile && !fields.role && !next.mobile && isSubAdmin(next.role, next.subAdminAccess)) fields.mobile = MOBILE_NEEDED;
+    // PRM actions: kept unless sent; removed when the person moves out of the PRM teams.
+    const sentPrm = fields.role ? undefined : parsePrmPermissions(input.prmPermissions, next.role, fields);
+    const nextPrm = !isPrmRole(next.role) ? [] : sentPrm ?? before.prmPermissions;
     if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
 
     if (next.mobile && next.mobile !== before.mobile) await this.mobileFree(this.pool, next.mobile, id);
     const roleChanged = next.role !== before.role;
     const accessChanged = next.subAdminAccess !== before.subAdminAccess;
     const deactivated = before.isActive && !next.isActive;
+    const prmChanged = !sameList(nextPrm, before.prmPermissions);
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -176,23 +207,28 @@ export class StaffService {
         [id, next.fullName, next.mobile, next.isActive, s.staffSecondFactorRoles.includes(next.role) || next.subAdminAccess, next.subAdminAccess],
       );
       if (roleChanged) {
-        await client.query('DELETE FROM identity.staff_user_roles WHERE staff_user_id = $1', [id]);
-        await client.query(
-          `INSERT INTO identity.staff_user_roles (staff_user_id, role_id, granted_by) SELECT $1, id, $3 FROM identity.roles WHERE code = $2`,
+        // One role per person (C41): the role row is updated in place. The API's database role (sgk_app_role) may
+        // not DELETE from staff_user_roles, so a delete + insert failed in production (2026-12-11).
+        const changed = await client.query(
+          `UPDATE identity.staff_user_roles
+              SET role_id = (SELECT id FROM identity.roles WHERE code = $2), granted_by = $3, granted_at = now()
+            WHERE staff_user_id = $1`,
           [id, next.role, actor.staffId],
         );
+        if (changed.rowCount !== 1) throw new Error(`staff ${id} has ${changed.rowCount} role rows`);
       }
+      if (prmChanged) await this.setPrmPermissions(client, id, nextPrm, actor.staffId);
       // New permissions or deactivation apply at once: existing sessions end.
-      if (roleChanged || accessChanged || deactivated) {
+      if (roleChanged || accessChanged || deactivated || prmChanged) {
         await this.sessions.revokeAllForSubject('STAFF', id, deactivated ? 'ACCOUNT_INACTIVE' : 'ROLE_CHANGED', client);
       }
       const action = deactivated ? 'STAFF_DEACTIVATED' : roleChanged ? 'STAFF_ROLE_CHANGED'
-        : accessChanged ? 'STAFF_SUB_ADMIN_ACCESS_CHANGED' : 'STAFF_UPDATED';
+        : accessChanged ? 'STAFF_SUB_ADMIN_ACCESS_CHANGED' : prmChanged ? 'STAFF_PRM_PERMISSIONS_CHANGED' : 'STAFF_UPDATED';
       await this.audit.record({
         category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action,
         entityType: 'staff_user', entityId: id,
-        before: { fullName: before.fullName, mobile: before.mobile, role: before.role, subAdminAccess: before.subAdminAccess, isActive: before.isActive },
-        after: next,
+        before: { fullName: before.fullName, mobile: before.mobile, role: before.role, subAdminAccess: before.subAdminAccess, isActive: before.isActive, prmPermissions: before.prmPermissions },
+        after: { ...next, prmPermissions: nextPrm },
         ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
       }, client);
       await client.query('COMMIT');
@@ -203,5 +239,59 @@ export class StaffService {
       client.release();
     }
     return (await this.view(id))!;
+  }
+
+  /** Replaces one person's PRM actions (identity.staff_user_permissions), in the caller's transaction. */
+  private async setPrmPermissions(client: PoolClient, staffId: string, codes: string[], grantedBy: string): Promise<void> {
+    await client.query('DELETE FROM identity.staff_user_permissions WHERE staff_user_id = $1', [staffId]);
+    if (!codes.length) return;
+    await client.query(
+      `INSERT INTO identity.staff_user_permissions (staff_user_id, permission_id, granted_by)
+       SELECT $1, id, $3 FROM identity.permissions WHERE code = ANY($2::text[]) AND grantable_to_staff`,
+      [staffId, codes, grantedBy],
+    );
+  }
+
+  /**
+   * Admin deletes a staff account (migration 0048). The row stays, because bookings, decisions and the audit log point
+   * at it, but the person is signed out for good, their sign-in details are cleared (so the email and mobile can be
+   * reused) and the account no longer appears on the Staff page. Admin accounts cannot be deleted here.
+   */
+  async remove(id: string, actor: StaffContext, meta: RequestMeta): Promise<{ deleted: true }> {
+    if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
+    const before = await this.view(id);
+    if (!before) throw new ApiError('NOT_FOUND');
+    if (before.role === 'ADMIN' || id === actor.staffId) throw new ApiError('FORBIDDEN', { reason: 'ADMIN_ACCOUNT_NOT_DELETABLE' });
+    const unusable = await hashPassword(randomBytes(32).toString('base64'));
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const r = await client.query(
+        `UPDATE identity.staff_users
+            SET deleted_at = now(), deleted_by = $2, is_active = false, sub_admin_access = false,
+                email = 'deleted-' || id || '@deleted.invalid', mobile_e164 = NULL, password_hash = $3,
+                totp_secret_encrypted = NULL, totp_confirmed_at = NULL, failed_login_count = 0, locked_until = NULL,
+                updated_at = now()
+          WHERE id = $1 AND deleted_at IS NULL`,
+        [id, actor.staffId, unusable],
+      );
+      if (r.rowCount !== 1) throw new ApiError('NOT_FOUND');
+      await client.query('DELETE FROM identity.staff_user_permissions WHERE staff_user_id = $1', [id]); // GP PRM actions
+      await this.sessions.revokeAllForSubject('STAFF', id, 'ACCOUNT_INACTIVE', client);
+      await this.audit.record({
+        category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'STAFF_DELETED',
+        entityType: 'staff_user', entityId: id,
+        before: { fullName: before.fullName, email: before.email, mobile: before.mobile, role: before.role, subAdminAccess: before.subAdminAccess, isActive: before.isActive },
+        after: { deleted: true },
+        ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }, client);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    return { deleted: true };
   }
 }

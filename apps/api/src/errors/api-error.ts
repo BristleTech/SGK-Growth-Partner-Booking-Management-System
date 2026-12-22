@@ -27,6 +27,9 @@ const STATUS: Record<string, number> = {
   CHECK_NOT_CONFIRMED: 400,
   REASON_REQUIRED: 400,
   GP_NOT_ACTIVE: 403,
+  GP_DEACTIVATED: 403,
+  PARTNER_HAS_OPEN_WORK: 409,
+  EMAIL_NOT_SENT: 502,
   INVALID_STATE_TRANSITION: 409,
   GP_NUMBER_TAKEN: 409,
   INVALID_DATE: 400,
@@ -62,6 +65,7 @@ const STATUS: Record<string, number> = {
   GRACE_NOT_ELAPSED: 422,
   QR_EXPIRED: 410,
   QR_NOT_ISSUED: 409,
+  PRM_DUPLICATE_PROJECT: 409,
   INTERNAL_ERROR: 500,
 };
 
@@ -93,6 +97,9 @@ const MESSAGES: Record<string, string> = {
   CHECK_NOT_CONFIRMED: 'Confirm that you checked the profile picture and identity documents.',
   REASON_REQUIRED: 'Choose a reason.',
   GP_NOT_ACTIVE: 'Your account is not active yet.',
+  GP_DEACTIVATED: 'This account is deactivated. Please contact SGK.',
+  PARTNER_HAS_OPEN_WORK: 'This partner still has open work. Finish it before deactivating.',
+  EMAIL_NOT_SENT: 'The email could not be sent. Check the address and try again.',
   INVALID_STATE_TRANSITION: 'This action is no longer possible. Refresh and try again.',
   GP_NUMBER_TAKEN: 'This GP ID is already given to another partner. Choose a different number.',
   INVALID_DATE: 'Enter a valid date.',
@@ -128,6 +135,7 @@ const MESSAGES: Record<string, string> = {
   GRACE_NOT_ELAPSED: 'A no-show can be marked only after the grace period.',
   QR_EXPIRED: 'This pass works only on the meeting day.',
   QR_NOT_ISSUED: 'The booking is not confirmed, so it has no active pass.',
+  PRM_DUPLICATE_PROJECT: 'This project already exists.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { RequestMeta, StaffContext } from '../auth/auth-context';
 import { Auth, AuthGuard, Meta, RequireActor, RequirePermissions } from '../auth/guards';
 import { StaffService } from './staff.service';
@@ -24,5 +24,12 @@ export class StaffController {
   @Patch(':id')
   update(@Param('id') id: string, @Body() body: Record<string, unknown>, @Auth() auth: StaffContext, @Meta() meta: RequestMeta) {
     return this.staff.update(id, body ?? {}, auth, meta);
+  }
+
+  /** Admin only (staff.manage): Sub Admins never have it. Keeps history; see StaffService.remove. */
+  @Delete(':id')
+  @HttpCode(200)
+  remove(@Param('id') id: string, @Auth() auth: StaffContext, @Meta() meta: RequestMeta) {
+    return this.staff.remove(id, auth, meta);
   }
 }

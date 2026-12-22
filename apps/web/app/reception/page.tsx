@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../components/PageLoading';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AdminShell } from '../../components/AdminShell';
@@ -30,7 +31,7 @@ function Board({ can }: { can: (p: string) => boolean }) {
       setHits((await api<{ items: Hit[] }>(`/reception/bookings/search?q=${encodeURIComponent(q.trim())}`)).items); // one audited search per submit (R20)
     } catch (err) { setSearchErr(err instanceof ApiCallError ? err.message : 'Something went wrong.'); setHits(null); }
   }
-  if (!data) return null;
+  if (!data) return <PageLoading />;
   const lane = (l: RCard['lane']) => data.items.filter((c) => c.lane === l);
   const card = (c: RCard) => (
     <article className="rc" key={c.id}>

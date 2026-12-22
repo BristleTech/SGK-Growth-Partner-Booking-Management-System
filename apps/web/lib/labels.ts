@@ -8,7 +8,7 @@ export const KYC_DOCS: Array<[string, string]> = [
 ];
 /** Registration form V2 also stores the bank proof and signature with the KYC documents (not identity documents). */
 export const KYC_DOC_LABEL: Record<string, string> = { ...Object.fromEntries(KYC_DOCS), BANK_PROOF: 'Bank proof (cheque / passbook / statement)', SIGNATURE: 'Signature' };
-export const PARTNER_STATUS: Record<string, string> = { PENDING_ACTIVATION: 'Pending activation', ACTIVE: 'Active', REJECTED: 'Rejected' };
+export const PARTNER_STATUS: Record<string, string> = { PENDING_ACTIVATION: 'Pending activation', ACTIVE: 'Active', REJECTED: 'Rejected', DEACTIVATED: 'Deactivated' };
 export const KYC_STATUS: Record<string, string> = {
   SUBMITTED_AWAITING_REVIEW: 'Submitted · awaiting review',
   RESUBMITTED_AWAITING_REVIEW: 'Resubmitted · awaiting review',
@@ -18,7 +18,7 @@ export const KYC_STATUS: Record<string, string> = {
 export const DOC_STATUS: Record<string, string> = { UPLOADED: 'Uploaded', VERIFIED: 'Verified', REJECTED: 'Rejected' };
 
 export function statusBadge(status: string): string {
-  return status === 'ACTIVE' || status === 'VERIFIED' ? 'badge badge-ok' : status === 'REJECTED' ? 'badge badge-bad' : 'badge badge-pending';
+  return status === 'ACTIVE' || status === 'VERIFIED' ? 'badge badge-ok' : status === 'REJECTED' ? 'badge badge-bad' : status === 'DEACTIVATED' ? 'badge badge-neutral' : 'badge badge-pending';
 }
 
 export const fmtDate = (iso: string) =>

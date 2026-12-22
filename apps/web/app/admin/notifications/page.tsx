@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import { AdminShell } from '../../../components/AdminShell';
 import { api } from '../../../lib/api';
@@ -34,7 +35,7 @@ function Log() {
   }, [load]);
   const open = async (id: string) => setSel(await api<Detail>(`/admin/notifications/${id}`));
   const set = (k: keyof typeof f, v: string) => { setF({ ...f, [k]: v }); setPage(1); };
-  if (!data) return null;
+  if (!data) return <PageLoading />;
   const to = Math.min(data.total, page * data.pageSize);
   return (
     <>

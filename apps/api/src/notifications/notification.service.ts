@@ -8,7 +8,47 @@ import { DM_LABEL, LEADER_TITLE, STATUS_LABEL, Vars, istDateTime, render, slotLi
 
 export type Audience = 'PARTNER' | 'ADMIN' | 'LEADER';
 interface Recipient { audience: Audience; type: 'GROWTH_PARTNER' | 'STAFF'; id: string }
-interface Spec { event: string; recipients: Recipient[]; vars: Vars; bookingId?: string | null; partnerId?: string | null }
+interface Spec { event: string; recipients: Recipient[]; vars: Vars; bookingId?: string | null; partnerId?: string | null; prmDealId?: string | null; channels?: string[] }
+
+/**
+ * GP PRM notices (migration 0054): audit action on a prm_deal → who is told. partner: the deal's Growth Partner
+ * (in-app + email; WhatsApp only if they opted in and the deal's toggle is on). staff: active staff holding that PRM
+ * permission (by role or ticked for them), so the next person in the flow sees it.
+ */
+const PRM_NOTICE: Record<string, { headline: string; text?: string; partner?: boolean; staff?: (dealType: string) => string | null; toActorToo?: boolean }> = {
+  PRM_GPL_SUBMITTED: { headline: 'New land deal to review', staff: () => 'prm.review.internal' },
+  PRM_GPL_RESUBMITTED: { headline: 'Changes done: land deal resubmitted', text: 'The partner made the changes you asked for. Continue the review.', staff: () => 'prm.review.internal' },
+  PRM_GPL_CHANGES_DONE_LEGAL: { headline: 'Changes done: back with Legal', text: 'The partner made the changes Legal asked for. Continue the legal checklist from where you left it.', staff: () => 'prm.legal.checklist' },
+  PRM_GPI_SUBMITTED: { headline: 'New investment to review', staff: () => 'prm.review.internal' },
+  PRM_GPI_RESUBMITTED: { headline: 'Changes done: investment resubmitted', text: 'The partner made the changes you asked for. Continue the review.', staff: () => 'prm.review.internal' },
+  PRM_INTERNAL_APPROVED: { headline: 'Passed internal review', text: 'SGK approved the internal review of your project.', partner: true,
+    staff: (t) => (t === 'GPL' ? 'prm.legal.checklist' : 'prm.final_approve') },
+  PRM_CHANGES_REQUESTED: { headline: 'SGK asked for changes', partner: true },
+  PRM_DEAL_REJECTED: { headline: 'Not approved', partner: true },
+  PRM_LEGAL_COMMENT: { headline: 'New comment from SGK Legal', partner: true },
+  PRM_SENT_FOR_FINAL_APPROVAL: { headline: 'Ready for final approval', text: 'The legal checklist is complete.', staff: () => 'prm.final_approve' },
+  PRM_GO_AHEAD_SENT: { headline: 'Go-ahead from SGK — please confirm', partner: true },
+  PRM_GO_AHEAD_REMINDER: { headline: 'Reminder: please confirm the go-ahead', text: 'SGK is waiting for your confirmation to continue.', partner: true },
+  PRM_PARTNER_CONFIRMED: { headline: 'Partner confirmed the go-ahead', text: 'Book the office visit.', staff: () => 'prm.appointment.book' },
+  PRM_APPOINTMENT_BOOKED: { headline: 'Office visit booked', partner: true },
+  PRM_ADVANCE_RECORDED: { headline: 'Advance recorded', partner: true },
+  PRM_STAGE_PAYMENT_RECORDED: { headline: 'Payment received', partner: true },
+  PRM_REGISTRATION_RECORDED: { headline: 'Registration recorded', partner: true },
+  PRM_AGREEMENT_RECORDED: { headline: 'Agreement recorded', partner: true, staff: () => 'prm.close' },
+  PRM_DEAL_CLOSED: { headline: 'Deal closed — commission due', partner: true, staff: () => 'prm.commission.payout' },
+  PRM_COMMISSION_PAID: { headline: 'Commission paid', partner: true },
+  PRM_RETURN_PAID: { headline: 'Return paid', partner: true },
+  PRM_STAGE_OVERDUE: { headline: 'Payment stage overdue', staff: () => 'prm.record.payments' },
+  PRM_STAGE_MARKED: { headline: 'Update on your deal step', text: 'SGK updated a step of your deal', partner: true },
+  PRM_PAYMENT_STATUS: { headline: 'Payment status update', text: 'SGK updated the status of a payment', partner: true },
+  PRM_ACCEPTED_PRICE_SET: { headline: 'Accepted price entered — get the landowner\'s code', text: 'SGK entered the price agreed with the landowner', partner: true },
+  PRM_PRICE_ACCEPTED: { headline: 'Landowner accepted the price', text: 'The landowner accepted the price. Record the Advance', staff: () => 'prm.record.payments' },
+  PRM_READY_TO_PUBLISH: { headline: 'Ready to publish as an investment project', text: 'The Advance is paid on this land deal. Publish it in Investment projects', staff: (t) => (t === 'GPL' ? 'prm.projects.publish' : null), toActorToo: true }, // a to-do, even for whoever recorded the Advance
+  PRM_SENT_TO_INTERNAL: { headline: 'BDM asks the internal team to look at this deal', staff: () => 'prm.review.internal' },
+  PRM_SENT_TO_LEGAL: { headline: 'BDM asks Legal to look at this deal', staff: () => 'prm.legal.checklist' },
+  PRM_SENT_TO_ACCOUNTS: { headline: 'BDM asks Accounts to look at this deal', staff: () => 'prm.record.payments' },
+  PRM_SENT_TO_ADMIN: { headline: 'BDM asks Admin to look at this deal', staff: () => 'prm.final_approve' },
+};
 const EXTERNAL = { PARTNER: ['SMS', 'WHATSAPP', 'EMAIL'], ADMIN: ['EMAIL'], LEADER: ['EMAIL'] } as const;
 
 /**
@@ -76,6 +116,38 @@ export class NotificationService {
       const event = { PARTNER_REGISTERED: 'GP_REGISTRATION_SUBMITTED', PARTNER_RESUBMITTED: 'GP_REGISTRATION_RESUBMITTED', PARTNER_ACTIVATED: 'GP_ACTIVATED', PARTNER_REJECTED: 'GP_REJECTED' }[e.action]!;
       const toAdmin = e.action === 'PARTNER_REGISTERED' || e.action === 'PARTNER_RESUBMITTED';
       specs.push({ event, recipients: [P(id), ...(toAdmin ? await this.admins(client) : [])], vars, partnerId: id });
+    } else if (e.entityType === 'prm_deal' && id && PRM_NOTICE[e.action]) {
+      const n = PRM_NOTICE[e.action];
+      const d = (await client.query(
+        `SELECT d.deal_code, d.deal_type, d.growth_partner_id, d.whatsapp_updates, coalesce(p.whatsapp_opt_in, false) AS opt
+           FROM prm.deals d LEFT JOIN prm.partner_preferences p ON p.growth_partner_id = d.growth_partner_id WHERE d.id = $1`, [id])).rows[0];
+      if (!d) return;
+      const after = (e.after ?? {}) as Record<string, any>;
+      const vars: Vars = { dealCode: d.deal_code ?? 'Project', headline: n.headline, message: String(m.notice ?? after.comment ?? n.text ?? n.headline).slice(0, 1500) };
+      // Free text (staff comments, visit notes) stays in the app. Email / WhatsApp get the fixed line only, so no document
+      // names, KYC words or amounts typed by staff leave SGK.
+      const outside: Vars = { ...vars, message: `${n.text ?? n.headline}. Open SGK to see the details.` };
+      if (n.partner) {
+        const base = { event: 'PRM_UPDATE', recipients: [P(d.growth_partner_id)], partnerId: d.growth_partner_id, prmDealId: id };
+        specs.push({ ...base, vars, channels: ['IN_APP'] });
+        specs.push({ ...base, vars: outside, channels: ['EMAIL', ...(d.opt && d.whatsapp_updates ? ['WHATSAPP'] : [])] });
+      }
+      const perm = n.staff?.(d.deal_type);
+      if (perm) {
+        const staff = (await client.query(
+          `SELECT DISTINCT u.id FROM identity.staff_users u
+            WHERE u.is_active AND u.deleted_at IS NULL AND (
+              EXISTS (SELECT 1 FROM identity.staff_user_roles ur JOIN identity.role_permissions rp ON rp.role_id = ur.role_id
+                        JOIN identity.permissions p ON p.id = rp.permission_id WHERE ur.staff_user_id = u.id AND p.code = $1)
+              OR EXISTS (SELECT 1 FROM identity.staff_user_permissions sp JOIN identity.permissions p ON p.id = sp.permission_id
+                          WHERE sp.staff_user_id = u.id AND p.code = $1))`, [perm])).rows;
+        const actor = e.actorType === 'STAFF' && !n.toActorToo ? e.actorId : null;
+        const to = staff.filter((r) => r.id !== actor).map((r) => ({ audience: 'ADMIN' as const, type: 'STAFF' as const, id: r.id }));
+        if (to.length) {
+          specs.push({ event: 'PRM_STAFF_UPDATE', recipients: to, vars, prmDealId: id, channels: ['IN_APP'] });
+          specs.push({ event: 'PRM_STAFF_UPDATE', recipients: to, vars: outside, prmDealId: id, channels: ['EMAIL'] });
+        }
+      }
     } else if (e.entityType === 'booking' && id) {
       const b = await this.booking(client, id);
       if (!b) return;
@@ -207,6 +279,7 @@ export class NotificationService {
   // ------------------------------------------------------------------ rows
   private link(s: Spec, r: Recipient): string {
     const base = this.config.publicWebUrl;
+    if (s.prmDealId) return r.audience === 'PARTNER' ? `${base}/projects/deal/${s.prmDealId}` : `${base}/admin/prm/deals/${s.prmDealId}`;
     if (r.audience === 'PARTNER') return s.bookingId ? `${base}/bookings/${s.vars.ref}` : `${base}/account`;
     if (r.audience === 'LEADER') return `${base}/leader/requests/${s.bookingId}`;
     return s.bookingId ? `${base}/admin/bookings/${s.bookingId}` : `${base}/admin/partners/${s.partnerId}`;
@@ -215,7 +288,7 @@ export class NotificationService {
   private async write(client: PoolClient, s: Spec, keyBase: string, scheduledAt: Date | null, relevance?: Record<string, unknown>): Promise<void> {
     const now = this.clock.now();
     for (const r of s.recipients) {
-      const channels = ['IN_APP', ...EXTERNAL[r.audience]];
+      const channels = s.channels ?? ['IN_APP', ...EXTERNAL[r.audience]];
       for (const ch of channels) {
         const t = (await client.query(
           `SELECT id, title, subject, body FROM platform.notification_templates WHERE event_type = $1 AND audience = $2 AND channel = $3 AND locale = 'en-IN'`,
@@ -231,13 +304,13 @@ export class NotificationService {
         const status = inApp ? (scheduledAt ? 'QUEUED' : 'SENT') : 'SKIPPED';
         const ins = await client.query<{ id: string }>(
           `INSERT INTO platform.notifications (recipient_type, recipient_id, booking_id, partner_id, event_type, channel, template_id, payload,
-             rendered_title, rendered_subject, rendered_body, dedupe_key, source_audit_id, status, skip_reason, scheduled_at, next_attempt_at, attempts, sent_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+             rendered_title, rendered_subject, rendered_body, dedupe_key, source_audit_id, status, skip_reason, scheduled_at, next_attempt_at, attempts, sent_at, prm_deal_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
            ON CONFLICT (dedupe_key) DO NOTHING RETURNING id`,
           [r.type, r.id, s.bookingId ?? null, s.partnerId ?? null, s.event, ch, t.id, JSON.stringify(payload),
            render(t.title, vars).slice(0, 200), t.subject ? render(t.subject, vars).slice(0, 200) : null, render(t.body, vars),
            `${keyBase}:${r.type}:${r.id}:${ch}`, /^\d+$/.test(keyBase.split(':')[0]) ? keyBase.split(':')[0] : null,
-           status, inApp ? null : 'CHANNEL_INACTIVE', scheduledAt, inApp && scheduledAt ? scheduledAt : null, inApp && !scheduledAt ? 1 : 0, inApp && !scheduledAt ? now : null]);
+           status, inApp ? null : 'CHANNEL_INACTIVE', scheduledAt, inApp && scheduledAt ? scheduledAt : null, inApp && !scheduledAt ? 1 : 0, inApp && !scheduledAt ? now : null, s.prmDealId ?? null]);
         if (ins.rows[0] && inApp && !scheduledAt) {
           await client.query(`INSERT INTO platform.notification_attempts (notification_id, attempt_no, started_at, finished_at, outcome) VALUES ($1, 1, $2, $2, 'SENT')`, [ins.rows[0].id, now]);
         }

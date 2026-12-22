@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { AuditService } from '../audit/audit.service';
 import { RequestMeta, StaffContext } from '../auth/auth-context';
 import { UUID_RE } from '../common/crypto';
@@ -10,7 +10,11 @@ import { SettingsService } from '../settings/settings.service';
 import { IDENTITY_DOC_SQL } from './partner-input';
 import { profileImageUrl } from './partner-profile.service';
 
-const STATUSES = ['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED'];
+const STATUSES = ['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED', 'DEACTIVATED'];
+/** Cabin bookings that are still open (not finished or ended). */
+const OPEN_BOOKING = `('UNDER_REVIEW', 'AWAITING_LEADERSHIP', 'NEW_SLOT_SUGGESTED', 'AWAITING_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN')`;
+/** PRM deals that are finished or never started (a DRAFT was never sent). */
+const PRM_DONE = `('DRAFT', 'COMMISSION_PAID', 'REJECTED', 'WITHDRAWN')`;
 
 /** Admin review of Growth Partners (PRD §08, V0.5 whole-application decision — P3-2 = A). */
 @Injectable()
@@ -94,6 +98,8 @@ export class AdminPartnersService {
       // Offered in the Activate box: the next number in line that nobody holds yet (the Admin may type another).
       nextGpNumber: p.status === 'PENDING_ACTIVATION' ? await this.nextFreeGpNumber() : null,
       activatedAt: p.activated_at ? p.activated_at.toISOString() : null,
+      deactivatedAt: p.deactivated_at ? p.deactivated_at.toISOString() : null, deactivationReason: p.deactivation_reason,
+      openWork: p.status === 'ACTIVE' ? await this.openWork(this.pool, id) : [],
       rejectionReason: p.rejection_reason, resubmissionCount: p.resubmission_count,
       consentGivenAt: p.consent_given_at ? p.consent_given_at.toISOString() : null,
       profileImageUrl: profileImageUrl(this.links, p.profile_image_key),
@@ -196,6 +202,93 @@ export class AdminPartnersService {
       }, client);
       await client.query('COMMIT');
       return { status: 'ACTIVE', gpId, kycStatus: 'VERIFIED' };
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * What still stops a partner from being deactivated: open cabin bookings, PRM deals still running, commission due,
+   * investment returns not yet paid. Deactivation is allowed only when this list is empty.
+   */
+  async openWork(db: Pool | PoolClient, id: string): Promise<string[]> {
+    const r = (await db.query(
+      `SELECT (SELECT count(*) FROM booking.bookings b WHERE b.growth_partner_id = $1 AND b.status IN ${OPEN_BOOKING})::int AS bookings,
+              (SELECT count(*) FROM prm.deals d WHERE d.growth_partner_id = $1 AND d.status NOT IN ${PRM_DONE})::int AS deals,
+              (SELECT coalesce(sum(c.net), 0) FROM prm.commissions c JOIN prm.deals d ON d.id = c.deal_id
+                WHERE d.growth_partner_id = $1 AND c.status = 'DUE')::numeric AS commission_due,
+              (SELECT count(*) FROM prm.investment_returns r JOIN prm.deals d ON d.id = r.deal_id
+                WHERE d.growth_partner_id = $1 AND d.status NOT IN ('DRAFT', 'REJECTED', 'WITHDRAWN')
+                  AND NOT EXISTS (SELECT 1 FROM prm.money_events m WHERE m.return_id = r.id AND m.status = 'SUCCESS'))::int AS returns`,
+      [id],
+    )).rows[0];
+    const out: string[] = [];
+    const s = (n: number) => (n === 1 ? '' : 's');
+    if (r.bookings) out.push(`${r.bookings} cabin booking${s(r.bookings)} still open`);
+    if (r.deals) out.push(`${r.deals} PRM project${s(r.deals)} still running (not yet closed with commission paid)`);
+    if (Number(r.commission_due) > 0) out.push(`Commission of ₹${Number(r.commission_due).toLocaleString('en-IN')} still to be paid`);
+    if (r.returns) out.push(`${r.returns} investment return${s(r.returns)} still to be paid to the investors`);
+    return out;
+  }
+
+  /** Deactivate (partner.activate): only an ACTIVE partner with nothing open; signs them out everywhere. */
+  async deactivate(id: string, body: Record<string, unknown>, actor: StaffContext, meta: RequestMeta) {
+    if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (!reason) throw new ApiError('VALIDATION_FAILED', { fields: { reason: 'Write why the account is deactivated' } });
+    if (reason.length > 1000) throw new ApiError('VALIDATION_FAILED', { fields: { reason: 'Use at most 1000 characters' } });
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const p = (await client.query('SELECT status FROM partner.growth_partners WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      if (!p) throw new ApiError('NOT_FOUND');
+      if (p.status !== 'ACTIVE') throw new ApiError('INVALID_STATE_TRANSITION');
+      const open = await this.openWork(client, id);
+      if (open.length) throw new ApiError('PARTNER_HAS_OPEN_WORK', { openWork: open }, `Not yet: ${open.join('; ')}.`);
+      await client.query(
+        `UPDATE partner.growth_partners SET status = 'DEACTIVATED', deactivated_at = now(), deactivated_by = $2, deactivation_reason = $3, updated_at = now()
+          WHERE id = $1`, [id, actor.staffId, reason]);
+      const signedOut = (await client.query(
+        `UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'ACCOUNT_DEACTIVATED'
+          WHERE subject_type = 'GROWTH_PARTNER' AND subject_id = $1 AND revoked_at IS NULL`, [id])).rowCount;
+      await this.audit.record({
+        category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'PARTNER_DEACTIVATED',
+        entityType: 'growth_partner', entityId: id, before: { status: 'ACTIVE' }, after: { status: 'DEACTIVATED' },
+        metadata: { reason, sessionsEnded: signedOut }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }, client);
+      await client.query('COMMIT');
+      return { status: 'DEACTIVATED' };
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** Reactivate a deactivated partner (partner.activate). Their GP ID stays the same. */
+  async reactivate(id: string, body: Record<string, unknown>, actor: StaffContext, meta: RequestMeta) {
+    if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 1000) : '';
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const p = (await client.query('SELECT status FROM partner.growth_partners WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      if (!p) throw new ApiError('NOT_FOUND');
+      if (p.status !== 'DEACTIVATED') throw new ApiError('INVALID_STATE_TRANSITION');
+      await client.query(
+        `UPDATE partner.growth_partners SET status = 'ACTIVE', deactivated_at = NULL, deactivated_by = NULL, deactivation_reason = NULL, updated_at = now()
+          WHERE id = $1`, [id]);
+      await this.audit.record({
+        category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'PARTNER_REACTIVATED',
+        entityType: 'growth_partner', entityId: id, before: { status: 'DEACTIVATED' }, after: { status: 'ACTIVE' },
+        metadata: note ? { note } : {}, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }, client);
+      await client.query('COMMIT');
+      return { status: 'ACTIVE' };
     } catch (e) {
       await client.query('ROLLBACK');
       throw e;

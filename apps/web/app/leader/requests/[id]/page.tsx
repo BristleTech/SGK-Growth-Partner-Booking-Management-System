@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -57,7 +58,7 @@ function Request() {
   }
 
   if (missing) return <div className="panel"><h1 className="h1">{missing}</h1><Link className="link" href="/leader">Meeting requests</Link></div>;
-  if (!b) return null;
+  if (!b) return <PageLoading />;
   const line = `${b.partner.name} · ${b.cabin.name} · ${longDate(b.date)} · ${clock12(b.slot.start)}–${clock12(b.slot.end)}`;
   return (
     <>

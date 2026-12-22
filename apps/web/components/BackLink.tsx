@@ -54,6 +54,15 @@ function previousInApp(): string | null {
   return prev;
 }
 
+/** The back arrow, drawn (not the "←" text character) so it lines up with the word at every font size. Used on every Back. */
+export function BackIcon({ className = 'back-icon' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+      <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function BackLink({ fallback, children, className = 'backlink' }: { fallback: string; children: ReactNode; className?: string }) {
   const router = useRouter();
   function go(e: MouseEvent<HTMLAnchorElement>) {
@@ -65,10 +74,8 @@ export function BackLink({ fallback, children, className = 'backlink' }: { fallb
   }
   return (
     <Link className={className} href={fallback} onClick={go}>
-      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M15 18l-6-6 6-6" />
-      </svg>
-      <span>{children}</span>
+      <BackIcon className="backlink-icon" />
+      <span className="backlink-text">{children}</span>
     </Link>
   );
 }

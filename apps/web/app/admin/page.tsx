@@ -1,4 +1,5 @@
 'use client';
+import { PageLoading } from '../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AdminShell } from '../../components/AdminShell';
@@ -30,7 +31,7 @@ function Dashboard({ name }: { name: string }) {
     const t = setInterval(load, 60_000);
     return () => clearInterval(t);
   }, [load]);
-  if (!d) return null;
+  if (!d) return <PageLoading />;
   const cells = cal?.rows.flatMap((r) => r.cells) ?? [];
   const count = (st: string) => cells.filter((c) => c.state === st).length;
   const total = cells.length;

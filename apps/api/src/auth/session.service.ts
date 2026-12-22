@@ -18,7 +18,7 @@ export interface IssuedSession {
   sessionMaxAgeMs: number;
 }
 
-/** Sessions (Schema V1.2 §14.4): partner 30 days, staff 12 hours with 30-minute inactivity limit (P2-2). */
+/** Sessions (Schema V1.2 §14.4): partner 7 days (GP PRM decision 1, was 30), staff 12 hours with 30-minute inactivity limit (P2-2). */
 @Injectable()
 export class SessionService {
   constructor(
@@ -66,17 +66,19 @@ export class SessionService {
         throw new ApiError('SESSION_REVOKED');
       }
       const staff = await this.pool.query(
-        // Permissions = the role's own, plus the Sub Admin grant when "Sub Admin access" is ticked (migration 0046–0047).
+        // Permissions = the role's own, plus the Sub Admin grant when "Sub Admin access" is ticked (migration 0046–0047),
+        // plus the PRM actions Admin gave this person (GP PRM, migration 0051).
         `SELECT u.id, u.is_active, r.code AS role, u.sub_admin_access,
-                COALESCE(array_agg(DISTINCT p.code ORDER BY p.code) FILTER (WHERE p.code IS NOT NULL), '{}') AS permissions
+                ARRAY(SELECT p.code FROM identity.permissions p
+                       WHERE p.id IN (SELECT rp.permission_id FROM identity.role_permissions rp
+                                       WHERE rp.role_id = r.id
+                                          OR (u.sub_admin_access AND rp.role_id = (SELECT id FROM identity.roles WHERE code = 'SUB_ADMIN')))
+                          OR p.id IN (SELECT sp.permission_id FROM identity.staff_user_permissions sp WHERE sp.staff_user_id = u.id)
+                       ORDER BY p.code) AS permissions
            FROM identity.staff_users u
            JOIN identity.staff_user_roles ur ON ur.staff_user_id = u.id
            JOIN identity.roles r ON r.id = ur.role_id
-           LEFT JOIN identity.role_permissions rp
-                  ON rp.role_id = r.id
-                  OR (u.sub_admin_access AND rp.role_id = (SELECT id FROM identity.roles WHERE code = 'SUB_ADMIN'))
-           LEFT JOIN identity.permissions p ON p.id = rp.permission_id
-          WHERE u.id = $1 GROUP BY u.id, u.is_active, r.code, u.sub_admin_access`,
+          WHERE u.id = $1`,
         [row.subject_id],
       );
       const u = staff.rows[0];
@@ -87,8 +89,8 @@ export class SessionService {
       await this.touch(row.id);
       return { actorType: 'STAFF', sessionId: row.id, staffId: u.id, role: u.role, subAdminAccess: u.sub_admin_access, permissions: u.permissions };
     }
-    const gp = await this.pool.query('SELECT id FROM partner.growth_partners WHERE id = $1', [row.subject_id]);
-    if (!gp.rows[0]) {
+    const gp = await this.pool.query('SELECT id, status FROM partner.growth_partners WHERE id = $1', [row.subject_id]);
+    if (!gp.rows[0] || gp.rows[0].status === 'DEACTIVATED') {
       await this.revoke(row.id, 'ACCOUNT_INACTIVE');
       throw new ApiError('SESSION_REVOKED');
     }

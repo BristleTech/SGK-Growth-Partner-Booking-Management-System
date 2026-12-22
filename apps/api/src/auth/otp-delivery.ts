@@ -144,6 +144,44 @@ export class OtpDeliveryService implements OnApplicationShutdown {
     if (this.config.otpTestOutboxFile) appendFileSync(this.config.otpTestOutboxFile, `${to.mobileE164} ${code}\n`);
   }
 
+  /**
+   * PRM acceptance code (landowner accepts the price; an investor accepts the amount and share). The email lists what
+   * is being accepted, then the code. Test mode keeps the code under `key` (e.g. "prm:<dealId>:LANDOWNER").
+   */
+  async sendAcceptanceCode(key: string, email: string, code: string, lines: string[], ttlSeconds: number): Promise<void> {
+    if (!isDeliverableEmail(email)) throw new OtpDeliveryError('INVALID_ADDRESS');
+    const text = [
+      'Hello,',
+      '',
+      'A Growth Partner of Shri Gurukeshav Projects (SGK) has asked you to accept the following:',
+      '',
+      ...lines.map((l) => `  ${l}`),
+      '',
+      'If you agree, give this code to the Growth Partner:',
+      '',
+      `    ${code}`,
+      '',
+      `The code expires in ${otpLifetimeText(ttlSeconds)}. Giving it means you accept the above.`,
+      'If you do not agree, do not share the code; nothing will happen.',
+      '',
+      'Shri Gurukeshav Projects',
+      'This is an automated email. Please do not reply.',
+    ].join('\n');
+    if (this.config.otpDeliveryMode === 'email') {
+      try {
+        await this.smtp().sendMail({ from: this.config.smtp!.from, to: email, subject: 'SGK: please confirm with this code', text });
+      } catch (e) {
+        throw e instanceof OtpDeliveryError ? e : new OtpDeliveryError(deliveryFailureCategory(e));
+      }
+      return;
+    }
+    if (this.config.appEnv === 'production' || this.config.appEnv === 'staging') throw new OtpDeliveryError('TEST_MODE_REFUSED');
+    this.testOutbox.set(key, code);
+    this.testDestinations.set(key, email);
+    this.logger.log(`[TEST MODE] acceptance code for ${key}: ${code}`);
+    if (this.config.otpTestOutboxFile) appendFileSync(this.config.otpTestOutboxFile, `${key} ${code}\n`);
+  }
+
   onApplicationShutdown(): void {
     this.transport?.close();
   }

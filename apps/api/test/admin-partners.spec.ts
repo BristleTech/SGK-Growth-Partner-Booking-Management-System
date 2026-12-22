@@ -41,7 +41,7 @@ describe('Phase 3 — Admin review, KYC viewing, activation and rejection', () =
     const list = await as(admin).get('/api/v1/admin/growth-partners?status=PENDING_ACTIVATION');
     expect(list.status).toBe(200);
     expect(list.body.items.every((p: { status: string }) => p.status === 'PENDING_ACTIVATION')).toBe(true);
-    expect(Object.keys(list.body.statusCounts)).toEqual(['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED']);
+    expect(Object.keys(list.body.statusCounts)).toEqual(['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED', 'DEACTIVATED']); // DEACTIVATED: 0056
   });
 
   it('searches by name, mobile and GP ID, and filters by category', async () => {
