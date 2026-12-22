@@ -824,7 +824,7 @@ export function ScheduleEditor({ title, initial, percentsFixed, onSave, onCancel
         </table>
       </div>
       {!percentsFixed && stages.length < MAX_PHASES && (
-        <button className="btn btn-ghost btn-sm" onClick={() => setStages([...stages, { stageNo: stages.length + 1, percent: null, dueDate: null, endDate: null }])}>+ Add a phase</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => setStages([...stages, { stageNo: stages.length + 1, percent: null, dueDate: null, endDate: null }])}>Add a phase</button>
       )}
       {!percentsFixed && <span className={Math.abs(total - 100) < 0.01 ? 'help' : 'error'}>{stages.length} phases · total {total}% (must be 100%)</span>}
       <h3 className="section-title" style={{ fontSize: 15 }}>Return schedule</h3>
@@ -845,7 +845,7 @@ export function ScheduleEditor({ title, initial, percentsFixed, onSave, onCancel
           </tbody>
         </table>
       </div>
-      <button className="btn btn-ghost btn-sm" onClick={() => setReturns([...returns, { yearNo: Math.min(20, (returns[returns.length - 1]?.yearNo ?? 0) + 1), dueDate: null, kind: 'PERCENT', value: null, note: null }])}>+ Add a return row</button>
+      <button className="btn btn-ghost btn-sm" onClick={() => setReturns([...returns, { yearNo: Math.min(20, (returns[returns.length - 1]?.yearNo ?? 0) + 1), dueDate: null, kind: 'PERCENT', value: null, note: null }])}>Add a return row</button>
       <p className="help">A % return is a % of each investment, split by the co-investors&apos; shares. Each investment copies this schedule; it can be changed per investment until that investment is approved.</p>
       <div className="row-actions">
         <button className="btn btn-primary" disabled={busy} onClick={async () => { setBusy(true); try { await onSave({ stages: stages.map((x, i) => ({ ...x, stageNo: i + 1 })), returns }); } finally { setBusy(false); } }}>{busy ? 'Saving…' : 'Save schedule'}</button>
