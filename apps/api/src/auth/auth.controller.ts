@@ -7,7 +7,8 @@ import { AuditService } from '../audit/audit.service';
 import { AuthContext, RequestMeta } from './auth-context';
 import { COOKIE, clearAuthCookies, setSecondFactorCookie, setSessionCookies } from './cookies';
 import { GpAuthService } from './gp-auth.service';
-import { Auth, AuthGuard, Meta, RequireActor, assertCsrf } from './guards';
+import { AllowInvestor, Auth, AuthGuard, Meta, RequireActor, assertCsrf } from './guards';
+import { InvestorAuthService } from './investor-auth.service';
 import { IssuedSession, SessionService } from './session.service';
 import { StaffAuthService, StaffLoginResult } from './staff-auth.service';
 import { StaffPasswordResetService } from './staff-password-reset.service';
@@ -22,6 +23,7 @@ export class AuthController {
     @Inject(PG_POOL) private readonly pool: Pool,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly gp: GpAuthService,
+    private readonly investor: InvestorAuthService,
     private readonly staff: StaffAuthService,
     private readonly staffReset: StaffPasswordResetService,
     private readonly sessions: SessionService,
@@ -48,6 +50,36 @@ export class AuthController {
     const { session, partner } = await this.gp.verifyOtp(body?.challengeId, body?.code, meta);
     this.setSession(res, session);
     return { partner, sessionExpiresAt: session.expiresAt.toISOString() };
+  }
+
+  /** Investor sign-in (IRM), step 1: a code to the investor's registered email (same answer for any number). */
+  @Post('investor/request-otp')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('investor-otp-request')
+  @HttpCode(200)
+  requestInvestorOtp(@Body() body: { mobile?: unknown }, @Meta() meta: RequestMeta) {
+    return this.investor.requestOtp(body?.mobile, meta);
+  }
+
+  @Post('investor/verify-otp')
+  @UseGuards(RateLimitGuard)
+  @RateLimited('investor-otp-verify')
+  @HttpCode(200)
+  async verifyInvestorOtp(@Body() body: { challengeId?: unknown; code?: unknown }, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    const { session, investor } = await this.investor.verifyOtp(body?.challengeId, body?.code, meta);
+    this.setSession(res, session);
+    return { investor, sessionExpiresAt: session.expiresAt.toISOString() };
+  }
+
+  /** A signed-in investor asks for a code before changing their bank account. */
+  @Post('investor/step-up')
+  @UseGuards(RateLimitGuard, AuthGuard)
+  @RateLimited('investor-otp-request')
+  @RequireActor('INVESTOR')
+  @HttpCode(200)
+  investorStepUp(@Auth() auth: AuthContext, @Meta() meta: RequestMeta) {
+    if (auth.actorType !== 'INVESTOR') throw new ApiError('FORBIDDEN');
+    return this.investor.requestStepUp(auth.investorId, meta);
   }
 
   private staffResponse(res: Response, r: StaffLoginResult) {
@@ -126,11 +158,12 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   @UseGuards(AuthGuard)
+  @AllowInvestor()
   async logout(@Auth() auth: AuthContext, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.sessions.revoke(auth.sessionId, 'LOGOUT');
     const isStaff = auth.actorType === 'STAFF';
     await this.audit.record({
-      category: 'SECURITY', actorType: auth.actorType, actorId: isStaff ? auth.staffId : auth.partnerId,
+      category: 'SECURITY', actorType: auth.actorType, actorId: isStaff ? auth.staffId : auth.actorType === 'INVESTOR' ? auth.investorId : auth.partnerId,
       actorRole: isStaff ? auth.role : null, action: 'LOGOUT', entityType: 'session', entityId: auth.sessionId,
       ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
     });
@@ -139,7 +172,12 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(AuthGuard)
+  @AllowInvestor()
   async me(@Auth() auth: AuthContext) {
+    if (auth.actorType === 'INVESTOR') {
+      const i = (await this.pool.query('SELECT full_name, mobile_e164, email, status FROM irm.investors WHERE id = $1', [auth.investorId])).rows[0];
+      return { actorType: 'INVESTOR', id: auth.investorId, fullName: i.full_name, mobile: i.mobile_e164, email: i.email, status: i.status };
+    }
     if (auth.actorType === 'STAFF') {
       const { rows } = await this.pool.query(
         'SELECT full_name, email, second_factor_required, totp_confirmed_at FROM identity.staff_users WHERE id = $1',

@@ -830,10 +830,12 @@ export function ScheduleEditor({ title, initial, percentsFixed, onSave, onCancel
       <h3 className="section-title" style={{ fontSize: 15 }}>Return schedule</h3>
       <div className="table-wrap">
         <table className="list prm-edit">
-          <thead><tr><th>Year</th><th>Date</th><th>% or ₹</th><th>Value</th><th>Note</th><th /></tr></thead>
+          <thead><tr><th>Row</th><th>Year</th><th>Date</th><th>% or ₹</th><th>Value</th><th>Note</th><th /></tr></thead>
           <tbody>
             {returns.map((r, i) => (
               <tr key={i}>
+                {/* IRM: a yearly return, the principal given back at the end of the tenure, or a refund */}
+                <td><select className="input" aria-label="Row" value={r.rowType ?? 'RETURN'} onChange={(e) => setRet(i, 'rowType', e.target.value)}><option value="RETURN">Return</option><option value="PRINCIPAL">Principal</option><option value="REFUND">Refund</option></select></td>
                 <td><input className="input" aria-label="Year" inputMode="numeric" value={r.yearNo ?? ''} onChange={(e) => setRet(i, 'yearNo', e.target.value.replace(/[^0-9]/g, ''))} /></td>
                 <td><input className="input" type="date" aria-label="Return date" value={r.dueDate ?? ''} onChange={(e) => setRet(i, 'dueDate', e.target.value)} /></td>
                 <td><select className="input" aria-label="Kind" value={r.kind} onChange={(e) => setRet(i, 'kind', e.target.value)}><option value="PERCENT">% of investment</option><option value="AMOUNT">₹ amount</option></select></td>

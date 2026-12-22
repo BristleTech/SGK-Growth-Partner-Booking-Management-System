@@ -190,7 +190,8 @@ export class AdminPartnersService {
                 WHERE d.growth_partner_id = $1 AND c.status = 'DUE')::numeric AS commission_due,
               (SELECT count(*) FROM prm.investment_returns r JOIN prm.deals d ON d.id = r.deal_id
                 WHERE d.growth_partner_id = $1 AND d.status NOT IN ('DRAFT', 'REJECTED', 'WITHDRAWN')
-                  AND NOT EXISTS (SELECT 1 FROM prm.money_events m WHERE m.return_id = r.id AND m.status = 'SUCCESS'))::int AS returns`,
+                  AND NOT EXISTS (SELECT 1 FROM prm.money_events m WHERE m.return_id = r.id AND m.status = 'SUCCESS')
+                  AND NOT coalesce((SELECT sum(ip.gross) FROM irm.payouts ip WHERE ip.return_id = r.id AND ip.kind = 'PAYOUT' AND NOT EXISTS (SELECT 1 FROM irm.payouts ir WHERE ir.reverses_id = ip.id)), 0) >= r.amount - 0.005)::int AS returns`,
       [id],
     )).rows[0];
     const out: string[] = [];

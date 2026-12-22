@@ -5,6 +5,7 @@ import { CLOCK, Clock } from '../availability/clock';
 import { PG_POOL } from '../database/database.module';
 import { EXPIRES_AT_SLOT_START } from '../bookings/booking-rules';
 import { lockBookingRow, restoreOriginalIfReschedule } from '../workflow/workflow-common';
+import { LIVE_STAGE_PAYMENT } from '../irm/irm-book';
 
 /**
  * Background jobs (TS §30, Schema V1.2 §26). Safe to run repeatedly: each run only touches rows that still
@@ -149,7 +150,8 @@ export class JobsService {
       `SELECT s.deal_id, s.stage_no, s.end_date::text AS end_date, s.amount FROM prm.investment_stages s JOIN prm.deals d ON d.id = s.deal_id
         WHERE s.committed AND s.overdue_notified_at IS NULL AND s.end_date < $1::date
           AND d.status IN ('GO_AHEAD_SENT', 'PARTNER_CONFIRMED', 'ADVANCE_DONE', 'AGREEMENT_DONE', 'CLOSED', 'COMMISSION_PAID')
-          AND NOT EXISTS (SELECT 1 FROM prm.money_events m WHERE m.deal_id = s.deal_id AND m.kind = 'STAGE_PAYMENT' AND m.stage_no = s.stage_no AND m.status = 'SUCCESS')`,
+          -- not yet fully received (investors may pay their parts in more than one go; IRM, 0063)
+          AND coalesce((SELECT sum(m.amount) FROM prm.money_events m WHERE m.deal_id = s.deal_id AND m.stage_no = s.stage_no AND ${LIVE_STAGE_PAYMENT}), 0) < s.amount - 0.005`,
       [today],
     )).rows;
     let overdue = 0;

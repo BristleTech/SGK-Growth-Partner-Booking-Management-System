@@ -13,8 +13,10 @@ const REGISTRATION_EVENTS = ['GP_REGISTRATION_SUBMITTED', 'GP_REGISTRATION_RESUB
 export class NotificationsReadService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(CLOCK) private readonly clock: Clock) {}
 
-  private me(a: AuthContext): { type: 'GROWTH_PARTNER' | 'STAFF'; id: string } {
-    return a.actorType === 'GROWTH_PARTNER' ? { type: 'GROWTH_PARTNER', id: a.partnerId } : { type: 'STAFF', id: a.staffId };
+  private me(a: AuthContext): { type: 'GROWTH_PARTNER' | 'STAFF' | 'INVESTOR'; id: string } {
+    if (a.actorType === 'GROWTH_PARTNER') return { type: 'GROWTH_PARTNER', id: a.partnerId };
+    if (a.actorType === 'INVESTOR') return { type: 'INVESTOR', id: a.investorId };
+    return { type: 'STAFF', id: a.staffId };
   }
 
   async list(a: AuthContext, q: Record<string, unknown>) {
@@ -50,6 +52,7 @@ export class NotificationsReadService {
         WHERE id = $1 AND recipient_type = $2 AND recipient_id = $3 AND channel = 'IN_APP' AND status = 'SENT'
         RETURNING event_type, booking_id, partner_id, prm_deal_id`, [id, me.type, me.id, this.clock.now()])).rows[0];
     if (!n) throw new ApiError('NOT_FOUND');
+    if (a.actorType === 'INVESTOR') return { to: n.prm_deal_id ? `/investor/projects/${n.prm_deal_id}` : '/investor' };
     if (n.prm_deal_id) return { to: a.actorType === 'GROWTH_PARTNER' ? `/projects/deal/${n.prm_deal_id}` : `/admin/prm/deals/${n.prm_deal_id}` };
     const registration = REGISTRATION_EVENTS.includes(n.event_type);
     if (a.actorType === 'GROWTH_PARTNER') {

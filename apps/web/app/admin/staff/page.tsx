@@ -4,7 +4,7 @@ import { AdminShell } from '../../../components/AdminShell';
 import { TableScroll } from '../../../components/TableScroll';
 import { ApiCallError, api } from '../../../lib/api';
 import { fmtDate } from '../../../lib/labels';
-import { PRM_ACTIONS, PRM_ROLES, PRM_SUGGESTED } from '../../../lib/prm';
+import { IRM_ACTIONS, PRM_ACTIONS, PRM_ROLES, PRM_SUGGESTED } from '../../../lib/prm';
 
 /**
  * Staff management (Admin only, permission staff.manage) on the existing API (Schema V1.2 §20.8).
@@ -48,6 +48,16 @@ function PrmActions({ id, role, value, onChange, error }: { id: string; role: st
         <label key={code} htmlFor={`${id}-${code}`} className="check">
           <input id={`${id}-${code}`} type="checkbox" checked={value.includes(code)}
             onChange={(e) => onChange(e.target.checked ? [...value, code] : value.filter((c) => c !== code))} /> {label}
+        </label>
+      ))}
+      <span className="label" style={{ marginTop: 8 }}>Investors (IRM) actions</span>
+      {IRM_ACTIONS.map(([code, label]) => (
+        <label key={code} htmlFor={`${id}-${code}`} className="check">
+          <input id={`${id}-${code}`} type="checkbox" checked={value.includes(code)}
+            onChange={(e) => {
+              if (e.target.checked) onChange([...new Set([...value, code, 'irm.view'])]); // every IRM action needs the IRM screens
+              else onChange(value.filter((c) => (code === 'irm.view' ? !c.startsWith('irm.') : c !== code)));
+            }} /> {label}
         </label>
       ))}
       {error && <span className="error">{error}</span>}
@@ -158,7 +168,7 @@ function Staff() {
                   <td><b>{s.fullName}</b></td>
                   <td>{s.email}</td>
                   <td style={{ fontFamily: 'var(--font-mono)' }}>{s.mobile ?? '—'}</td>
-                  <td>{roleText(s)}{PRM_ROLES.includes(s.role) && <><br /><span className="help">{s.prmPermissions.length} PRM action{s.prmPermissions.length === 1 ? '' : 's'}</span></>}</td>
+                  <td>{roleText(s)}{PRM_ROLES.includes(s.role) && <><br /><span className="help">{s.prmPermissions.length} PRM / IRM action{s.prmPermissions.length === 1 ? '' : 's'}</span></>}</td>
                   <td>{s.isActive ? <span className="badge badge-ok">Active</span> : <span className="badge badge-neutral">Inactive</span>}</td>
                   <td>{authenticator(s)}</td>
                   <td>{s.lastLoginAt ? fmtDate(s.lastLoginAt) : 'Never'}</td>

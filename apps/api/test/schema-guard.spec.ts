@@ -47,6 +47,16 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'identity.staff_user_permissions', // PRM extra actions per staff member (2026-12)
       'identity.staff_user_roles',
       'identity.staff_users',
+      'irm.contact_changes', // IRM Layer 3 investor portal (2026-12)
+      'irm.files',
+      'irm.holdings',
+      'irm.investor_bank',
+      'irm.investor_bank_history',
+      'irm.investors',
+      'irm.payouts',
+      'irm.reminders_sent',
+      'irm.return_holds',
+      'irm.stage_overrides',
       'master.cabins',
       'master.categories',
       'master.holidays',

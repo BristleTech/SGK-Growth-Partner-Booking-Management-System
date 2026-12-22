@@ -72,7 +72,7 @@ export interface Investment {
 }
 
 export interface ScheduleStage { stageNo?: number; percent: number | null; dueDate: string | null; endDate: string | null }
-export interface ScheduleReturn { id?: string; yearNo: number; dueDate: string | null; kind: 'PERCENT' | 'AMOUNT'; value: number | null; note: string | null }
+export interface ScheduleReturn { id?: string; yearNo: number; dueDate: string | null; kind: 'PERCENT' | 'AMOUNT'; value: number | null; note: string | null; rowType?: 'RETURN' | 'PRINCIPAL' | 'REFUND' }
 
 export const MODES = ['NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'DD', 'CASH', 'OTHER'];
 export const PURPOSE_LABEL: Record<string, string> = { ADVANCE: 'Advance payment', REGISTRATION: 'Registration', AGREEMENT: 'Agreement signing', OTHER: 'Other' };

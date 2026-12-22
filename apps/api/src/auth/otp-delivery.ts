@@ -10,7 +10,7 @@ import { APP_CONFIG, AppConfig } from '../config/app-config';
 export interface OtpDestination {
   mobileE164: string;
   email: string;
-  purpose: 'GP_LOGIN' | 'GP_REGISTRATION' | 'STAFF_PASSWORD_RESET';
+  purpose: 'GP_LOGIN' | 'GP_REGISTRATION' | 'STAFF_PASSWORD_RESET' | 'INVESTOR_LOGIN' | 'INVESTOR_STEP_UP';
 }
 
 /** A delivery failure reduced to a safe category: never the SMTP server's text, the address, the code or credentials. */
@@ -44,6 +44,13 @@ export function maskEmail(email: string): string {
 
 export const OTP_EMAIL_SUBJECT = 'Your SGK Growth Partner one-time code';
 export const STAFF_RESET_EMAIL_SUBJECT = 'Your SGK staff password reset code';
+export const INVESTOR_EMAIL_SUBJECT = 'Your SGK Investor one-time code';
+
+export function otpEmailSubject(purpose: OtpDestination['purpose']): string {
+  if (purpose === 'STAFF_PASSWORD_RESET') return STAFF_RESET_EMAIL_SUBJECT;
+  if (purpose === 'INVESTOR_LOGIN' || purpose === 'INVESTOR_STEP_UP') return INVESTOR_EMAIL_SUBJECT;
+  return OTP_EMAIL_SUBJECT;
+}
 
 /**
  * The code lifetime as written in the email. It comes from the same setting that sets the challenge's expires_at
@@ -62,7 +69,11 @@ export function otpEmailBody(code: string, purpose: OtpDestination['purpose'], t
     ? 'Use this one-time code to finish your SGK Growth Partner registration:'
     : purpose === 'STAFF_PASSWORD_RESET'
       ? 'Use this one-time code to set a new password for your SGK staff account:'
-      : 'Use this one-time code to log in to your SGK Growth Partner account:';
+      : purpose === 'INVESTOR_LOGIN'
+        ? 'Use this one-time code to sign in to your SGK Investor account:'
+        : purpose === 'INVESTOR_STEP_UP'
+          ? 'Use this one-time code to confirm a change to your SGK Investor account:'
+          : 'Use this one-time code to log in to your SGK Growth Partner account:';
   return [
     'Hello,',
     '',
@@ -130,7 +141,7 @@ export class OtpDeliveryService implements OnApplicationShutdown {
     if (!isDeliverableEmail(to.email)) throw new OtpDeliveryError('INVALID_ADDRESS');
     if (this.config.otpDeliveryMode === 'email') {
       try {
-        await this.smtp().sendMail({ from: this.config.smtp!.from, to: to.email, subject: to.purpose === 'STAFF_PASSWORD_RESET' ? STAFF_RESET_EMAIL_SUBJECT : OTP_EMAIL_SUBJECT, text: otpEmailBody(code, to.purpose, ttlSeconds) });
+        await this.smtp().sendMail({ from: this.config.smtp!.from, to: to.email, subject: otpEmailSubject(to.purpose), text: otpEmailBody(code, to.purpose, ttlSeconds) });
       } catch (e) {
         throw e instanceof OtpDeliveryError ? e : new OtpDeliveryError(deliveryFailureCategory(e));
       }

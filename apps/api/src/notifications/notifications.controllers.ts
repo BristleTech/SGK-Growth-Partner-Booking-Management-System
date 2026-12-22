@@ -1,11 +1,12 @@
 import { Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthContext } from '../auth/auth-context';
-import { Auth, AuthGuard, RequireActor, RequirePermissions } from '../auth/guards';
+import { AllowInvestor, Auth, AuthGuard, RequireActor, RequirePermissions } from '../auth/guards';
 import { NotificationsReadService } from './notifications-read.service';
 
-/** Own in-app notifications for any signed-in partner or staff member (own rows only). */
+/** Own in-app notifications for any signed-in partner, investor or staff member (own rows only). */
 @Controller('notifications')
 @UseGuards(AuthGuard)
+@AllowInvestor()
 export class NotificationsController {
   constructor(private readonly svc: NotificationsReadService) {}
 

@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { checkPasswordPolicy, hashPassword } from '../auth/password';
 import { SessionService } from '../auth/session.service';
 import { PRM_GRANTABLE, isPrmRole } from '../prm/prm-permissions';
+import { IRM_GRANTABLE } from '../irm/irm-permissions';
 
 export const STAFF_ROLES = ['ADMIN', 'SUB_ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM', 'INTERNAL', 'LEGAL', 'ACCOUNTS'] as const;
 /** Leaders who can also be given "Sub Admin access" without losing their own leadership decisions (migration 0046–0047). */
@@ -33,7 +34,8 @@ function parsePrmPermissions(raw: unknown, role: string, fields: Record<string, 
   }
   const list = [...new Set(raw as string[])].sort();
   if (list.length && !isPrmRole(role)) fields.prmPermissions = PRM_ONLY_TEAMS;
-  else if (list.some((p) => !(PRM_GRANTABLE as readonly string[]).includes(p))) fields.prmPermissions = 'One of these actions cannot be given per person';
+  // IRM (0064): the investor actions are given the same way, to the same three teams.
+  else if (list.some((p) => ![...PRM_GRANTABLE, ...IRM_GRANTABLE].includes(p as never))) fields.prmPermissions = 'One of these actions cannot be given per person';
   return list;
 }
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);

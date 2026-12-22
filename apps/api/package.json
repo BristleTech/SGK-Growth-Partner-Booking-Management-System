@@ -15,7 +15,8 @@
     "start:worker": "node dist/src/worker.js",
     "start:worker:dev": "ts-node src/worker.ts",
     "qr:backfill": "ts-node scripts/qr-backfill.ts",
-    "integrity:check": "ts-node scripts/integrity-check.ts"
+    "integrity:check": "ts-node scripts/integrity-check.ts",
+    "irm:backfill": "ts-node scripts/irm-backfill.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",

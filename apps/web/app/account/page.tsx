@@ -7,8 +7,9 @@ import { AuthCard } from '../../components/AuthCard';
 import { api } from '../../lib/api';
 import { KYC_STATUS, PARTNER_STATUS, statusBadge } from '../../lib/labels';
 import { PartnerMe } from '../../lib/me';
+import { WrongDoor } from '../../components/InvestorAuth';
 
-type Who = { actorType: 'STAFF'; fullName: string; role: string; subAdminAccess?: boolean; permissions: string[] } | { actorType: 'GROWTH_PARTNER' };
+type Who = { actorType: 'STAFF'; fullName: string; role: string; subAdminAccess?: boolean; permissions: string[] } | { actorType: 'GROWTH_PARTNER' } | { actorType: 'INVESTOR' };
 const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', SUB_ADMIN: 'Sub Admin', RECEPTION: 'Reception', MD: 'MD', CEO: 'CEO', BDM: 'BDM', INTERNAL: 'Internal team', LEGAL: 'Legal', ACCOUNTS: 'Accounts' };
 
 /** V0.5 account status page for partners; a simple signed-in page for staff until their screens exist. */
@@ -46,6 +47,7 @@ export default function Account() {
     );
   }
   if (!who) return <PageLoading />;
+  if (who.actorType === 'INVESTOR') return <WrongDoor kind="INVESTOR" />; // L03: an investor account opens only the Investor Portal
 
   if (who.actorType === 'STAFF') {
     // Phase 8 (Q4): Reception has only Scan QR pass.
@@ -60,6 +62,7 @@ export default function Account() {
           <>
             <Link className="btn btn-primary" href="/leader">Meeting requests</Link>
             {who.permissions.includes('prm.view') && <Link className="btn btn-outline" href="/admin/prm">Projects (PRM)</Link>}
+            {who.permissions.includes('irm.view') && <Link className="btn btn-outline" href="/admin/irm">Investors (IRM)</Link>}
             {who.subAdminAccess && <Link className="btn btn-outline" href="/admin">Sub Admin area</Link>}
           </>
         ) : who.permissions.includes('booking.view.all') ? (

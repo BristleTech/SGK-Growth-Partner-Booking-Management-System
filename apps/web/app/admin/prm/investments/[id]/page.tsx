@@ -113,7 +113,7 @@ function ProjectPage({ permissions }: { permissions: string[] }) {
                   <h3 className="prm-sub-title is-first">Capital</h3>
                   <ul className="checks">{p.stages.map((s) => <li key={s.stageNo}><span>Phase {s.stageNo} · {s.percent}%</span><small>Due {fmtDay(s.dueDate)} · end date {fmtDay(s.endDate)}</small></li>)}</ul>
                   <h3 className="prm-sub-title">Return of investment</h3>
-                  <ul className="checks">{p.returns.map((r, i) => <li key={i}><span>Year {r.yearNo} · {fmtDay(r.dueDate)}</span><small>{r.kind === 'PERCENT' ? `${r.value}% of the investment` : inr(r.value ?? 0)}{r.note ? ` · ${r.note}` : ''}</small></li>)}</ul>
+                  <ul className="checks">{p.returns.map((r, i) => <li key={i}><span>{r.rowType === 'PRINCIPAL' ? 'Principal' : r.rowType === 'REFUND' ? 'Refund' : `Year ${r.yearNo}`} · {fmtDay(r.dueDate)}</span><small>{r.kind === 'PERCENT' ? `${r.value}% of the investment` : inr(r.value ?? 0)}{r.note ? ` · ${r.note}` : ''}</small></li>)}</ul>
                 </>
               )}
             </section>

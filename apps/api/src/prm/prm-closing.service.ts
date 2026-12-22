@@ -28,6 +28,8 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const dateText = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : v === null || v === undefined ? null : String(v).slice(0, 10));
 
 export { commissionMath, slabRate } from './prm-money.service';
+import { LIVE_STAGE_PAYMENT } from '../irm/irm-book';
+import { createInvestorAccounts } from '../irm/irm-accounts';
 
 /** A payment: amount, date (not in the future), mode, reference. */
 export function parsePayment(body: Record<string, unknown>, today: string) {
@@ -155,7 +157,7 @@ export class PrmClosingService {
       // An investment whose first phase SGK already received during the review goes straight to "Advance done"; before,
       // it waited at "Confirmed" for another payment that might never be due.
       const paid = d.deal_type === 'GPI' && (await c.query(
-        `SELECT 1 FROM prm.money_events WHERE deal_id = $1 AND kind = 'STAGE_PAYMENT' AND status = 'SUCCESS' LIMIT 1`, [dealId])).rowCount! > 0;
+        `SELECT 1 FROM prm.money_events m WHERE m.deal_id = $1 AND ${LIVE_STAGE_PAYMENT} LIMIT 1`, [dealId])).rowCount! > 0;
       const to: DealStatus = paid ? 'ADVANCE_DONE' : 'PARTNER_CONFIRMED';
       await this.move(c, dealId, to, ', confirmed_at = now()');
       await addEvent(c, { dealId, event: 'PARTNER_CONFIRMED', from: 'GO_AHEAD_SENT', to, partnerVisible: true, actorType: 'GROWTH_PARTNER', actorId: partnerId });
@@ -166,6 +168,8 @@ export class PrmClosingService {
       if (paid) {
         const projectId = await this.money.projectOf(c, dealId);
         if (projectId) await this.money.syncProject(c, projectId, { actorType: 'GROWTH_PARTNER', actorId: partnerId }, meta);
+        // IRM: the Advance is in, so every investor gets their account (one per PAN).
+        await createInvestorAccounts(c, this.audit, dealId, { actorType: 'GROWTH_PARTNER', actorId: partnerId }, meta, { welcome: true });
       }
       return { status: to };
     });

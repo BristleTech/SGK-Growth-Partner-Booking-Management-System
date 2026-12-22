@@ -6,9 +6,9 @@ import { CLOCK, Clock } from '../availability/clock';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { DM_LABEL, LEADER_TITLE, STATUS_LABEL, Vars, istDateTime, render, slotLine } from './templates';
 
-export type Audience = 'PARTNER' | 'ADMIN' | 'LEADER';
-interface Recipient { audience: Audience; type: 'GROWTH_PARTNER' | 'STAFF'; id: string }
-interface Spec { event: string; recipients: Recipient[]; vars: Vars; bookingId?: string | null; partnerId?: string | null; prmDealId?: string | null; channels?: string[] }
+export type Audience = 'PARTNER' | 'ADMIN' | 'LEADER' | 'INVESTOR';
+interface Recipient { audience: Audience; type: 'GROWTH_PARTNER' | 'STAFF' | 'INVESTOR'; id: string }
+interface Spec { event: string; recipients: Recipient[]; vars: Vars; bookingId?: string | null; partnerId?: string | null; prmDealId?: string | null; investorId?: string | null; channels?: string[] }
 
 /**
  * GP PRM notices (migration 0054): audit action on a prm_deal → who is told. partner: the deal's Growth Partner
@@ -51,7 +51,7 @@ const PRM_NOTICE: Record<string, { headline: string; text?: string; partner?: bo
   PRM_SENT_TO_ACCOUNTS: { headline: 'BDM asks Accounts to look at this deal', staff: () => 'prm.record.payments' },
   PRM_SENT_TO_ADMIN: { headline: 'BDM asks Admin to look at this deal', staff: () => 'prm.final_approve' },
 };
-const EXTERNAL = { PARTNER: ['SMS', 'WHATSAPP', 'EMAIL'], ADMIN: ['EMAIL'], LEADER: ['EMAIL'] } as const;
+const EXTERNAL = { PARTNER: ['SMS', 'WHATSAPP', 'EMAIL'], ADMIN: ['EMAIL'], LEADER: ['EMAIL'], INVESTOR: ['EMAIL'] } as const;
 
 /**
  * The notification outbox (Phase 9). Every row is written on the SAME transaction as the business action that caused
@@ -118,6 +118,21 @@ export class NotificationService {
       const event = { PARTNER_REGISTERED: 'GP_REGISTRATION_SUBMITTED', PARTNER_RESUBMITTED: 'GP_REGISTRATION_RESUBMITTED', PARTNER_ACTIVATED: 'GP_ACTIVATED', PARTNER_REJECTED: 'GP_REJECTED' }[e.action]!;
       const toAdmin = e.action === 'PARTNER_REGISTERED' || e.action === 'PARTNER_RESUBMITTED';
       specs.push({ event, recipients: [P(id), ...(toAdmin ? await this.admins(client) : [])], vars, partnerId: id });
+    } else if (e.entityType === 'irm_investor' && id && (m.investorNotice || e.action === 'IRM_WELCOME_SENT')) {
+      // IRM (Layer 3): a notice to the investor about their own money or account. In-app always; email always (money
+      // messages cannot be switched off); WhatsApp only if the investor said yes.
+      const inv = (await client.query('SELECT full_name, whatsapp_opt_in FROM irm.investors WHERE id = $1', [id])).rows[0];
+      if (!inv) return;
+      const welcome = e.action === 'IRM_WELCOME_SENT';
+      const notice = (m.investorNotice ?? {}) as { headline?: string; message?: string };
+      const vars: Vars = {
+        name: inv.full_name, headline: String(notice.headline ?? 'Update').slice(0, 150),
+        message: String(welcome ? 'Your SGK investor account is ready. You can see your investments, payments and returns.' : notice.message ?? '').slice(0, 1500),
+      };
+      specs.push({
+        event: welcome ? 'IRM_WELCOME' : 'IRM_UPDATE', recipients: [{ audience: 'INVESTOR', type: 'INVESTOR', id }], vars, investorId: id,
+        prmDealId: typeof m.dealId === 'string' ? m.dealId : null, channels: ['IN_APP', 'EMAIL', ...(inv.whatsapp_opt_in ? ['WHATSAPP'] : [])],
+      });
     } else if (e.entityType === 'prm_deal' && id && PRM_NOTICE[e.action]) {
       const n = PRM_NOTICE[e.action];
       const d = (await client.query(
@@ -281,6 +296,7 @@ export class NotificationService {
   // ------------------------------------------------------------------ rows
   private link(s: Spec, r: Recipient): string {
     const base = this.config.publicWebUrl;
+    if (r.audience === 'INVESTOR') return s.prmDealId ? `${base}/investor/projects/${s.prmDealId}` : `${base}/investor`;
     if (s.prmDealId) return r.audience === 'PARTNER' ? `${base}/projects/deal/${s.prmDealId}` : `${base}/admin/prm/deals/${s.prmDealId}`;
     if (r.audience === 'PARTNER') return s.bookingId ? `${base}/bookings/${s.vars.ref}` : `${base}/account`;
     if (r.audience === 'LEADER') return `${base}/leader/requests/${s.bookingId}`;
@@ -306,13 +322,13 @@ export class NotificationService {
         const status = inApp ? (scheduledAt ? 'QUEUED' : 'SENT') : 'SKIPPED';
         const ins = await client.query<{ id: string }>(
           `INSERT INTO platform.notifications (recipient_type, recipient_id, booking_id, partner_id, event_type, channel, template_id, payload,
-             rendered_title, rendered_subject, rendered_body, dedupe_key, source_audit_id, status, skip_reason, scheduled_at, next_attempt_at, attempts, sent_at, prm_deal_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+             rendered_title, rendered_subject, rendered_body, dedupe_key, source_audit_id, status, skip_reason, scheduled_at, next_attempt_at, attempts, sent_at, prm_deal_id, investor_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
            ON CONFLICT (dedupe_key) DO NOTHING RETURNING id`,
           [r.type, r.id, s.bookingId ?? null, s.partnerId ?? null, s.event, ch, t.id, JSON.stringify(payload),
            render(t.title, vars).slice(0, 200), t.subject ? render(t.subject, vars).slice(0, 200) : null, render(t.body, vars),
            `${keyBase}:${r.type}:${r.id}:${ch}`, /^\d+$/.test(keyBase.split(':')[0]) ? keyBase.split(':')[0] : null,
-           status, inApp ? null : 'CHANNEL_INACTIVE', scheduledAt, inApp && scheduledAt ? scheduledAt : null, inApp && !scheduledAt ? 1 : 0, inApp && !scheduledAt ? now : null, s.prmDealId ?? null]);
+           status, inApp ? null : 'CHANNEL_INACTIVE', scheduledAt, inApp && scheduledAt ? scheduledAt : null, inApp && !scheduledAt ? 1 : 0, inApp && !scheduledAt ? now : null, s.prmDealId ?? null, s.investorId ?? null]);
         if (ins.rows[0] && inApp && !scheduledAt) {
           await client.query(`INSERT INTO platform.notification_attempts (notification_id, attempt_no, started_at, finished_at, outcome) VALUES ($1, 1, $2, $2, 'SENT')`, [ins.rows[0].id, now]);
         }

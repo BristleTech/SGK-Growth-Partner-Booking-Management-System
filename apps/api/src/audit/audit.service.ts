@@ -3,7 +3,7 @@ import { Pool, PoolClient } from 'pg';
 import { PG_POOL } from '../database/database.module';
 
 export type AuditCategory = 'BUSINESS' | 'SECURITY';
-export type ActorType = 'GROWTH_PARTNER' | 'STAFF' | 'SYSTEM_JOB' | 'PUBLIC';
+export type ActorType = 'GROWTH_PARTNER' | 'STAFF' | 'INVESTOR' | 'SYSTEM_JOB' | 'PUBLIC';
 
 export interface AuditEvent {
   category: AuditCategory;

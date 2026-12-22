@@ -5,10 +5,13 @@
  */
 let staff: unknown = null;
 let partner: unknown = null;
+let investor: unknown = null;
 export const meCache = {
   staff: <T>() => staff as T | null,
   partner: <T>() => partner as T | null,
+  investor: <T>() => investor as T | null,
   setStaff: (v: unknown) => { staff = v; },
   setPartner: (v: unknown) => { partner = v; },
-  clear: () => { staff = null; partner = null; },
+  setInvestor: (v: unknown) => { investor = v; },
+  clear: () => { staff = null; partner = null; investor = null; },
 };

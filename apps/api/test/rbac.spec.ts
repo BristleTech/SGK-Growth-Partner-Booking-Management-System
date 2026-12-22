@@ -8,7 +8,11 @@ import { testPool } from './test-db';
 const EXPECTED: Record<string, string[]> = {
   ADMIN: [
     'audit.view', 'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',
-    'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
+    'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all',
+    // IRM (0064): Admin has every irm.* action.
+    'irm.bank.verify', 'irm.dates.change', 'irm.investor.manage', 'irm.payment.record', 'irm.payout.record', 'irm.project.setup',
+    'irm.settings', 'irm.update.post', 'irm.update.publish', 'irm.view',
+    'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
     'partner.view',
     // PRM (0051): Admin has every prm.* action; Sub Admin all but prm.settings.
     'prm.appointment.book', 'prm.close', 'prm.commission.payout', 'prm.coordinate', 'prm.final_approve', 'prm.kyc.verify', 'prm.legal.checklist',
@@ -19,7 +23,11 @@ const EXPECTED: Record<string, string[]> = {
   // Sub Admin (0046–0047): Admin minus staff.manage, settings.manage and audit.view.
   SUB_ADMIN: [
     'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',
-    'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all', 'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
+    'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all',
+    // IRM (0064): Sub Admin all but irm.settings and irm.dates.change.
+    'irm.bank.verify', 'irm.investor.manage', 'irm.payment.record', 'irm.payout.record', 'irm.project.setup',
+    'irm.update.post', 'irm.update.publish', 'irm.view',
+    'kyc.view', 'meeting.complete', 'partner.activate', 'partner.reject',
     'partner.view',
     // PRM (0051): Admin has every prm.* action; Sub Admin all but prm.settings.
     'prm.appointment.book', 'prm.close', 'prm.commission.payout', 'prm.coordinate', 'prm.final_approve', 'prm.kyc.verify', 'prm.legal.checklist',
@@ -28,9 +36,9 @@ const EXPECTED: Record<string, string[]> = {
     'reports.view',
   ],
   RECEPTION: ['booking.no_show', 'checkin.create', 'meeting.complete'], // R2 (Phase 10)
-  MD: ['booking.view.routed', 'leadership.md.decide', 'prm.view'],
-  CEO: ['booking.view.routed', 'leadership.ceo.decide', 'prm.view'],
-  BDM: ['booking.view.routed', 'leadership.bdm.decide', 'prm.coordinate', 'prm.view'],
+  MD: ['booking.view.routed', 'irm.view', 'leadership.md.decide', 'prm.view'], // irm.view: IRM read-only (0064)
+  CEO: ['booking.view.routed', 'irm.view', 'leadership.ceo.decide', 'prm.view'],
+  BDM: ['booking.view.routed', 'irm.view', 'leadership.bdm.decide', 'prm.coordinate', 'prm.view'],
   // PRM roles (0050–0051): view only by role; extra actions are ticked per person.
   INTERNAL: ['prm.view'],
   LEGAL: ['prm.view'],

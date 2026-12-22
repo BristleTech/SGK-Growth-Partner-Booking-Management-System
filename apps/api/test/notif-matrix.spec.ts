@@ -168,7 +168,7 @@ describe('Phase 9 — every approved event reaches exactly the approved recipien
     expect(staffExternal.rows.map((x) => x.channel)).toEqual(['EMAIL']);
     const reception = await activeIds(pool, 'RECEPTION');
     expect(Number((await pool.query(`SELECT count(*) FROM platform.notifications WHERE recipient_id = ANY($1::uuid[])`, [reception])).rows[0].count)).toBe(0);
-    expect(Number((await pool.query(`SELECT count(*) FROM platform.notifications WHERE recipient_type::text NOT IN ('GROWTH_PARTNER', 'STAFF')`)).rows[0].count)).toBe(0);
+    expect(Number((await pool.query(`SELECT count(*) FROM platform.notifications WHERE recipient_type::text NOT IN ('GROWTH_PARTNER', 'STAFF', 'INVESTOR')`)).rows[0].count)).toBe(0);
     const bodies = (await pool.query(`SELECT rendered_title || ' ' || rendered_body || ' ' || coalesce(rendered_subject, '') || ' ' || payload::text AS t, recipient_type FROM platform.notifications`)).rows;
     for (const b of bodies) {
       expect(b.t).not.toMatch(/\+91\d|\/p\/\d\.|\botp\b|aadhaar|pan card|\.pdf|\.jpe?g/i);

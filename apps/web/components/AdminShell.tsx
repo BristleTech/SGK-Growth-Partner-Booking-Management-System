@@ -57,6 +57,8 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
           {me.permissions.includes('guest.view.all') && <Link href="/admin/guests" className={path?.startsWith('/admin/guests') ? 'on' : ''}>Guests</Link>}
           {/* GP PRM (Layer 2): Admin, Sub Admin, the PRM teams, and MD/CEO/BDM read-only. */}
           {me.permissions.includes('prm.view') && <Link href="/admin/prm" className={path?.startsWith('/admin/prm') ? 'on' : ''}>Projects (PRM)</Link>}
+          {/* IRM (Layer 3): Admin, Sub Admin, Accounts (ticked), and MD/CEO/BDM read-only. */}
+          {me.permissions.includes('irm.view') && <Link href="/admin/irm" className={path?.startsWith('/admin/irm') ? 'on' : ''}>Investors (IRM)</Link>}
           {me.permissions.includes('staff.manage') && <Link href="/admin/staff" className={path?.startsWith('/admin/staff') ? 'on' : ''}>Staff</Link>}
           {me.permissions.includes('settings.manage') && <Link href="/admin/settings" className={path?.startsWith('/admin/settings') ? 'on' : ''}>Booking settings</Link>}
           {me.permissions.includes('audit.view') && <Link href="/admin/notifications" className={path?.startsWith('/admin/notifications') ? 'on' : ''}>Notification log</Link>}

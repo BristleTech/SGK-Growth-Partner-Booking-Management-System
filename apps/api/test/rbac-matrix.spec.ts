@@ -2,7 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { activePartner } from './booking-helpers';
-import { Jar, TestClock, cookieHeader, createPartner, createStaff, createTestApp, loginPartner, loginStaff, uniqueMobile } from './helpers';
+import { OtpDeliveryService } from '../src/auth/otp-delivery';
+import { Jar, TestClock, absorb, cookieHeader, createPartner, createStaff, createTestApp, loginPartner, loginStaff, uniqueMobile } from './helpers';
 import { testPool } from './test-db';
 import { staffJars } from './workflow-helpers';
 
@@ -12,10 +13,14 @@ import { staffJars } from './workflow-helpers';
  * "allow" = no access denial; "deny" = UNAUTHENTICATED (401), FORBIDDEN (403) or GP_NOT_ACTIVE (403, partner not active).
  * Other 4xx (validation, not found, invalid OTP) mean the request passed the access checks.
  */
-type Role = 'anon' | 'gpActive' | 'gpPending' | 'ADMIN' | 'SUB_ADMIN' | 'MD_SUB' | 'RECEPTION' | 'MD' | 'CEO' | 'BDM';
+type Role = 'anon' | 'gpActive' | 'gpPending' | 'ADMIN' | 'SUB_ADMIN' | 'MD_SUB' | 'RECEPTION' | 'MD' | 'CEO' | 'BDM' | 'investor';
 /** SUB_ADMIN = role Sub Admin; MD_SUB = an MD account with "Sub Admin access" ticked (migration 0046–0047). */
-const ALL: Role[] = ['anon', 'gpActive', 'gpPending', 'ADMIN', 'SUB_ADMIN', 'MD_SUB', 'RECEPTION', 'MD', 'CEO', 'BDM'];
+const ALL: Role[] = ['anon', 'gpActive', 'gpPending', 'ADMIN', 'SUB_ADMIN', 'MD_SUB', 'RECEPTION', 'MD', 'CEO', 'BDM', 'investor'];
 const SIGNED_IN: Role[] = ALL.filter((r) => r !== 'anon');
+/** IRM (0061–0064): an investor session is refused everywhere except its own panel, who-am-I, sign-out and its inbox. */
+const NOT_INVESTOR: Role[] = SIGNED_IN.filter((r) => r !== 'investor');
+const INVESTOR: Role[] = ['investor'];
+const IRM_VIEW: Role[] = ['ADMIN', 'MD', 'CEO', 'BDM'];
 const GP: Role[] = ['gpActive', 'gpPending'];
 const GP_ACTIVE: Role[] = ['gpActive'];
 /** Own-data addresses: any signed-in partner, scoped to their own bookings (a pending partner has none → 404). */
@@ -58,7 +63,7 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['POST', '/api/v1/admin/growth-partners/:id/deactivate', `/api/v1/admin/growth-partners/${U}/deactivate`, ADMIN],
   ['POST', '/api/v1/admin/growth-partners/:id/reactivate', `/api/v1/admin/growth-partners/${U}/reactivate`, ADMIN],
   ['GET', '/api/v1/categories', '/api/v1/categories', ALL],
-  ['GET', '/api/v1/reference-options/:listKey', '/api/v1/reference-options/MEETING_PURPOSE', SIGNED_IN],
+  ['GET', '/api/v1/reference-options/:listKey', '/api/v1/reference-options/MEETING_PURPOSE', NOT_INVESTOR],
   ['GET', '/api/v1/availability/calendar', '/api/v1/availability/calendar?month=2099-01', GP_ACTIVE],
   ['GET', '/api/v1/availability', '/api/v1/availability?date=2099-01-05', GP_ACTIVE],
   ['GET', '/api/v1/availability/:date/:cabinCode', '/api/v1/availability/2099-01-05/CAB-LOTUS', GP_ACTIVE],
@@ -184,6 +189,41 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['POST', '/api/v1/prm/admin/deals/:id/stage-mark', `/api/v1/prm/admin/deals/${U}/stage-mark`, ADMIN],
   ['POST', '/api/v1/prm/admin/deals/:id/accepted-price', `/api/v1/prm/admin/deals/${U}/accepted-price`, ADMIN],
   ['POST', '/api/v1/prm/admin/deals/:id/coordinate', `/api/v1/prm/admin/deals/${U}/coordinate`, ['ADMIN', 'BDM']],
+  // IRM Layer 3 — Phase 1 (0061–0064): investor sign-in, the investor panel, and the staff investor desk
+  ['POST', '/api/v1/auth/investor/request-otp', '/api/v1/auth/investor/request-otp', ALL],
+  ['POST', '/api/v1/auth/investor/verify-otp', '/api/v1/auth/investor/verify-otp', ALL],
+  ['POST', '/api/v1/auth/investor/step-up', '/api/v1/auth/investor/step-up', INVESTOR],
+  ['GET', '/api/v1/investor/home', '/api/v1/investor/home', INVESTOR],
+  ['GET', '/api/v1/investor/projects', '/api/v1/investor/projects', INVESTOR],
+  ['GET', '/api/v1/investor/projects/:dealId', `/api/v1/investor/projects/${U}`, INVESTOR],
+  ['GET', '/api/v1/investor/money', '/api/v1/investor/money', INVESTOR],
+  ['GET', '/api/v1/investor/files/:id/url', `/api/v1/investor/files/${U}/url`, INVESTOR],
+  ['GET', '/api/v1/investor/payments/:id/receipt', `/api/v1/investor/payments/${U}/receipt`, INVESTOR],
+  ['GET', '/api/v1/investor/payouts/:id', `/api/v1/investor/payouts/${U}`, INVESTOR],
+  ['GET', '/api/v1/investor/profile', '/api/v1/investor/profile', INVESTOR],
+  ['PUT', '/api/v1/investor/profile/whatsapp', '/api/v1/investor/profile/whatsapp', INVESTOR],
+  ['POST', '/api/v1/investor/bank', '/api/v1/investor/bank', INVESTOR],
+  ['GET', '/api/v1/irm/admin/collections', '/api/v1/irm/admin/collections', IRM_VIEW],
+  ['POST', '/api/v1/irm/admin/holdings/:holdingId/stage-payments', `/api/v1/irm/admin/holdings/${U}/stage-payments`, ADMIN],
+  ['POST', '/api/v1/irm/admin/stage-payments/:eventId/reverse', `/api/v1/irm/admin/stage-payments/${U}/reverse`, ADMIN],
+  ['POST', '/api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/extend', `/api/v1/irm/admin/holdings/${U}/stages/1/extend`, ADMIN],
+  ['POST', '/api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/default', `/api/v1/irm/admin/holdings/${U}/stages/1/default`, ADMIN],
+  ['GET', '/api/v1/irm/admin/payouts', '/api/v1/irm/admin/payouts', IRM_VIEW],
+  ['POST', '/api/v1/irm/admin/holdings/:holdingId/returns/:returnId/payouts', `/api/v1/irm/admin/holdings/${U}/returns/${U}/payouts`, ADMIN],
+  ['POST', '/api/v1/irm/admin/holdings/:holdingId/returns/:returnId/hold', `/api/v1/irm/admin/holdings/${U}/returns/${U}/hold`, ADMIN],
+  ['POST', '/api/v1/irm/admin/payouts/:id/reverse', `/api/v1/irm/admin/payouts/${U}/reverse`, ADMIN],
+  ['GET', '/api/v1/irm/admin/payouts/:id', `/api/v1/irm/admin/payouts/${U}`, IRM_VIEW],
+  ['GET', '/api/v1/irm/admin/investors', '/api/v1/irm/admin/investors', IRM_VIEW],
+  ['GET', '/api/v1/irm/admin/investors/:id', `/api/v1/irm/admin/investors/${U}`, IRM_VIEW],
+  ['POST', '/api/v1/irm/admin/investors/:id/welcome', `/api/v1/irm/admin/investors/${U}/welcome`, ADMIN],
+  ['POST', '/api/v1/irm/admin/investors/:id/status', `/api/v1/irm/admin/investors/${U}/status`, ADMIN],
+  ['POST', '/api/v1/irm/admin/investors/:id/contact-change', `/api/v1/irm/admin/investors/${U}/contact-change`, ADMIN],
+  ['POST', '/api/v1/irm/admin/investors/:id/contact-change/:changeId/confirm', `/api/v1/irm/admin/investors/${U}/contact-change/${U}/confirm`, ADMIN],
+  ['GET', '/api/v1/irm/admin/bank', '/api/v1/irm/admin/bank', ADMIN],
+  ['GET', '/api/v1/irm/admin/bank/:investorId/full', `/api/v1/irm/admin/bank/${U}/full`, ADMIN],
+  ['POST', '/api/v1/irm/admin/bank/:investorId/decision', `/api/v1/irm/admin/bank/${U}/decision`, ADMIN],
+  ['GET', '/api/v1/irm/admin/settings', '/api/v1/irm/admin/settings', IRM_VIEW],
+  ['PUT', '/api/v1/irm/admin/settings', '/api/v1/irm/admin/settings', ADMIN],
   ['POST', '/api/v1/prm/admin/partners/:partnerId/death', `/api/v1/prm/admin/partners/${U}/death`, ADMIN],
   ['GET', '/api/v1/prm/admin/projects', '/api/v1/prm/admin/projects', [...ADMIN, ...LEADERS]],
   ['GET', '/api/v1/prm/admin/projects/:id', `/api/v1/prm/admin/projects/${U}`, [...ADMIN, ...LEADERS]],
@@ -210,8 +250,10 @@ const BASE: Array<[string, string, string, Role[]]> = [
  * audit log / notification log / system health. An MD with Sub Admin access gets the MD addresses plus those.
  */
 const ADMIN_ONLY = /^\/api\/v1\/(admin\/(staff|settings|holidays|notifications|notification-templates|audit|system)|prm\/settings)(\/|$)/; // PRM settings: Admin only
+/** IRM actions Sub Admin does not get (0064): IRM settings and moving / defaulting an investor's payment date. */
+const IRM_NOT_SUB = new Set(['PUT /api/v1/irm/admin/settings', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/extend', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/default']);
 const MATRIX: Array<[string, string, string, Role[]]> = BASE.map(([m, p, u, allowed]) => {
-  const sub = allowed.includes('ADMIN') && !ADMIN_ONLY.test(p);
+  const sub = allowed.includes('ADMIN') && !ADMIN_ONLY.test(p) && !IRM_NOT_SUB.has(`${m} ${p}`);
   const roles = new Set<Role>(allowed.filter((r) => r !== 'SUB_ADMIN' && r !== 'MD_SUB'));
   if (sub) roles.add('SUB_ADMIN');
   if (sub || allowed.includes('MD')) roles.add('MD_SUB');
@@ -236,6 +278,13 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
     const m = uniqueMobile();
     await createPartner(pool, m, 'PENDING_ACTIVATION');
     jars.gpPending = await loginPartner(app, m);
+    // An investor (IRM): account made directly, signed in with mobile + emailed code (test outbox).
+    const im = uniqueMobile();
+    await pool.query(`INSERT INTO irm.investors (pan_number, full_name, mobile_e164, email) VALUES ($1, 'Matrix Investor', $2, 'inv.matrix@example.com')`,
+      [`MATRX${String(Math.floor(1000 + Math.random() * 8999))}Q`, `+91${im}`]);
+    const ch = await request(app.getHttpServer()).post('/api/v1/auth/investor/request-otp').send({ mobile: im });
+    const v = await request(app.getHttpServer()).post('/api/v1/auth/investor/verify-otp').send({ challengeId: ch.body.challengeId, code: app.get(OtpDeliveryService).testOutbox.get(`+91${im}`) });
+    jars.investor = absorb({}, v);
   });
   afterAll(async () => {
     await app.close();
@@ -245,7 +294,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(172); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout
+    expect(routes).toHaveLength(206); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout + 34 IRM Phase 1
   });
 
   const results: string[] = [];

@@ -10,7 +10,7 @@ import { SettingsService } from '../settings/settings.service';
 import { RequestMeta } from './auth-context';
 import { OtpDeliveryError, OtpDeliveryService, OtpDestination, maskEmail } from './otp-delivery';
 
-export type OtpPurpose = 'GP_LOGIN' | 'GP_REGISTRATION';
+export type OtpPurpose = 'GP_LOGIN' | 'GP_REGISTRATION' | 'INVESTOR_LOGIN' | 'INVESTOR_STEP_UP';
 
 /** Keyed hash of an email destination (registration challenges are bound to it; the address itself is not stored). */
 export function emailTargetHash(key: string, email: string): string {

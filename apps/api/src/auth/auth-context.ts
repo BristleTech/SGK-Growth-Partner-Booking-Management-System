@@ -14,7 +14,15 @@ export interface PartnerContext {
   partnerId: string;
 }
 
-export type AuthContext = StaffContext | PartnerContext;
+/** An investor (IRM, Layer 3): signs in with mobile + a code to their verified email; one account per PAN. */
+export interface InvestorContext {
+  actorType: 'INVESTOR';
+  sessionId: string;
+  investorId: string;
+}
+
+export type AuthContext = StaffContext | PartnerContext | InvestorContext;
+export type SessionSubject = 'STAFF' | 'GROWTH_PARTNER' | 'INVESTOR';
 
 export interface RequestMeta {
   ip: string | null;

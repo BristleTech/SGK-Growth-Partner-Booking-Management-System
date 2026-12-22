@@ -5,7 +5,7 @@ import { randomToken, sha256 } from '../common/crypto';
 import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { SettingsService } from '../settings/settings.service';
-import { AuthContext, RequestMeta } from './auth-context';
+import { AuthContext, RequestMeta, SessionSubject } from './auth-context';
 import { ACCESS_TOKEN_SECONDS, signToken, verifyToken } from './tokens';
 
 export interface IssuedSession {
@@ -18,7 +18,9 @@ export interface IssuedSession {
   sessionMaxAgeMs: number;
 }
 
-/** Sessions (Schema V1.2 §14.4): partner 7 days (GP PRM decision 1, was 30), staff 12 hours with 30-minute inactivity limit (P2-2). */
+/** Sessions (Schema V1.2 §14.4): partner and investor 7 days (GP PRM decision 1, was 30), staff 12 hours with 30-minute inactivity limit (P2-2). */
+export const INVESTOR_SESSION_DAYS = 7;
+
 @Injectable()
 export class SessionService {
   constructor(
@@ -27,9 +29,10 @@ export class SessionService {
     private readonly settings: SettingsService,
   ) {}
 
-  async create(subjectType: 'STAFF' | 'GROWTH_PARTNER', subjectId: string, meta: RequestMeta, client?: PoolClient): Promise<IssuedSession> {
+  async create(subjectType: SessionSubject, subjectId: string, meta: RequestMeta, client?: PoolClient): Promise<IssuedSession> {
     const s = await this.settings.auth();
-    const lifetimeMs = subjectType === 'STAFF' ? s.staffSessionHours * 3600_000 : s.gpSessionDays * 86_400_000;
+    // IRM: an investor stays signed in on one phone for 7 days (L02 "You stay signed in on this phone for 7 days").
+    const lifetimeMs = subjectType === 'STAFF' ? s.staffSessionHours * 3600_000 : subjectType === 'INVESTOR' ? INVESTOR_SESSION_DAYS * 86_400_000 : s.gpSessionDays * 86_400_000;
     const refresh = randomToken();
     const { rows } = await (client ?? this.pool).query<{ id: string; expires_at: Date }>(
       `INSERT INTO identity.sessions (subject_type, subject_id, refresh_token_hash, expires_at, ip_address, user_agent)
@@ -89,6 +92,15 @@ export class SessionService {
       await this.touch(row.id);
       return { actorType: 'STAFF', sessionId: row.id, staffId: u.id, role: u.role, subAdminAccess: u.sub_admin_access, permissions: u.permissions };
     }
+    if (row.subject_type === 'INVESTOR') {
+      const inv = await this.pool.query('SELECT status FROM irm.investors WHERE id = $1', [row.subject_id]);
+      if (inv.rows[0]?.status !== 'ACTIVE') {
+        await this.revoke(row.id, 'ACCOUNT_INACTIVE');
+        throw new ApiError('SESSION_REVOKED');
+      }
+      await this.touch(row.id);
+      return { actorType: 'INVESTOR', sessionId: row.id, investorId: row.subject_id };
+    }
     const gp = await this.pool.query('SELECT id, status FROM partner.growth_partners WHERE id = $1', [row.subject_id]);
     if (!gp.rows[0] || gp.rows[0].status === 'DEACTIVATED') {
       await this.revoke(row.id, 'ACCOUNT_INACTIVE');
@@ -125,7 +137,7 @@ export class SessionService {
     );
   }
 
-  async revokeAllForSubject(subjectType: 'STAFF' | 'GROWTH_PARTNER', subjectId: string, reason: string, client?: PoolClient): Promise<void> {
+  async revokeAllForSubject(subjectType: SessionSubject, subjectId: string, reason: string, client?: PoolClient): Promise<void> {
     await (client ?? this.pool).query(
       `UPDATE identity.sessions SET revoked_at = now(), revoke_reason = $3
         WHERE subject_type = $1 AND subject_id = $2 AND revoked_at IS NULL`,
