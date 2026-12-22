@@ -18,11 +18,11 @@ interface StaffRow {
   id: string; fullName: string; email: string; mobile: string | null; role: string; subAdminAccess: boolean; isActive: boolean;
   secondFactorRequired: boolean; secondFactorEnrolled: boolean; lastLoginAt: string | null; prmPermissions: string[];
 }
-const MANAGED = ['SUB_ADMIN', 'MD', 'CEO', 'BDM', 'RECEPTION', 'INTERNAL', 'LEGAL', 'ACCOUNTS'] as const;
+const MANAGED = ['SUB_ADMIN', 'MD', 'CEO', 'BDM', 'RECEPTION', 'INTERNAL', 'LEGAL', 'ACCOUNTS', 'PROJECT_MANAGER'] as const;
 const LEADERS = ['MD', 'CEO', 'BDM'];
-const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', SUB_ADMIN: 'Sub Admin', MD: 'MD', CEO: 'CEO', BDM: 'BDM', RECEPTION: 'Reception', INTERNAL: 'Internal team (PRM)', LEGAL: 'Legal (PRM)', ACCOUNTS: 'Accounts (PRM)' };
+const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', SUB_ADMIN: 'Sub Admin', MD: 'MD', CEO: 'CEO', BDM: 'BDM', RECEPTION: 'Reception', INTERNAL: 'Internal team (PRM)', LEGAL: 'Legal (PRM)', ACCOUNTS: 'Accounts (PRM)', PROJECT_MANAGER: 'Project Manager (IRM)' };
 const blank = { fullName: '', email: '', mobile: '', role: 'MD', subAdminAccess: false, password: '', prmPermissions: [] as string[] };
-const needsMobile = (role: string, access: boolean) => role === 'SUB_ADMIN' || (access && LEADERS.includes(role));
+const needsMobile = (role: string, access: boolean) => role === 'SUB_ADMIN' || role === 'PROJECT_MANAGER' || (access && LEADERS.includes(role));
 const roleText = (s: { role: string; subAdminAccess: boolean }) => `${ROLE_LABEL[s.role] ?? s.role}${s.subAdminAccess ? ' + Sub Admin' : ''}`;
 
 function SubAdminTick({ id, role, checked, onChange }: { id: string; role: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -67,6 +67,7 @@ function PrmActions({ id, role, value, onChange, error }: { id: string; role: st
 
 function RoleHelp({ role }: { role: string }) {
   if (PRM_ROLES.includes(role)) return <span className="help">For GP PRM (Projects) only: no cabin booking screens. They set up an authenticator app on their first sign-in.</span>;
+  if (role === 'PROJECT_MANAGER') return <span className="help">Posts site photos and videos from their phone for the projects you assign (Investors (IRM) › Projects board › project › Project managers). They sign in with their mobile number and authenticator app code (the password is needed only for their first login).</span>;
   if (role !== 'SUB_ADMIN') return null;
   return <span className="help">Sub Admin can do everything Admin does except manage staff, change settings and see the audit log. They log in with their mobile number and authenticator app code (the password is needed only for their first login).</span>;
 }

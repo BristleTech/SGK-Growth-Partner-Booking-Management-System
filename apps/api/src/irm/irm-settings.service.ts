@@ -14,6 +14,17 @@ const NUMBERS: Record<string, [keyof IrmSettings, number, number]> = {
   irm_at_risk_days: ['atRiskDays', 1, 365],
   irm_bank_hold_days: ['bankHoldDays', 0, 60],
   irm_default_tds_percent: ['tdsPercent', 0, 40],
+  irm_proof_max_accuracy_m: ['proofMaxAccuracyM', 5, 200],
+  irm_proof_max_age_hours: ['proofMaxAgeHours', 1, 168],
+  irm_proof_clock_gap_minutes: ['proofClockGapMinutes', 1, 120],
+  irm_proof_max_video_seconds: ['proofMaxVideoSeconds', 10, 300],
+  irm_proof_max_photos: ['proofMaxPhotos', 1, 30],
+  irm_proof_max_videos: ['proofMaxVideos', 1, 10],
+  irm_stage_remind_before_due_days: ['stageRemindBeforeDueDays', 1, 30],
+  irm_stage_remind_before_end_days: ['stageRemindBeforeEndDays', 1, 30],
+  irm_overdue_repeat_days: ['overdueRepeatDays', 1, 30],
+  irm_return_remind_before_due_days: ['returnRemindBeforeDueDays', 1, 30],
+  irm_chunk_keep_hours: ['chunkKeepHours', 12, 168],
 };
 
 /** IRM settings page (irm.settings, Admin only). */
@@ -40,6 +51,11 @@ export class IrmSettingsService {
       else updates.push(['irm_desk_phone', v]);
     }
     if (body.deskHours !== undefined) updates.push(['irm_desk_hours', String(body.deskHours ?? '').trim().slice(0, 80)]);
+    if (body.materialList !== undefined) {
+      const list = Array.isArray(body.materialList) ? [...new Set(body.materialList.map((x) => String(x ?? '').trim()).filter(Boolean))] : null;
+      if (!list || !list.length || list.length > 80 || list.some((x) => x.length > 80)) fields.materialList = 'List 1 to 80 materials, one per line (80 characters each at most)';
+      else updates.push(['irm_material_list', list]);
+    }
     if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
     return inTx(this.pool, async (c) => {
       const before = await irmSettings(c);

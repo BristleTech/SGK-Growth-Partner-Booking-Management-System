@@ -49,10 +49,15 @@ export class IrmMoneyService {
     const status = typeof q.status === 'string' ? q.status : '';
     const project = typeof q.projectId === 'string' && UUID_RE.test(q.projectId) ? q.projectId : '';
     const search = typeof q.q === 'string' ? q.q.trim().toLowerCase() : '';
+    // The last reminder each investor got for each phase (jobs and "Remind now", Phase 4).
+    const reminded = new Map((await this.pool.query(
+      `SELECT holding_id, row_ref, max(sent_on) AS last FROM irm.reminders_sent WHERE row_ref LIKE 'stage:%' GROUP BY holding_id, row_ref`)).rows
+      .map((r) => [`${r.holding_id}:${r.row_ref}`, ymd(r.last)]));
     const rows = books.flatMap((b) => b.stages.map((s) => ({
       holdingId: b.holdingId, investorId: b.investorId, investorName: b.investorName, dealId: b.dealId, dealCode: b.dealCode, projectId: b.projectId, projectName: b.projectName,
       gpName: b.gpName, stageNo: s.stageNo, part: s.part, received: s.received, balance: s.balance, dueDate: s.dueDate, endDate: s.endDate, extended: s.extended,
       status: s.status, statusLabel: STAGE_LABEL[s.status], daysOverdue: s.daysOverdue, payments: s.payments,
+      lastRemindedOn: reminded.get(`${b.holdingId}:stage:${s.stageNo}`) ?? null,
     })));
     const open: StageStatus[] = ['DUE', 'PART_PAID', 'OVERDUE', 'DEFAULTED'];
     const filtered = rows.filter((r) => (status === 'OPEN' ? open.includes(r.status) : !status || r.status === status)
@@ -189,6 +194,40 @@ export class IrmMoneyService {
   static paymentsSql = `SELECT m.id, m.kind, m.stage_no, m.amount, m.paid_on, m.mode, m.reference, m.receipt_file_id, m.status, m.note, m.reverses_id, m.co_investor_id, m.created_at
                           FROM prm.money_events m WHERE m.deal_id = $1 AND (m.co_investor_id = $2 OR m.co_investor_id IS NULL)
                            AND m.kind IN ('STAGE_PAYMENT', 'REVERSAL') ORDER BY m.paid_on, m.created_at`;
+
+  /**
+   * "Remind now" (A05 Collections, Phase 4): the same reminder the 09:00 job sends, at once, to the investor with a copy
+   * to the Growth Partner (no amount in the copy). Once a day per investor and phase.
+   */
+  async remindNow(actor: StaffContext, body: Record<string, unknown>, meta: RequestMeta) {
+    const holdingId = typeof body.holdingId === 'string' && UUID_RE.test(body.holdingId) ? body.holdingId : null;
+    const stageNo = Number(body.stageNo);
+    if (!holdingId || !Number.isInteger(stageNo)) throw new ApiError('NOT_FOUND');
+    const today = todayIst();
+    const b = (await loadBooks(this.pool, { holdingIds: [holdingId] }, today))[0];
+    const s = b?.stages.find((x) => x.stageNo === stageNo);
+    if (!b || !s) throw new ApiError('NOT_FOUND');
+    if (!['DUE', 'PART_PAID', 'OVERDUE'].includes(s.status)) throw new ApiError('INVALID_STATE_TRANSITION', {}, 'Only a due, part-paid or overdue phase can be reminded.');
+    return inTx(this.pool, async (c) => {
+      const ins = await c.query(
+        `INSERT INTO irm.reminders_sent (holding_id, row_ref, reminder_key, sent_on) VALUES ($1, $2, 'MANUAL', $3) ON CONFLICT DO NOTHING RETURNING holding_id`,
+        [holdingId, `stage:${stageNo}`, today]);
+      if (!ins.rowCount) throw new ApiError('INVALID_STATE_TRANSITION', {}, 'A reminder for this phase was already sent today.');
+      const late = s.status === 'OVERDUE';
+      const first = b.investorName.split(' ')[0];
+      const headline = late ? `Phase ${stageNo} payment is overdue` : `Phase ${stageNo} payment is due`;
+      await this.staffAudit(c, actor, meta, 'IRM_STAGE_REMINDER', 'irm_investor', b.investorId, {
+        after: { holdingId, stageNo, key: 'MANUAL' },
+        metadata: { dealId: b.dealId, investorNotice: { headline, message: `${first}, ${inr(s.balance)} for ${b.projectName} phase ${stageNo} ${late ? `was due by ${dayText(s.endDate)}` : `is due; the last date is ${dayText(s.endDate)}`}. Please pay or call the SGK investor desk.` } },
+      });
+      await this.staffAudit(c, actor, meta, 'IRM_STAGE_REMINDER_GP', 'irm_holding', holdingId, {
+        after: { stageNo, key: 'MANUAL' },
+        metadata: { irmNotice: { headline, message: `${b.investorName}'s phase ${stageNo} payment for ${b.projectName} ${late ? 'is overdue' : 'is due'}. SGK sent a reminder.`, partners: true, partnerDealIds: [b.dealId] } },
+      });
+      return { ok: true, remindedOn: today };
+    });
+  }
+
 }
 
 export { staffActor };

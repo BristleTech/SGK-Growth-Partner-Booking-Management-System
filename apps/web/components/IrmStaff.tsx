@@ -4,15 +4,22 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ApiCallError } from '../lib/api';
 
-/** The second row under the main menu on every Investors (IRM) screen: Collections · Payouts · Investors · Bank checks · IRM settings. */
+/**
+ * The second row under the main menu on every Investors (IRM) screen (design order): Projects board · Updates to publish ·
+ * Approvals · Collections · Payouts · Investors · Bank checks · Requests · IRM settings. Later phases add their tabs here.
+ */
 export function IrmTabs({ permissions }: { permissions: string[] }) {
   const path = usePathname() ?? '';
   const items: Array<[string, string, boolean]> = [
-    ['/admin/irm', 'Collections', path === '/admin/irm'],
+    ['/admin/irm', 'Projects board', path === '/admin/irm' || path.startsWith('/admin/irm/projects')],
+    ['/admin/irm/updates', 'Updates to publish', path.startsWith('/admin/irm/updates')],
+    ['/admin/irm/approvals', 'Approvals', path.startsWith('/admin/irm/approvals')],
+    ['/admin/irm/collections', 'Collections', path.startsWith('/admin/irm/collections')],
     ['/admin/irm/payouts', 'Payouts', path.startsWith('/admin/irm/payouts')],
     ['/admin/irm/investors', 'Investors', path.startsWith('/admin/irm/investors')],
   ];
   if (permissions.includes('irm.bank.verify')) items.push(['/admin/irm/bank', 'Bank checks', path.startsWith('/admin/irm/bank')]);
+  items.push(['/admin/irm/requests', 'Requests', path.startsWith('/admin/irm/requests')]);
   items.push(['/admin/irm/settings', 'IRM settings', path.startsWith('/admin/irm/settings')]);
   return (
     <nav className="subnav" aria-label="Investors (IRM)">

@@ -67,13 +67,18 @@ export class IrmInvestorsService {
     const i = (await this.pool.query('SELECT * FROM irm.investors WHERE id = $1', [investorId])).rows[0];
     if (!i) throw new ApiError('NOT_FOUND');
     const today = todayIst();
-    const [books, bank, sessions, pendingChange, history] = await Promise.all([
+    const [books, bank, sessions, pendingChange, history, nominees] = await Promise.all([
       loadBooks(this.pool, { investorId }, today),
       this.bank.mine(investorId),
       this.pool.query(`SELECT created_at, last_used_at, revoked_at, user_agent FROM identity.sessions WHERE subject_type = 'INVESTOR' AND subject_id = $1 ORDER BY created_at DESC LIMIT 5`, [investorId]),
       this.pool.query('SELECT id, new_mobile, new_email, reason, requested_at FROM irm.contact_changes WHERE investor_id = $1 AND applied_at IS NULL ORDER BY requested_at DESC LIMIT 1', [investorId]),
       this.pool.query(`SELECT a.action, a.occurred_at, s.full_name FROM platform.audit_events a LEFT JOIN identity.staff_users s ON s.id = a.actor_id
                         WHERE a.entity_type = 'irm_investor' AND a.entity_id = $1 AND a.category = 'BUSINESS' ORDER BY a.occurred_at DESC LIMIT 30`, [investorId]),
+      // Phase 5: the nominee named on each GPI (from the co-investor row in PRM), for the A07 nominee section.
+      this.pool.query(`SELECT h.id AS holding_id, d.deal_code, pr.name AS project_name, c.nominee_name, c.nominee_relation, c.nominee_mobile_e164
+                         FROM irm.holdings h JOIN prm.deals d ON d.id = h.deal_id JOIN prm.gpi_details g ON g.deal_id = h.deal_id JOIN prm.projects pr ON pr.id = g.project_id
+                         LEFT JOIN prm.co_investors c ON c.id = h.co_investor_id
+                        WHERE h.investor_id = $1 ORDER BY h.started_at`, [investorId]),
     ]);
     const perms = actor.permissions;
     return {
@@ -94,6 +99,10 @@ export class IrmInvestorsService {
       },
       signIns: sessions.rows.map((s) => ({ at: iso(s.created_at), lastUsedAt: iso(s.last_used_at), endedAt: iso(s.revoked_at), device: s.user_agent ? String(s.user_agent).slice(0, 80) : null })),
       pendingContactChange: pendingChange.rows[0] ? { id: pendingChange.rows[0].id, mobile: pendingChange.rows[0].new_mobile, email: pendingChange.rows[0].new_email, reason: pendingChange.rows[0].reason, requestedAt: iso(pendingChange.rows[0].requested_at) } : null,
+      nominees: nominees.rows.map((n) => ({
+        holdingId: n.holding_id, dealCode: n.deal_code, projectName: n.project_name,
+        name: n.nominee_name ?? null, relation: n.nominee_relation ?? null, mobile: n.nominee_mobile_e164 ?? null,
+      })),
       activity: history.rows.map((h) => ({ action: h.action, at: iso(h.occurred_at), by: h.full_name ?? null })),
       can: {
         manage: perms.includes('irm.investor.manage'), recordPayment: perms.includes('irm.payment.record'), recordPayout: perms.includes('irm.payout.record'),

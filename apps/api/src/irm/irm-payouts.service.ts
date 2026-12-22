@@ -9,6 +9,7 @@ import { MODES } from '../prm/prm-closing.service';
 import { inTx } from '../prm/prm-gpl.service';
 import { irmSettings, loadBooks } from './irm-book';
 import { IrmFilesService, Upload } from './irm-files.service';
+import { StatementData, advicePdf, fyOf, fyRange, statementPdf } from './irm-pdf';
 import { RETURN_LABEL, ReturnStatus, dayText, inr, round2, tdsMath, todayIst, ymd } from './irm-status';
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
@@ -167,4 +168,45 @@ export class IrmPayoutsService {
       receiptFileId: p.receipt_file_id ?? null, reversed: p.reversed,
     };
   }
+
+  /** The payout advice as a PDF (Phase 4). */
+  async advicePdf(payoutId: string, investorId: string | null): Promise<{ body: Buffer; name: string }> {
+    const a = await this.advice(payoutId, investorId);
+    return { body: await advicePdf(a), name: `SGK payout advice ${a.paidOn}.pdf` };
+  }
+
+  /** Financial years with any payment or payout for this investor, newest first (I07 Documents). */
+  async statementYears(investorId: string): Promise<string[]> {
+    const books = await loadBooks(this.pool, { investorId }, todayIst());
+    const days = books.flatMap((b) => [...b.stages.flatMap((s) => s.payments.map((p) => p.paidOn)), ...b.returns.flatMap((r) => r.payouts.map((p) => p.paidOn))]);
+    return [...new Set(days.map(fyOf))].sort().reverse();
+  }
+
+  /** What one financial year's statement holds: payments made and payouts received (gross, TDS, net) per investment. */
+  async statementData(investorId: string, fy: string): Promise<StatementData> {
+    const range = fyRange(fy);
+    if (!range) throw new ApiError('NOT_FOUND');
+    const inv = (await this.pool.query('SELECT full_name, pan_number FROM irm.investors WHERE id = $1', [investorId])).rows[0];
+    if (!inv) throw new ApiError('NOT_FOUND');
+    const today = todayIst();
+    const books = await loadBooks(this.pool, { investorId }, today);
+    const inFy = (d: string) => d >= range.from && d <= range.to;
+    const label = (r: { rowType: string; yearNo: number }) => (r.rowType === 'RETURN' ? `Year ${r.yearNo} return` : r.rowType === 'PRINCIPAL' ? 'Principal' : 'Refund');
+    return {
+      fy, ...range, investorName: inv.full_name, panMasked: `${String(inv.pan_number).slice(0, 2)}XXXXX${String(inv.pan_number).slice(-3)}`, madeOn: today,
+      holdings: books.map((b) => ({
+        projectName: b.projectName, dealCode: b.dealCode, sharePercent: b.sharePercent, committed: b.committed,
+        payments: b.stages.flatMap((s) => s.payments.filter((p) => inFy(p.paidOn)).map((p) => ({ on: p.paidOn, label: `Stage ${s.stageNo} payment`, amount: p.amount })))
+          .sort((x, y) => x.on.localeCompare(y.on)),
+        payouts: b.returns.flatMap((r) => r.payouts.filter((p) => inFy(p.paidOn)).map((p) => ({ on: p.paidOn, label: label(r), gross: p.gross, tds: p.tds, net: p.net, utr: p.utr })))
+          .sort((x, y) => x.on.localeCompare(y.on)),
+      })).filter((h) => h.payments.length || h.payouts.length),
+    };
+  }
+
+  async statementPdf(investorId: string, fy: string): Promise<{ body: Buffer; name: string }> {
+    const d = await this.statementData(investorId, fy);
+    return { body: await statementPdf(d), name: `SGK statement FY ${fy}.pdf` };
+  }
+
 }

@@ -14,7 +14,14 @@ export async function stageReceivedByDeal(db: Db, dealId: string): Promise<Map<n
   return new Map(rows.map((r) => [Number(r.stage_no), Number(r.s)]));
 }
 
-export interface IrmSettings { graceDays: number; dueSoonDays: number; atRiskDays: number; bankHoldDays: number; tdsPercent: number; bankProofMaxBytes: number; deskPhone: string; deskHours: string }
+export interface IrmSettings {
+  graceDays: number; dueSoonDays: number; atRiskDays: number; bankHoldDays: number; tdsPercent: number; bankProofMaxBytes: number; deskPhone: string; deskHours: string;
+  /** Site proof rules (IRM Phase 3, BR-PROOF-01..03). */
+  proofMaxAccuracyM: number; proofMaxAgeHours: number; proofClockGapMinutes: number; proofMaxVideoSeconds: number; proofMaxPhotos: number; proofMaxVideos: number;
+  /** Reminder schedule (Phase 4 jobs, BR-PAY-04 / BR-RET-06) and the material list (A10). */
+  stageRemindBeforeDueDays: number; stageRemindBeforeEndDays: number; overdueRepeatDays: number; returnRemindBeforeDueDays: number; chunkKeepHours: number;
+  materialList: string[];
+}
 
 export async function irmSettings(db: Db): Promise<IrmSettings> {
   const { rows } = await db.query<{ key: string; value: unknown }>(`SELECT key, value FROM platform.system_settings WHERE key LIKE 'irm\\_%'`);
@@ -23,6 +30,13 @@ export async function irmSettings(db: Db): Promise<IrmSettings> {
     graceDays: Number(v.irm_return_grace_days ?? 7), dueSoonDays: Number(v.irm_due_soon_days ?? 30), atRiskDays: Number(v.irm_at_risk_days ?? 30),
     bankHoldDays: Number(v.irm_bank_hold_days ?? 7), tdsPercent: Number(v.irm_default_tds_percent ?? 10), bankProofMaxBytes: Number(v.irm_bank_proof_max_bytes ?? 5_242_880),
     deskPhone: String(v.irm_desk_phone ?? ''), deskHours: String(v.irm_desk_hours ?? ''),
+    proofMaxAccuracyM: Number(v.irm_proof_max_accuracy_m ?? 50), proofMaxAgeHours: Number(v.irm_proof_max_age_hours ?? 24),
+    proofClockGapMinutes: Number(v.irm_proof_clock_gap_minutes ?? 10), proofMaxVideoSeconds: Number(v.irm_proof_max_video_seconds ?? 90),
+    proofMaxPhotos: Number(v.irm_proof_max_photos ?? 10), proofMaxVideos: Number(v.irm_proof_max_videos ?? 3),
+    stageRemindBeforeDueDays: Number(v.irm_stage_remind_before_due_days ?? 7), stageRemindBeforeEndDays: Number(v.irm_stage_remind_before_end_days ?? 3),
+    overdueRepeatDays: Number(v.irm_overdue_repeat_days ?? 7), returnRemindBeforeDueDays: Number(v.irm_return_remind_before_due_days ?? 7),
+    chunkKeepHours: Number(v.irm_chunk_keep_hours ?? 48),
+    materialList: Array.isArray(v.irm_material_list) ? (v.irm_material_list as unknown[]).map(String) : [],
   };
 }
 

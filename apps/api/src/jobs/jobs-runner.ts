@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { Job, Queue, Worker } from 'bullmq';
 import { JobsService } from './jobs.service';
+import { IrmJobsService } from './irm-jobs.service';
 import { NotificationDispatcher } from '../notifications/notification-dispatcher';
 import { JOBS, QUEUE_NAME, redisConnection } from './queue';
 import { Pool } from 'pg';
@@ -10,7 +11,7 @@ import { reconcile, recordRun } from './job-runs';
 /**
  * Phase 11: with `pool`, every run is recorded in platform.job_runs (System health); the jobs themselves are unchanged.
  */
-export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts: { schedule?: boolean } = {}, notifications?: NotificationDispatcher, pool?: Pool) {
+export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts: { schedule?: boolean } = {}, notifications?: NotificationDispatcher, pool?: Pool, irm?: IrmJobsService) {
   const connection = redisConnection(redisUrl);
   const queue = new Queue(QUEUE_NAME, { connection });
   const logger = new Logger('Worker');
@@ -29,6 +30,7 @@ export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts:
         if (job.name === JOBS.notificationDispatch.name) return notifications ? notifications.run() : 0;
         if (job.name === JOBS.reconciliation.name) return pool ? reconcile(pool, new Date()) : { rows: 0, findings: [] };
         if (job.name === JOBS.prmReminders.name) return jobs.prmReminders();
+        if (job.name === JOBS.irmJobs.name) return irm ? irm.run() : {};
         throw new Error(`Unknown job ${job.name}`);
       };
       if (!pool) return run();

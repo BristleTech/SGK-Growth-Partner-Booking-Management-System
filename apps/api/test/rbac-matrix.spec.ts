@@ -196,6 +196,29 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['GET', '/api/v1/investor/home', '/api/v1/investor/home', INVESTOR],
   ['GET', '/api/v1/investor/projects', '/api/v1/investor/projects', INVESTOR],
   ['GET', '/api/v1/investor/projects/:dealId', `/api/v1/investor/projects/${U}`, INVESTOR],
+  ['GET', '/api/v1/investor/projects/:dealId/progress', `/api/v1/investor/projects/${U}/progress`, INVESTOR], // IRM Phase 2
+  ['GET', '/api/v1/investor/projects/:dealId/approvals', `/api/v1/investor/projects/${U}/approvals`, INVESTOR],
+  ['GET', '/api/v1/investor/approvals/:id/letter', `/api/v1/investor/approvals/${U}/letter`, INVESTOR],
+  ['GET', '/api/v1/investor/updates/:id', `/api/v1/investor/updates/${U}`, INVESTOR], // IRM Phase 3
+  ['GET', '/api/v1/investor/media/:id/url', `/api/v1/investor/media/${U}/url`, INVESTOR],
+  ['GET', '/api/v1/investor/projects/:dealId/materials', `/api/v1/investor/projects/${U}/materials`, INVESTOR], // IRM Phase 4
+  ['GET', '/api/v1/investor/quality-records/:id/report', `/api/v1/investor/quality-records/${U}/report`, INVESTOR],
+  ['GET', '/api/v1/investor/payouts/:id/pdf', `/api/v1/investor/payouts/${U}/pdf`, INVESTOR],
+  ['GET', '/api/v1/investor/requests', '/api/v1/investor/requests', INVESTOR], // IRM Phase 5
+  ['GET', '/api/v1/investor/requests/:id', `/api/v1/investor/requests/${U}`, INVESTOR],
+  ['POST', '/api/v1/investor/requests', '/api/v1/investor/requests', INVESTOR],
+  ['POST', '/api/v1/investor/requests/:id/messages', `/api/v1/investor/requests/${U}/messages`, INVESTOR],
+  ['GET', '/api/v1/irm/admin/requests', '/api/v1/irm/admin/requests', IRM_VIEW],
+  ['GET', '/api/v1/irm/admin/requests/:id', `/api/v1/irm/admin/requests/${U}`, IRM_VIEW],
+  ['POST', '/api/v1/irm/admin/requests/:id/messages', `/api/v1/irm/admin/requests/${U}/messages`, ADMIN],
+  ['POST', '/api/v1/irm/admin/requests/:id/decision', `/api/v1/irm/admin/requests/${U}/decision`, ADMIN],
+  ['GET', '/api/v1/irm/admin/requests/:id/files/:which', `/api/v1/irm/admin/requests/${U}/files/certificate`, ADMIN],
+  ['POST', '/api/v1/irm/admin/investors/:id/nominee-claim', `/api/v1/irm/admin/investors/${U}/nominee-claim`, ADMIN],
+  ['GET', '/api/v1/prm/deals/:id/irm/progress', `/api/v1/prm/deals/${U}/irm/progress`, GP_ACTIVE],
+  ['GET', '/api/v1/prm/deals/:id/irm/investor-payments', `/api/v1/prm/deals/${U}/irm/investor-payments`, GP_ACTIVE],
+  ['GET', '/api/v1/prm/deals/:id/irm/media/:mediaId/url', `/api/v1/prm/deals/${U}/irm/media/${U}/url`, GP_ACTIVE],
+  ['GET', '/api/v1/investor/statements', '/api/v1/investor/statements', INVESTOR],
+  ['GET', '/api/v1/investor/statements/:fy', '/api/v1/investor/statements/2026-27', INVESTOR],
   ['GET', '/api/v1/investor/money', '/api/v1/investor/money', INVESTOR],
   ['GET', '/api/v1/investor/files/:id/url', `/api/v1/investor/files/${U}/url`, INVESTOR],
   ['GET', '/api/v1/investor/payments/:id/receipt', `/api/v1/investor/payments/${U}/receipt`, INVESTOR],
@@ -222,6 +245,64 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['GET', '/api/v1/irm/admin/bank', '/api/v1/irm/admin/bank', ADMIN],
   ['GET', '/api/v1/irm/admin/bank/:investorId/full', `/api/v1/irm/admin/bank/${U}/full`, ADMIN],
   ['POST', '/api/v1/irm/admin/bank/:investorId/decision', `/api/v1/irm/admin/bank/${U}/decision`, ADMIN],
+  ['GET', '/api/v1/irm/admin/projects', '/api/v1/irm/admin/projects', IRM_VIEW], // IRM Phase 2: pipeline and approvals
+  ['GET', '/api/v1/irm/admin/templates', '/api/v1/irm/admin/templates', IRM_VIEW],
+  ['GET', '/api/v1/irm/admin/templates/:id', `/api/v1/irm/admin/templates/${U}`, IRM_VIEW],
+  ['POST', '/api/v1/irm/admin/templates', '/api/v1/irm/admin/templates', ADMIN],
+  ['PUT', '/api/v1/irm/admin/templates/:id', `/api/v1/irm/admin/templates/${U}`, ADMIN],
+  ['POST', '/api/v1/irm/admin/projects/:projectId/setup', `/api/v1/irm/admin/projects/${U}/setup`, ADMIN],
+  ['GET', '/api/v1/irm/admin/projects/:projectId', `/api/v1/irm/admin/projects/${U}`, IRM_VIEW],
+  ['PUT', '/api/v1/irm/admin/projects/:projectId/settings', `/api/v1/irm/admin/projects/${U}/settings`, ADMIN],
+  ['POST', '/api/v1/irm/admin/projects/:projectId/save-template', `/api/v1/irm/admin/projects/${U}/save-template`, ADMIN],
+  ['POST', '/api/v1/irm/admin/projects/:projectId/phases', `/api/v1/irm/admin/projects/${U}/phases`, ADMIN],
+  ['PATCH', '/api/v1/irm/admin/phases/:id', `/api/v1/irm/admin/phases/${U}`, ADMIN],
+  ['DELETE', '/api/v1/irm/admin/phases/:id', `/api/v1/irm/admin/phases/${U}`, ADMIN],
+  ['POST', '/api/v1/irm/admin/phases/:id/milestones', `/api/v1/irm/admin/phases/${U}/milestones`, ADMIN],
+  ['PATCH', '/api/v1/irm/admin/milestones/:id', `/api/v1/irm/admin/milestones/${U}`, ADMIN],
+  ['DELETE', '/api/v1/irm/admin/milestones/:id', `/api/v1/irm/admin/milestones/${U}`, ADMIN],
+  ['POST', '/api/v1/irm/admin/milestones/:id/status', `/api/v1/irm/admin/milestones/${U}/status`, ADMIN],
+  ['POST', '/api/v1/irm/admin/milestones/:id/date-requests', `/api/v1/irm/admin/milestones/${U}/date-requests`, ADMIN],
+  ['POST', '/api/v1/irm/admin/date-requests/:id/decision', `/api/v1/irm/admin/date-requests/${U}/decision`, ADMIN],
+  ['GET', '/api/v1/irm/admin/approvals', '/api/v1/irm/admin/approvals', IRM_VIEW],
+  ['POST', '/api/v1/irm/admin/projects/:projectId/approvals', `/api/v1/irm/admin/projects/${U}/approvals`, ADMIN],
+  ['PATCH', '/api/v1/irm/admin/approvals/:id', `/api/v1/irm/admin/approvals/${U}`, ADMIN],
+  ['DELETE', '/api/v1/irm/admin/approvals/:id', `/api/v1/irm/admin/approvals/${U}`, ADMIN],
+  ['POST', '/api/v1/irm/admin/approvals/:id/letter', `/api/v1/irm/admin/approvals/${U}/letter`, ADMIN],
+  ['GET', '/api/v1/irm/admin/approvals/:id/letter', `/api/v1/irm/admin/approvals/${U}/letter`, IRM_VIEW],
+  ['GET', '/api/v1/irm/pm/sites', '/api/v1/irm/pm/sites', ADMIN], // IRM Phase 3: PM and site proof
+  ['GET', '/api/v1/irm/pm/projects/:projectId', `/api/v1/irm/pm/projects/${U}`, ADMIN],
+  ['GET', '/api/v1/irm/admin/project-managers', '/api/v1/irm/admin/project-managers', ADMIN],
+  ['POST', '/api/v1/irm/admin/projects/:projectId/managers', `/api/v1/irm/admin/projects/${U}/managers`, ADMIN],
+  ['DELETE', '/api/v1/irm/admin/projects/:projectId/managers/:staffId', `/api/v1/irm/admin/projects/${U}/managers/${U}`, ADMIN],
+  ['POST', '/api/v1/irm/admin/updates', '/api/v1/irm/admin/updates', ADMIN],
+  ['GET', '/api/v1/irm/admin/updates', '/api/v1/irm/admin/updates', IRM_VIEW],
+  ['GET', '/api/v1/irm/admin/updates/:id', `/api/v1/irm/admin/updates/${U}`, IRM_VIEW],
+  ['PATCH', '/api/v1/irm/admin/updates/:id', `/api/v1/irm/admin/updates/${U}`, ADMIN],
+  ['POST', '/api/v1/irm/admin/updates/:id/media', `/api/v1/irm/admin/updates/${U}/media`, ADMIN],
+  ['PUT', '/api/v1/irm/admin/media/:id/chunks/:n', `/api/v1/irm/admin/media/${U}/chunks/0`, ADMIN],
+  ['GET', '/api/v1/irm/admin/media/:id/upload', `/api/v1/irm/admin/media/${U}/upload`, ADMIN],
+  ['POST', '/api/v1/irm/admin/media/:id/complete', `/api/v1/irm/admin/media/${U}/complete`, ADMIN],
+  ['DELETE', '/api/v1/irm/admin/media/:id', `/api/v1/irm/admin/media/${U}`, ADMIN],
+  ['GET', '/api/v1/irm/admin/media/:id/url', `/api/v1/irm/admin/media/${U}/url`, IRM_VIEW],
+  ['POST', '/api/v1/irm/admin/updates/:id/submit', `/api/v1/irm/admin/updates/${U}/submit`, ADMIN],
+  ['POST', '/api/v1/irm/admin/updates/:id/exception-request', `/api/v1/irm/admin/updates/${U}/exception-request`, ADMIN],
+  ['POST', '/api/v1/irm/admin/updates/:id/exception', `/api/v1/irm/admin/updates/${U}/exception`, ADMIN],
+  ['POST', '/api/v1/irm/admin/updates/:id/publish', `/api/v1/irm/admin/updates/${U}/publish`, ADMIN],
+  ['POST', '/api/v1/irm/admin/updates/:id/send-back', `/api/v1/irm/admin/updates/${U}/send-back`, ADMIN],
+  ['POST', '/api/v1/irm/admin/updates/:id/reject', `/api/v1/irm/admin/updates/${U}/reject`, ADMIN],
+  ['POST', '/api/v1/irm/admin/collections/remind', '/api/v1/irm/admin/collections/remind', ADMIN], // IRM Phase 4
+  ['GET', '/api/v1/irm/admin/payouts/:id/pdf', `/api/v1/irm/admin/payouts/${U}/pdf`, IRM_VIEW],
+  ['GET', '/api/v1/irm/admin/investors/:id/statements', `/api/v1/irm/admin/investors/${U}/statements`, IRM_VIEW],
+  ['GET', '/api/v1/irm/admin/investors/:id/statements/:fy', `/api/v1/irm/admin/investors/${U}/statements/2026-27`, IRM_VIEW],
+  ['GET', '/api/v1/irm/admin/material-options', '/api/v1/irm/admin/material-options', ADMIN],
+  ['GET', '/api/v1/irm/admin/projects/:projectId/materials', `/api/v1/irm/admin/projects/${U}/materials`, IRM_VIEW],
+  ['POST', '/api/v1/irm/admin/materials', '/api/v1/irm/admin/materials', ADMIN],
+  ['POST', '/api/v1/irm/admin/materials/:id/media', `/api/v1/irm/admin/materials/${U}/media`, ADMIN],
+  ['GET', '/api/v1/irm/admin/materials/:id/invoice', `/api/v1/irm/admin/materials/${U}/invoice`, IRM_VIEW],
+  ['POST', '/api/v1/irm/admin/materials/:id/remove', `/api/v1/irm/admin/materials/${U}/remove`, ADMIN],
+  ['POST', '/api/v1/irm/admin/quality-records', '/api/v1/irm/admin/quality-records', ADMIN],
+  ['PATCH', '/api/v1/irm/admin/quality-records/:id', `/api/v1/irm/admin/quality-records/${U}`, ADMIN],
+  ['GET', '/api/v1/irm/admin/quality-records/:id/report', `/api/v1/irm/admin/quality-records/${U}/report`, IRM_VIEW],
   ['GET', '/api/v1/irm/admin/settings', '/api/v1/irm/admin/settings', IRM_VIEW],
   ['PUT', '/api/v1/irm/admin/settings', '/api/v1/irm/admin/settings', ADMIN],
   ['POST', '/api/v1/prm/admin/partners/:partnerId/death', `/api/v1/prm/admin/partners/${U}/death`, ADMIN],
@@ -251,7 +332,7 @@ const BASE: Array<[string, string, string, Role[]]> = [
  */
 const ADMIN_ONLY = /^\/api\/v1\/(admin\/(staff|settings|holidays|notifications|notification-templates|audit|system)|prm\/settings)(\/|$)/; // PRM settings: Admin only
 /** IRM actions Sub Admin does not get (0064): IRM settings and moving / defaulting an investor's payment date. */
-const IRM_NOT_SUB = new Set(['PUT /api/v1/irm/admin/settings', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/extend', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/default']);
+const IRM_NOT_SUB = new Set(['PUT /api/v1/irm/admin/settings', 'POST /api/v1/irm/admin/templates', 'PUT /api/v1/irm/admin/templates/:id', 'POST /api/v1/irm/admin/projects/:projectId/save-template', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/extend', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/default']);
 const MATRIX: Array<[string, string, string, Role[]]> = BASE.map(([m, p, u, allowed]) => {
   const sub = allowed.includes('ADMIN') && !ADMIN_ONLY.test(p) && !IRM_NOT_SUB.has(`${m} ${p}`);
   const roles = new Set<Role>(allowed.filter((r) => r !== 'SUB_ADMIN' && r !== 'MD_SUB'));
@@ -294,7 +375,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(206); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout + 34 IRM Phase 1
+    expect(routes).toHaveLength(287); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout + 34 IRM Phase 1 + 27 IRM Phase 2 + 23 IRM Phase 3 + 18 IRM Phase 4 + 13 IRM Phase 5
   });
 
   const results: string[] = [];

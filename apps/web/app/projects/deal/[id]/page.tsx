@@ -9,6 +9,7 @@ import { FileLine, FileViewer } from '../../../../components/PrmFiles';
 import { BackLink } from '../../../../components/BackLink';
 import { InvestmentPartnerPanel, PartnerClosingPanels } from '../../../../components/PrmClosing';
 import { LandownerPrice } from '../../../../components/PrmConsent';
+import { GpIrmPanels } from '../../../../components/GpIrm';
 import { ApiCallError, api } from '../../../../lib/api';
 import { PARTNER_STATUS_LABEL, inr, statusTone } from '../../../../lib/prm';
 import { DealFile, EVENT_LABEL, FILE_LABEL, KYC_LABEL, KycItem, LEGAL_LABEL, PartnerDealFull, mapsLink, unitLabel } from '../../../../lib/prm-gpl';
@@ -119,6 +120,7 @@ function Detail() {
         </section>
       )}
 
+      {gpi && ['ADVANCE_DONE', 'REGISTRATION_DONE', 'AGREEMENT_DONE', 'CLOSED', 'COMMISSION_PAID'].includes(d.status) && <GpIrmPanels dealId={d.id} />}
       {!gpi && d.price && <LandownerPrice dealId={d.id} price={d.price} ownerEmail={d.owner.email} onDone={load} />}
       {d.status !== 'DRAFT' && <PartnerClosingPanels id={d.id} d={d} dealType={d.dealType} onDone={load} onError={setErr} onOpen={setViewing} />}
 

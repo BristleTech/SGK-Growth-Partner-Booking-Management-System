@@ -1,3 +1,4 @@
+import { IrmProofService } from './irm-proof.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { AuditService } from '../audit/audit.service';
@@ -8,6 +9,7 @@ import { ApiError } from '../errors/api-error';
 import { FileLinkService } from '../files/file-links';
 import { IrmBankService } from './irm-bank.service';
 import { BANK_HOLD_REASON, Book, irmSettings, loadBooks } from './irm-book';
+import { KIND_LABEL, Pipeline, loadPipelines } from './irm-pipeline';
 import { RETURN_LABEL, STAGE_LABEL, dayText, inr, round2, todayIst } from './irm-status';
 
 
@@ -25,6 +27,7 @@ export class IrmMeService {
     private readonly bank: IrmBankService,
     private readonly links: FileLinkService,
     private readonly audit: AuditService,
+    private readonly proof: IrmProofService,
   ) {}
 
   private stageView(s: Book['stages'][number]) {
@@ -35,12 +38,32 @@ export class IrmMeService {
     return { ...r, rowLabel: ROW_LABEL[r.rowType], statusLabel: RETURN_LABEL[r.status] }; // legacy = paid before IRM: no payout advice
   }
 
-  private holdingCard(b: Book) {
+  /** The pipeline of every project in these holdings that has been set up in IRM (with its type), by project. */
+  private async pipelinesFor(books: Book[], today: string): Promise<Map<string, { pl: Pipeline; kind: string }>> {
+    const ids = [...new Set(books.map((b) => b.projectId))];
+    if (!ids.length) return new Map();
+    const set = (await this.pool.query('SELECT project_id, kind FROM irm.project_settings WHERE project_id = ANY($1::uuid[])', [ids])).rows;
+    const pls = await loadPipelines(this.pool, set.map((r) => r.project_id), today);
+    return new Map(set.map((r) => [r.project_id as string, { pl: pls.get(r.project_id)!, kind: r.kind as string }]));
+  }
+
+  /** What a project card shows about progress (I01 My projects, I02 header). */
+  private progressCard(x: { pl: Pipeline; kind: string } | undefined) {
+    if (!x) return null;
+    const { pl } = x;
+    return {
+      kindLabel: KIND_LABEL[x.kind], progress: pl.progress, phaseIndex: pl.current?.phaseIndex ?? null, phases: pl.phases.length,
+      phaseName: pl.current?.phaseName ?? null, milestoneName: pl.current?.milestoneName ?? null,
+      milestones: pl.milestones, done: pl.done, delayed: pl.delayed, lastUpdateAt: pl.lastUpdateAt,
+    };
+  }
+
+  private holdingCard(b: Book, pl?: { pl: Pipeline; kind: string }) {
     const next = b.stages.find((s) => s.status !== 'PAID');
     const nextReturn = b.returns.find((r) => r.status !== 'SETTLED');
     return {
       dealId: b.dealId, dealCode: b.dealCode, projectId: b.projectId, projectName: b.projectName, location: b.location, sharePercent: b.sharePercent, status: b.holdingStatus,
-      totals: b.totals,
+      totals: b.totals, pipeline: this.progressCard(pl),
       nextPayment: next ? { stageNo: next.stageNo, amount: next.balance, dueDate: next.dueDate, endDate: next.endDate, status: next.status, statusLabel: STAGE_LABEL[next.status] } : null,
       nextReturn: nextReturn ? { id: nextReturn.id, rowType: nextReturn.rowType, rowLabel: ROW_LABEL[nextReturn.rowType], yearNo: nextReturn.yearNo, amount: nextReturn.balance, dueDate: nextReturn.dueDate, status: nextReturn.status, statusLabel: RETURN_LABEL[nextReturn.status] } : null,
     };
@@ -87,23 +110,69 @@ export class IrmMeService {
   }
 
   async projects(investorId: string) {
-    const books = await loadBooks(this.pool, { investorId }, todayIst());
-    return { items: books.map((b) => this.holdingCard(b)) };
+    const today = todayIst();
+    const books = await loadBooks(this.pool, { investorId }, today);
+    const pls = await this.pipelinesFor(books, today);
+    return { items: books.map((b) => this.holdingCard(b, pls.get(b.projectId))) };
+  }
+
+  /**
+   * I02 Progress: the pipeline as phases → milestones (Delayed with the accepted revised date and its reason), the
+   * progress %, and the published site updates (newest first, paged). Staff-only details (override reasons, date
+   * requests waiting for Admin, approvals hidden from investors) are not included.
+   */
+  async progress(investorId: string, dealId: string, q: Record<string, unknown> = {}) {
+    return this.projectProgress(await this.projectOfHolding(investorId, dealId), q);
+  }
+
+  /** The investor-safe progress of one project (also the Growth Partner's G01 tab, after its own scope check). */
+  async projectProgress(projectId: string, q: Record<string, unknown> = {}) {
+    const today = todayIst();
+    const x = (await this.pipelinesFor([{ projectId } as Book], today)).get(projectId);
+    if (!x) return { setUp: false, progress: 0, phases: [], feed: [], nextCursor: null };
+    const visible = new Set((await this.pool.query('SELECT id FROM irm.approvals WHERE project_id = $1 AND investor_visible', [projectId])).rows.map((r) => r.id as string));
+    const phases = x.pl.phases.map((p) => ({
+      id: p.id, name: p.name, done: p.done, total: p.total,
+      milestones: p.milestones.map((m) => ({
+        id: m.id, name: m.name, status: m.shown, label: m.label, plannedStart: m.plannedStart, plannedEnd: m.plannedEnd,
+        revisedEnd: m.revisedEnd, revisedReason: m.revisedEnd ? m.revisedReason : null, holdReason: m.status === 'ON_HOLD' ? m.holdReason : null,
+        doneAt: m.doneAt, proofRequired: m.proofRequired, publishedUpdates: m.publishedUpdates,
+        waitingFor: m.locked ? (m.approvals.some((a) => !visible.has(a.id)) ? 'an approval' : m.approvals.filter((a) => a.status !== 'APPROVED' && a.status !== 'NOT_REQUIRED').map((a) => a.name).join(', ')) : null,
+      })),
+    }));
+    const feed = await this.feed(projectId, q);
+    return { setUp: true, ...this.progressCard(x), phases, ...feed };
+  }
+
+  /** Published site updates of a project, newest first, 10 at a time (IRM Phase 3). */
+  private feed(projectId: string, q: Record<string, unknown>) {
+    return this.proof.feed(projectId, q);
+  }
+
+  /** The project of an investment the investor holds (404 for anyone else's). */
+  async projectOfHolding(investorId: string, dealId: string): Promise<string> {
+    if (!UUID_RE.test(dealId)) throw new ApiError('NOT_FOUND');
+    const r = (await this.pool.query(
+      `SELECT g.project_id FROM irm.holdings h JOIN prm.gpi_details g ON g.deal_id = h.deal_id WHERE h.investor_id = $1 AND h.deal_id = $2 LIMIT 1`, [investorId, dealId])).rows[0];
+    if (!r) throw new ApiError('NOT_FOUND');
+    return r.project_id;
   }
 
   /** One investment: phases, returns and documents (I04–I07). */
   async project(investorId: string, dealId: string) {
     if (!UUID_RE.test(dealId)) throw new ApiError('NOT_FOUND');
-    const books = await loadBooks(this.pool, { investorId, dealIds: [dealId] }, todayIst());
+    const today = todayIst();
+    const books = await loadBooks(this.pool, { investorId, dealIds: [dealId] }, today);
     const b = books[0];
     if (!b) throw new ApiError('NOT_FOUND');
+    const pls = await this.pipelinesFor(books, today);
     const p = (await this.pool.query('SELECT name, location, tenure_months, payment_terms FROM prm.projects WHERE id = $1', [b.projectId])).rows[0];
     const docs = (await this.pool.query(
       `SELECT id, kind, original_filename, mime_type, created_at FROM prm.files
         WHERE removed_at IS NULL AND ((project_id = $1 AND kind = 'PROJECT_DOCUMENT') OR (deal_id = $2 AND kind IN ('AGREEMENT', 'REGISTRATION_DOCUMENT')))
         ORDER BY created_at DESC`, [b.projectId, dealId])).rows;
     return {
-      ...this.holdingCard(b),
+      ...this.holdingCard(b, pls.get(b.projectId)),
       project: { name: p.name, location: p.location, tenureMonths: p.tenure_months, paymentTerms: p.payment_terms },
       gp: { name: b.gpName, gpId: b.gpCode },
       stages: b.stages.map((s) => this.stageView(s)),

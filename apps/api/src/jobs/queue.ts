@@ -7,6 +7,7 @@ export const JOBS = {
   notificationDispatch: { name: 'notification-dispatch', everyMs: 15_000 }, // also performs notification-retry (TS §30)
   reconciliation: { name: 'stale-resource-reconciliation', everyMs: 3_600_000 }, // Phase 11: detect-only
   prmReminders: { name: 'prm-reminders', everyMs: 3_600_000 }, // GP PRM: go-ahead reminders (day 7 / 14) and overdue payment stages
+  irmJobs: { name: 'irm-jobs', everyMs: 900_000 }, // IRM Phase 4: nightly, reminders, Monday list, cleanup (each once on its day, IST)
 } as const;
 
 export function redisConnection(url: string) {

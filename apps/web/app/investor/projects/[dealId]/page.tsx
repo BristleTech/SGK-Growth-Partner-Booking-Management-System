@@ -1,15 +1,17 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { InvestorShell } from '../../../../components/InvestorShell';
 import { PageLoading } from '../../../../components/PageLoading';
 import { api, ApiCallError } from '../../../../lib/api';
-import { adviceFor, openFile } from '../../../../components/InvestorParts';
+import { Statements, adviceFor, openFile } from '../../../../components/InvestorParts';
+import { ApprovalsTab, MaterialsTab, ProgressTab } from '../../../../components/InvestorProgress';
 import { ProjectView, day, inr, returnBadge, returnTitle, stageBadge } from '../../../../lib/irm';
 
-type Tab = 'payments' | 'returns' | 'documents' | 'contacts';
-const TABS: Array<[Tab, string]> = [['payments', 'Payments'], ['returns', 'Returns'], ['documents', 'Documents'], ['contacts', 'Contacts']];
+type Tab = 'progress' | 'approvals' | 'materials' | 'payments' | 'returns' | 'documents' | 'contacts';
+/** Design order: Progress, Approvals, Materials (Phase 4), Payments, Returns, Documents, Contacts. */
+const TABS: Array<[Tab, string]> = [['progress', 'Progress'], ['approvals', 'Approvals'], ['materials', 'Materials'], ['payments', 'Payments'], ['returns', 'Returns'], ['documents', 'Documents'], ['contacts', 'Contacts']];
 const DOC_LABEL: Record<string, string> = { AGREEMENT: 'Investment agreement', REGISTRATION_DOCUMENT: 'Registration document', PROJECT_DOCUMENT: 'Project document' };
 
 function Payments({ p }: { p: ProjectView }) {
@@ -94,6 +96,8 @@ function Returns({ p }: { p: ProjectView }) {
 
 function Documents({ p }: { p: ProjectView }) {
   return (
+    <>
+    <Statements />
     <div className="inv-card inv-list">
       {p.documents.map((d) => (
         <button key={d.id} type="button" className="inv-li" onClick={() => openFile(`/investor/files/${d.id}/url`)}>
@@ -103,6 +107,7 @@ function Documents({ p }: { p: ProjectView }) {
       ))}
       {p.documents.length === 0 && <p className="inv-text">Your agreement and project documents show here once SGK adds them.</p>}
     </div>
+    </>
   );
 }
 
@@ -115,6 +120,9 @@ function Contacts({ p, desk }: { p: ProjectView; desk: { phone: string | null; h
         <span><b>SGK Investor Desk</b><small>{desk.hours ?? 'Office hours'}</small></span>
         {desk.phone && <a className="btn btn-outline btn-sm" href={`tel:${desk.phone}`}>Call</a>}
       </div>
+      <Link className="inv-li" href="/investor/requests"><span><b>My questions</b><small>Ask SGK and see the answers</small></span><span aria-hidden="true">›</span></Link>
+      <Link className="inv-li" href={`/investor/requests/new?kind=EXIT&dealId=${p.dealId}`}><span><b>Request early exit</b><small>SGK reviews it and replies with the terms</small></span><span aria-hidden="true">›</span></Link>
+      <Link className="inv-li" href={`/investor/requests/new?kind=TRANSFER&dealId=${p.dealId}`}><span><b>Transfer my share</b><small>To a family member or someone else</small></span><span aria-hidden="true">›</span></Link>
     </div>
   );
 }
@@ -124,7 +132,9 @@ function Project() {
   const [p, setP] = useState<ProjectView | null>(null);
   const [desk, setDesk] = useState<{ phone: string | null; hours: string | null }>({ phone: null, hours: null });
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('payments');
+  const [tab, setTab] = useState<Tab>('progress');
+  const pills = useRef<HTMLDivElement>(null);
+  useEffect(() => { pills.current?.querySelector<HTMLElement>('button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [tab, p]);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab') as Tab | null;
     if (q && TABS.some(([k]) => k === q)) setTab(q);
@@ -143,14 +153,16 @@ function Project() {
           <small className="caption">{p.dealCode ?? ''} · Your share {p.sharePercent}%</small>
         </div>
       </div>
-      <div className="inv-pills inv-pills-fit" role="tablist">
+      <div className="inv-pills" role="tablist" ref={pills}>
         {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
+      {tab === 'progress' && <ProgressTab dealId={dealId} />}
+      {tab === 'materials' && <MaterialsTab dealId={dealId} />}
+      {tab === 'approvals' && <ApprovalsTab dealId={dealId} />}
       {tab === 'payments' && <Payments p={p} />}
       {tab === 'returns' && <Returns p={p} />}
       {tab === 'documents' && <Documents p={p} />}
       {tab === 'contacts' && <Contacts p={p} desk={desk} />}
-      <p className="caption">Site progress, approvals and materials come in the next update of the portal.</p>
     </>
   );
 }

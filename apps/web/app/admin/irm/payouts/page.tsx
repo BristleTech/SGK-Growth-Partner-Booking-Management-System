@@ -5,7 +5,8 @@ import { AdminShell } from '../../../../components/AdminShell';
 import { Field, FormModal, IrmTabs, IrmViewOnly, MODES, errFields, errText, todayYmd } from '../../../../components/IrmStaff';
 import { TableScroll } from '../../../../components/TableScroll';
 import { api, apiForm } from '../../../../lib/api';
-import { Advice, ReturnStatus, day, downloadAdvice, inr, returnBadge, returnTitle } from '../../../../lib/irm';
+import { ReturnStatus, day, inr, returnBadge, returnTitle } from '../../../../lib/irm';
+import { downloadPdf } from '../../../../components/InvestorParts';
 import { inrShort } from '../../../../lib/prm';
 import { exportDocument, exportedAt } from '../../../../lib/report-export';
 
@@ -113,7 +114,7 @@ function Payouts({ permissions, name }: { permissions: string[]; name: string })
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load, q]);
 
   async function advice(id: string) {
-    try { await downloadAdvice(await api<Advice>(`/irm/admin/payouts/${id}`)); } catch (e) { setErr(errText(e)); }
+    await downloadPdf(`/irm/admin/payouts/${id}/pdf`, 'SGK payout advice.pdf');
   }
   async function exportExcel() {
     const rows = d?.items ?? [];

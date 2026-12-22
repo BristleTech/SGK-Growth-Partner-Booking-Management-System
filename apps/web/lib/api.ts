@@ -75,3 +75,14 @@ export async function apiForm<T>(path: string, form: FormData): Promise<T> {
   }
   return data as T;
 }
+
+/** A file the API streams itself (a watermarked letter, a statement PDF): the bytes as a Blob. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const res = await send(path, () => ({ method: 'GET', credentials: 'same-origin' }));
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const e = data?.error ?? {};
+    throw new ApiCallError(res.status, e.code ?? 'INTERNAL_ERROR', e.message ?? 'Could not open the file.', e.details);
+  }
+  return res.blob();
+}
