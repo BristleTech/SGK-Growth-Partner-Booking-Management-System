@@ -106,7 +106,7 @@ export class AdminPartnersService {
         fatherName: rd.father_name, dateOfBirth: isoDate(rd.date_of_birth), altMobile: rd.alt_mobile_e164,
         address: rd.address_line, city: rd.city, district: rd.district, state: rd.state, pinCode: rd.pin_code,
         linkedin: rd.linkedin, website: rd.website, qualification: rd.qualification, organisation: rd.organisation,
-        designation: rd.designation, industry: rd.industry, experience: rd.experience,
+        designation: rd.designation, industry: rd.industry, experience: rd.experience, reference: rd.reference,
         panNumber: rd.pan_number, aadhaarLast4: rd.aadhaar_last4,
         nomineeName: rd.nominee_name, nomineeRelation: rd.nominee_relation, nomineeMobile: rd.nominee_mobile_e164,
         termsAcceptedAt: rd.terms_accepted_at.toISOString(), ndaAcceptedAt: rd.nda_accepted_at.toISOString(),

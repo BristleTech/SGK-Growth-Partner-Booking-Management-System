@@ -215,11 +215,12 @@ export class RegistrationService {
         `INSERT INTO partner.registration_details
            (growth_partner_id, father_name, date_of_birth, alt_mobile_e164, address_line, city, district, state, pin_code, linkedin, website,
             qualification, organisation, designation, industry, experience, pan_number, aadhaar_last4, nominee_name, nominee_relation,
-            nominee_mobile_e164, bank_declared_at, terms_accepted_at, nda_accepted_at, declared_at, agreement_version)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, now(), now(), now(), now(), $22)`,
+            nominee_mobile_e164, bank_declared_at, terms_accepted_at, nda_accepted_at, declared_at, agreement_version, reference)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, now(), now(), now(), now(), $22, $23)`,
         [partnerId, details.fatherName, details.dateOfBirth, details.altMobile, details.address, details.city, details.district, details.state,
           details.pinCode, details.linkedin, details.website, details.qualification, details.organisation, details.designation, details.industry,
-          details.experience, details.panNumber, details.aadhaarLast4, details.nomineeName, details.nomineeRelation, details.nomineeMobile, AGREEMENT_VERSION],
+          details.experience, details.panNumber, details.aadhaarLast4, details.nomineeName, details.nomineeRelation, details.nomineeMobile, AGREEMENT_VERSION,
+          details.reference],
       );
       await this.audit.record({
         category: 'BUSINESS', actorType: 'GROWTH_PARTNER', actorId: partnerId, action: 'PARTNER_REGISTERED', entityType: 'growth_partner', entityId: partnerId,
