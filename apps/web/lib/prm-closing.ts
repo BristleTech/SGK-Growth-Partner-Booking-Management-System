@@ -13,14 +13,30 @@ export interface Nominee {
   fullName: string; relation: string; mobile: string | null; holderName: string | null; account: string | null; ifsc: string | null; bankName: string | null;
   consentAt: string; deathRecordedAt: string | null; deathProofFileId: string | null; canRecordDeath: boolean;
 }
-export interface CommissionRecord {
-  base: number; ratePercent: number; gross: number; tdsPercent: number; tds: number; net: number; status: 'DUE' | 'PAID'; paidOn: string | null; utr: string | null; accountLast4: string | null;
+/** One commission line: earned on one investor phase payment SGK received (wholeDeal = paid the old way, at Close). */
+export interface CommissionLine {
+  id: string; stageNo: number | null; fromDealCode: string | null; receivedOn: string | null; base: number; ratePercent: number; gross: number;
+  tdsPercent: number; tds: number; net: number; status: 'DUE' | 'PAID'; paidOn: string | null; utr: string | null; accountLast4: string | null; wholeDeal: boolean;
+}
+/** What SGK owes the landowner for one received phase payment (staff, land deals only). */
+export interface LandownerLine {
+  id: string; fromDealCode: string; stageNo: number; receivedOn: string; received: number; landPart: number; gplCommission: number; gpiCommission: number;
+  /** SGK's Advance taken back from this payment (the landowner already had it). */
+  advanceRecovered: number; amount: number; status: 'DUE' | 'PAID'; paidOn: string | null; mode: string | null; utr: string | null;
+}
+export interface CommissionLines {
+  lines: CommissionLine[];
+  totals: { net: number; paid: number; due: number };
+  /** How much of the money behind the commission has come in: the land price (GPL) or the investment (GPI). */
+  progress: { kind: 'LAND' | 'INVESTMENT'; total: number | null; received: number | null; projectName: string | null };
+  landowner?: LandownerLine[] | null;
+  canPayout?: boolean;
 }
 export interface ClosingPart {
   goAhead: { at: string; message: string | null; confirmedAt: string | null; reminders: number; daysWaiting: number | null } | null;
   appointments: Appointment[]; nextVisit: Appointment | null; payments: Payment[];
   milestones: Partial<Record<'REGISTRATION' | 'AGREEMENT', { doneOn: string; reference: string | null; fileId: string | null }>>;
-  finalAmount: number | null; acceptedPrice?: number | null; accountEntryRef: string | null; closedAt: string | null; commissionRecord: CommissionRecord | null; tdsPercent: number;
+  finalAmount: number | null; acceptedPrice?: number | null; accountEntryRef: string | null; closedAt: string | null; commissionLines: CommissionLines; tdsPercent: number;
   marks: Partial<Record<MarkStep, StepMark>>; currentStep: MarkStep | null;
 }
 export interface PartnerClosing extends ClosingPart { canConfirm: boolean }
@@ -31,7 +47,7 @@ export interface StaffClosing extends ClosingPart {
   nominee: Nominee | null;
   offices: Array<{ id: string; name: string; address: string }>;
   withdrawGoAheadAfterDays: number;
-  closing: { finalDecision: boolean; withdrawGoAhead: boolean; bookVisit: boolean; advance: boolean; advanceWaitsForPrice?: boolean; registration: boolean; agreement: boolean; close: boolean; payout: boolean };
+  closing: { finalDecision: boolean; withdrawGoAhead: boolean; bookVisit: boolean; advance: boolean; advanceWaitsForPrice?: boolean; registration: boolean; agreement: boolean; close: boolean; payout: boolean; landownerPayout?: boolean };
 }
 
 export type StageState = 'PAID' | 'NOT_COMMITTED' | 'OVERDUE' | 'DUE' | 'UPCOMING' | 'HOLD' | 'FAILED';

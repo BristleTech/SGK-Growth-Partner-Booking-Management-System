@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { Roi } from '../../../../../components/PrmRoi';
 import { AdminShell } from '../../../../../components/AdminShell';
 import { PrmStaffTabs } from '../../../../../components/PrmTabs';
 import { BackLink } from '../../../../../components/BackLink';
@@ -20,9 +21,11 @@ interface Project {
   legal: Array<{ item: LegalItem; verified: boolean; checkedAt: string | null }> | null; documents: Array<{ id: string; name: string; uploadedAt: string; fromLandDeal?: boolean }>;
   investments: Array<{ dealId: string; dealCode: string; status: DealStatus; amount: number | null; partnerName: string }>;
   can: { edit: boolean; schedule: boolean };
+  /** Investor money received on this project, the commission on it, and what the landowner is owed / was paid. */
+  money: { received: number; gpiCommission: number; gplCommission: number; landownerDue: number; landownerPaid: number };
 }
 
-/** One investment project: details, tenure, payment terms, the 4 stages and returns (typed by SGK), documents, publish. */
+/** One investment project: details, tenure, payment terms, the payment phases and returns (typed by SGK), documents, money received, publish. */
 function ProjectPage({ permissions }: { permissions: string[] }) {
   const { id } = useParams<{ id: string }>();
   const [p, setP] = useState<Project | null>(null);
@@ -104,20 +107,33 @@ function ProjectPage({ permissions }: { permissions: string[] }) {
 
           {!schedule ? (
             <section className="panel">
-              <div className="prm-card-top"><h2 className="section-title">Payment stages and returns</h2>{p.can.schedule && <button className="btn btn-outline btn-sm" onClick={() => setSchedule(true)}>{p.stages.length ? 'Edit' : 'Set schedule'}</button>}</div>
-              {p.stages.length === 0 ? <p className="help">Not set yet. A project needs its 4 stages and at least one return row before it can be published.</p> : (
+              <div className="prm-card-top"><h2 className="section-title">Payment phases and returns</h2>{p.can.schedule && <button className="btn btn-outline btn-sm" onClick={() => setSchedule(true)}>{p.stages.length ? 'Edit' : 'Set schedule'}</button>}</div>
+              {p.stages.length === 0 ? <p className="help">Not set yet. A project needs its payment phases (4 to start with; add more if needed) and at least one return row before it can be published.</p> : (
                 <>
                   <h3 className="prm-sub-title is-first">Capital</h3>
-                  <ul className="checks">{p.stages.map((s) => <li key={s.stageNo}><span>Stage {s.stageNo} · {s.percent}%</span><small>Due {fmtDay(s.dueDate)} · end date {fmtDay(s.endDate)}</small></li>)}</ul>
+                  <ul className="checks">{p.stages.map((s) => <li key={s.stageNo}><span>Phase {s.stageNo} · {s.percent}%</span><small>Due {fmtDay(s.dueDate)} · end date {fmtDay(s.endDate)}</small></li>)}</ul>
                   <h3 className="prm-sub-title">Return of investment</h3>
                   <ul className="checks">{p.returns.map((r, i) => <li key={i}><span>Year {r.yearNo} · {fmtDay(r.dueDate)}</span><small>{r.kind === 'PERCENT' ? `${r.value}% of the investment` : inr(r.value ?? 0)}{r.note ? ` · ${r.note}` : ''}</small></li>)}</ul>
                 </>
               )}
             </section>
           ) : (
-            <ScheduleEditor title="Payment stages and returns" initial={{ stages: p.stages, returns: p.returns }} onCancel={() => setSchedule(false)}
+            <ScheduleEditor title="Payment phases and returns" initial={{ stages: p.stages, returns: p.returns }} onCancel={() => setSchedule(false)}
               onSave={async (body) => { if (await run(() => api(`/prm/admin/projects/${id}/schedule`, { method: 'PUT', body }), 'Schedule saved. New investments use it.')) setSchedule(false); }} />
           )}
+
+          <section className="panel">
+            <h2 className="section-title">Money received</h2>
+            <dl className="kvs">
+              <div><dt>Received from investors</dt><dd><b>{inr(p.money.received)}</b> of {inr(p.projectValue)}</dd></div>
+              <div><dt>GPI commission (gross)</dt><dd>{inr(p.money.gpiCommission)}</dd></div>
+              {p.sourceDealId && <div><dt>GPL commission (gross)</dt><dd>{inr(p.money.gplCommission)}</dd></div>}
+              {p.sourceDealId && <div><dt>Landowner</dt><dd>{inr(p.money.landownerPaid)} paid · {inr(p.money.landownerDue)} to pay</dd></div>}
+            </dl>
+            <p className="help">Commission is earned on each phase payment received. {p.sourceDealId
+              ? <>The landowner gets the land part of each payment less both commissions; record it on the land deal <Link className="link" href={`/admin/prm/deals/${p.sourceDealId}`}>{p.sourceDealCode}</Link>. The GPL commission starts once that deal is closed.</>
+              : 'This is an SGK project (not from a land deal): there is no landowner or GPL commission.'}</p>
+          </section>
 
           <section className="panel">
             <h2 className="section-title">Investments ({p.investments.length})</h2>
@@ -147,27 +163,6 @@ function ProjectPage({ permissions }: { permissions: string[] }) {
       </div>
       {viewing && <FileViewer file={viewing} onClose={() => setViewing(null)} />}
     </>
-  );
-}
-
-/**
- * Return of investment on the whole project value, from the return rows SGK set: "% of the investment" rows count on
- * the project value, ₹ rows as they are. Green ▲ for a profit, red ▼ for a loss (like a share price).
- */
-function Roi({ projectValue, returns }: { projectValue: number; returns: Array<{ kind: 'PERCENT' | 'AMOUNT'; value: number | null }> }) {
-  if (!returns.length || !(projectValue > 0)) return null;
-  const payout = returns.reduce((t, r) => t + (r.kind === 'PERCENT' ? (projectValue * (r.value ?? 0)) / 100 : r.value ?? 0), 0);
-  const profit = Math.round(payout - projectValue);
-  const times = payout / projectValue;
-  const pct = (profit / projectValue) * 100;
-  const tone = profit > 0 ? 'is-up' : profit < 0 ? 'is-down' : '';
-  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ''));
-  return (
-    <div className={`prm-roi ${tone}`} aria-label="Return of investment">
-      <div><span className="prm-roi-label">ROI</span><b className="prm-roi-x">{fmt(Math.round(times * 100) / 100)}x</b></div>
-      <div><span className="prm-roi-label">{profit < 0 ? 'Loss' : 'Profit'}</span><b>{profit > 0 ? '▲ ' : profit < 0 ? '▼ ' : ''}{inr(Math.abs(profit))}</b><span className="prm-roi-pct">{profit >= 0 ? '+' : '−'}{fmt(Math.round(Math.abs(pct) * 10) / 10)}%</span></div>
-      <div><span className="prm-roi-label">Total paid back</span><b>{inr(Math.round(payout))}</b><span className="help">on {inr(projectValue)}</span></div>
-    </div>
   );
 }
 

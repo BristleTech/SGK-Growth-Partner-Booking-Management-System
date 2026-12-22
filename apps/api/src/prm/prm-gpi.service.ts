@@ -10,6 +10,7 @@ import { FILE_STORAGE, FileStorage } from '../files/file-storage';
 import { DealStatus } from './deal-status';
 import { LEGAL_ITEMS } from './gpl-fields';
 import { MODES, parsePayment, slabRate } from './prm-closing.service';
+import { GPI_EARNING, PrmMoneyService, staffActor } from './prm-money.service';
 import { PrmFileKind, PrmFilesService, canOpen } from './prm-files.service';
 import { cleanEmail, clearStaleAcceptance } from './prm-consent.service';
 import { Upload, addEvent, inTx } from './prm-gpl.service';
@@ -34,13 +35,16 @@ const txt = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().repla
 interface StageIn { stageNo: number; percent: number; dueDate: string; endDate: string }
 interface ReturnIn { yearNo: number; dueDate: string; kind: 'PERCENT' | 'AMOUNT'; value: number; note: string | null }
 
-/** Validates the 4 payment stages (% typed by Admin, total 100, end date on or after due date) and the return rows. */
+/** A project starts with 4 payment phases; Admin can add more, up to this many (19 Dec 2026). */
+export const MAX_STAGES = 20;
+
+/** Validates the payment phases (% typed by Admin, total 100, end date on or after due date) and the return rows. */
 export function parseSchedule(body: Record<string, unknown>, opts: { percentsFixed?: boolean } = {}): { stages: StageIn[]; returns: ReturnIn[]; fields: Record<string, string> } {
   const fields: Record<string, string> = {};
   const rawStages = Array.isArray(body.stages) ? body.stages : [];
   const stages: StageIn[] = [];
-  if (rawStages.length !== 4) fields.stages = 'Give all 4 payment stages';
-  rawStages.slice(0, 4).forEach((s: any, i: number) => {
+  if (!rawStages.length || rawStages.length > MAX_STAGES) fields.stages = `Give 1 to ${MAX_STAGES} payment phases`;
+  rawStages.slice(0, MAX_STAGES).forEach((s: any, i: number) => {
     const percent = Number(s?.percent);
     if (!opts.percentsFixed && (!Number.isFinite(percent) || percent <= 0 || percent > 100)) fields[`stages.${i + 1}.percent`] = 'Enter a % above 0';
     if (!isDay(s?.dueDate)) fields[`stages.${i + 1}.dueDate`] = 'Choose the due date';
@@ -48,7 +52,7 @@ export function parseSchedule(body: Record<string, unknown>, opts: { percentsFix
     else if (isDay(s?.dueDate) && s.endDate < s.dueDate) fields[`stages.${i + 1}.endDate`] = 'The end date must be on or after the due date';
     stages.push({ stageNo: i + 1, percent: round2(percent), dueDate: s?.dueDate, endDate: s?.endDate });
   });
-  if (!opts.percentsFixed && stages.length === 4 && Math.abs(stages.reduce((a, s) => a + (s.percent || 0), 0) - 100) > 0.001) fields.stages = 'The 4 stages must total 100%';
+  if (!opts.percentsFixed && stages.length && Math.abs(stages.reduce((a, s) => a + (s.percent || 0), 0) - 100) > 0.001) fields.stages = 'The payment phases must total 100%';
   for (let i = 1; i < stages.length; i++) if (stages[i].dueDate && stages[i - 1].dueDate && stages[i].dueDate < stages[i - 1].dueDate) fields[`stages.${i + 1}.dueDate`] = 'Stages must be in date order';
   const rawReturns = Array.isArray(body.returns) ? body.returns : [];
   const returns: ReturnIn[] = [];
@@ -85,6 +89,7 @@ export class PrmGpiService {
     private readonly files: PrmFilesService,
     private readonly settings: PrmSettingsService,
     private readonly audit: AuditService,
+    private readonly money: PrmMoneyService,
   ) {}
 
   private staffAudit(c: PoolClient | null, actor: StaffContext, meta: RequestMeta, action: string, entityType: string, entityId: string, extra: Record<string, unknown>) {
@@ -223,6 +228,7 @@ export class PrmGpiService {
       ...this.projectView(p), invested, open: Math.max(0, Number(p.project_value) - invested), ...(await this.schedule(this.pool, id)),
       legal: await this.legalFor(this.pool, p), documents: await this.projectFiles(this.pool, id),
       investments: inv.rows.map((r) => ({ dealId: r.id, dealCode: r.deal_code, status: r.status, amount: num(r.amount), partnerName: r.full_name })),
+      money: await this.money.projectMoney(id),
       can: { edit: has(PRM_PERMISSION.projectsPublish), schedule: has(PRM_PERMISSION.scheduleManage) },
     };
   }
@@ -270,7 +276,7 @@ export class PrmGpiService {
     });
   }
 
-  /** Sets the project's 4 payment stages and its return rows (prm.schedule.manage). New investments copy them. */
+  /** Sets the project's payment phases and its return rows (prm.schedule.manage). New investments copy them. */
   async setProjectSchedule(actor: StaffContext, id: string, body: Record<string, unknown>, meta: RequestMeta) {
     const s = parseSchedule(body);
     if (Object.keys(s.fields).length) throw new ApiError('VALIDATION_FAILED', { fields: s.fields });
@@ -299,7 +305,7 @@ export class PrmGpiService {
       const p = await this.projectRow(c, id);
       if (status === 'PUBLISHED') {
         const sch = await this.schedule(c, id);
-        if (sch.stages.length !== 4 || !sch.returns.length) throw new ApiError('VALIDATION_FAILED', { fields: { status: 'Set the 4 payment stages and the return schedule first' } }, 'Set the 4 payment stages and the return schedule first.');
+        if (!sch.stages.length || !sch.returns.length) throw new ApiError('VALIDATION_FAILED', { fields: { status: 'Set the payment phases and the return schedule first' } }, 'Set the payment phases and the return schedule first.');
       }
       await c.query(`UPDATE prm.projects SET status = $2::varchar, published_at = CASE WHEN $2::varchar = 'PUBLISHED' THEN coalesce(published_at, now()) ELSE published_at END, updated_at = now() WHERE id = $1`, [id, status]);
       await this.staffAudit(c, actor, meta, status === 'PUBLISHED' ? 'PRM_PROJECT_PUBLISHED' : 'PRM_PROJECT_UNPUBLISHED', 'prm_project', id, { before: { status: p.status }, after: { status } });
@@ -357,7 +363,7 @@ export class PrmGpiService {
     const invested = await this.invested(this.pool, id);
     const s = await this.settings.view();
     return {
-      ...this.projectView(p), sourceDealId: undefined, invested, open: Math.max(0, Number(p.project_value) - invested), ...(await this.schedule(this.pool, id)),
+      ...this.projectView(p), sourceDealId: undefined, govtValue: undefined, invested, open: Math.max(0, Number(p.project_value) - invested), ...(await this.schedule(this.pool, id)), // partners do not see the government value (20 Dec 2026)
       legal: await this.legalFor(this.pool, p), documents: await this.projectFiles(this.pool, id), slabs: s.slabs.filter((x) => x.dealType === 'GPI'),
     };
   }
@@ -431,7 +437,8 @@ export class PrmGpiService {
       }
       if (body.committedStages !== undefined) {
         const list = Array.isArray(body.committedStages) ? body.committedStages.map(Number) : [];
-        if (list.some((n) => !Number.isInteger(n) || n < 1 || n > 4)) fields.committedStages = 'Stages are 1 to 4';
+        const count = Number((await c.query('SELECT count(*) AS n FROM prm.investment_stages WHERE deal_id = $1', [dealId])).rows[0].n);
+        if (list.some((n) => !Number.isInteger(n) || n < 1 || n > count)) fields.committedStages = `Phases are 1 to ${count}`;
         else await c.query('UPDATE prm.investment_stages SET committed = stage_no = ANY($2::smallint[]) WHERE deal_id = $1', [dealId, list]);
       }
       if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
@@ -596,6 +603,8 @@ export class PrmGpiService {
       const d = (await c.query(`SELECT d.status, g.amount FROM prm.deals d JOIN prm.gpi_details g ON g.deal_id = d.id WHERE d.id = $1 FOR UPDATE OF d`, [dealId])).rows[0];
       if (!d) throw new ApiError('NOT_FOUND');
       if (!SCHEDULE_OPEN.includes(d.status)) throw new ApiError('INVALID_STATE_TRANSITION', { status: d.status }, 'The schedule is fixed once the investment is approved.');
+      const count = Number((await c.query('SELECT count(*) AS n FROM prm.investment_stages WHERE deal_id = $1', [dealId])).rows[0].n);
+      if (s.stages.length !== count) throw new ApiError('VALIDATION_FAILED', { fields: { stages: `Give the dates for all ${count} payment phases` } });
       const amount = Number(d.amount ?? 0);
       for (const st of s.stages) await c.query('UPDATE prm.investment_stages SET due_date = $3, end_date = $4 WHERE deal_id = $1 AND stage_no = $2', [dealId, st.stageNo, st.dueDate, st.endDate]);
       await c.query('DELETE FROM prm.investment_returns WHERE deal_id = $1', [dealId]);
@@ -649,7 +658,7 @@ export class PrmGpiService {
   async recordStagePayment(actor: StaffContext, dealId: string, body: Record<string, unknown>, file: Upload | undefined, meta: RequestMeta) {
     const stageNo = Number(body.stageNo);
     const p = parsePayment(body, todayIst());
-    if (!Number.isInteger(stageNo) || stageNo < 1 || stageNo > 4) p.fields.stageNo = 'Choose the stage';
+    if (!Number.isInteger(stageNo) || stageNo < 1 || stageNo > MAX_STAGES) p.fields.stageNo = 'Choose the phase';
     const status = this.parseStatus(body, file, p.fields);
     if (Object.keys(p.fields).length) throw new ApiError('VALIDATION_FAILED', { fields: p.fields });
     return inTx(this.pool, async (c) => {
@@ -658,6 +667,9 @@ export class PrmGpiService {
       if (!d || d.deal_type !== 'GPI') throw new ApiError('NOT_FOUND');
       const allowed: DealStatus[] = ['INTERNAL_REVIEW', 'AWAITING_FINAL_APPROVAL', 'GO_AHEAD_SENT', 'PARTNER_CONFIRMED', 'ADVANCE_DONE', 'AGREEMENT_DONE', 'CLOSED', 'COMMISSION_PAID'];
       if (!allowed.includes(d.status)) throw new ApiError('INVALID_STATE_TRANSITION', { status: d.status });
+      if (!(await c.query('SELECT 1 FROM prm.investment_stages WHERE deal_id = $1 AND stage_no = $2', [dealId, stageNo])).rowCount) {
+        throw new ApiError('VALIDATION_FAILED', { fields: { stageNo: 'This investment has no such phase' } });
+      }
       const fileId = file ? (await this.files.store(c, { kind: 'RECEIPT', file, dealId, partnerId: null, uploadedBy: { type: 'STAFF', id: actor.staffId } })).id : null;
       const was = await this.saveMoney(c, actor, dealId, { kind: 'STAGE_PAYMENT', stageNo }, p.value, status, fileId);
       let dealStatus = d.status as DealStatus;
@@ -668,6 +680,11 @@ export class PrmGpiService {
           dealStatus = 'ADVANCE_DONE';
           await c.query(`UPDATE prm.deals SET status = 'ADVANCE_DONE', status_changed_at = now(), updated_at = now() WHERE id = $1`, [dealId]);
         }
+      }
+      // Commission follows the money: this payment earns the GPI and GPL partners their part, and the landowner theirs.
+      if (status === 'SUCCESS' && GPI_EARNING.includes(dealStatus)) {
+        const projectId = await this.money.projectOf(c, dealId);
+        if (projectId) await this.money.syncProject(c, projectId, staffActor(actor), meta);
       }
       const amt = `₹${p.value.amount.toLocaleString('en-IN')}`;
       const notice = status === 'SUCCESS' ? `Payment for stage ${stageNo} received: ${amt} on ${p.value.paidOn}.`

@@ -11,6 +11,7 @@ import { Upload, addEvent, findDuplicates, inTx } from './prm-gpl.service';
 import { PRM_PERMISSION } from './prm-permissions';
 import { PrmSettingsService, Slab } from './prm-settings.service';
 import { PrmMarksService, clearMark, currentStep } from './prm-marks.service';
+import { PrmMoneyService, commissionMath, slabRate } from './prm-money.service';
 
 export const MODES = ['CASH', 'CHEQUE', 'DD', 'NEFT', 'RTGS', 'IMPS', 'UPI', 'OTHER'] as const;
 const PURPOSES = ['ADVANCE', 'REGISTRATION', 'AGREEMENT', 'OTHER'] as const;
@@ -26,18 +27,7 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const dateText = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : v === null || v === undefined ? null : String(v).slice(0, 10));
 
-/** Commission on an amount from the slab table: rate of the slab the amount falls in (above min, up to and including max). */
-export function slabRate(slabs: Slab[], dealType: 'GPL' | 'GPI', amount: number): number | null {
-  const s = slabs.find((x) => x.dealType === dealType && (amount > x.minAmount || x.minAmount === 0) && (x.maxAmount === null || amount <= x.maxAmount));
-  return s ? s.ratePercent : null;
-}
-
-/** Gross, TDS and net (rupees, 2 decimals). */
-export function commissionMath(base: number, ratePercent: number, tdsPercent: number) {
-  const gross = round2((base * ratePercent) / 100);
-  const tds = round2((gross * tdsPercent) / 100);
-  return { gross, tds, net: round2(gross - tds) };
-}
+export { commissionMath, slabRate } from './prm-money.service';
 
 /** A payment: amount, date (not in the future), mode, reference. */
 export function parsePayment(body: Record<string, unknown>, today: string) {
@@ -71,6 +61,7 @@ export class PrmClosingService {
     private readonly settings: PrmSettingsService,
     private readonly audit: AuditService,
     private readonly marks: PrmMarksService,
+    private readonly money: PrmMoneyService,
   ) {}
 
   private async lock(c: PoolClient, dealId: string, allowed: DealStatus[]) {
@@ -158,16 +149,25 @@ export class PrmClosingService {
   async confirm(partnerId: string, dealId: string, meta: RequestMeta) {
     return inTx(this.pool, async (c) => {
       if (!UUID_RE.test(dealId)) throw new ApiError('NOT_FOUND');
-      const d = (await c.query('SELECT status FROM prm.deals WHERE id = $1 AND growth_partner_id = $2 FOR UPDATE', [dealId, partnerId])).rows[0];
+      const d = (await c.query('SELECT status, deal_type FROM prm.deals WHERE id = $1 AND growth_partner_id = $2 FOR UPDATE', [dealId, partnerId])).rows[0];
       if (!d) throw new ApiError('NOT_FOUND');
       if (d.status !== 'GO_AHEAD_SENT') throw new ApiError('INVALID_STATE_TRANSITION', { status: d.status });
-      await this.move(c, dealId, 'PARTNER_CONFIRMED', ', confirmed_at = now()');
-      await addEvent(c, { dealId, event: 'PARTNER_CONFIRMED', from: 'GO_AHEAD_SENT', to: 'PARTNER_CONFIRMED', partnerVisible: true, actorType: 'GROWTH_PARTNER', actorId: partnerId });
+      // An investment whose first phase SGK already received during the review goes straight to "Advance done"; before,
+      // it waited at "Confirmed" for another payment that might never be due.
+      const paid = d.deal_type === 'GPI' && (await c.query(
+        `SELECT 1 FROM prm.money_events WHERE deal_id = $1 AND kind = 'STAGE_PAYMENT' AND status = 'SUCCESS' LIMIT 1`, [dealId])).rowCount! > 0;
+      const to: DealStatus = paid ? 'ADVANCE_DONE' : 'PARTNER_CONFIRMED';
+      await this.move(c, dealId, to, ', confirmed_at = now()');
+      await addEvent(c, { dealId, event: 'PARTNER_CONFIRMED', from: 'GO_AHEAD_SENT', to, partnerVisible: true, actorType: 'GROWTH_PARTNER', actorId: partnerId });
       await this.audit.record({
         category: 'BUSINESS', actorType: 'GROWTH_PARTNER', actorId: partnerId, action: 'PRM_PARTNER_CONFIRMED', entityType: 'prm_deal', entityId: dealId,
-        before: { status: 'GO_AHEAD_SENT' }, after: { status: 'PARTNER_CONFIRMED' }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+        before: { status: 'GO_AHEAD_SENT' }, after: { status: to }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
       }, c);
-      return { status: 'PARTNER_CONFIRMED' as DealStatus };
+      if (paid) {
+        const projectId = await this.money.projectOf(c, dealId);
+        if (projectId) await this.money.syncProject(c, projectId, { actorType: 'GROWTH_PARTNER', actorId: partnerId }, meta);
+      }
+      return { status: to };
     });
   }
 
@@ -331,57 +331,35 @@ export class PrmClosingService {
       base = round2(base);
       const rate = slabRate(s.slabs, d.deal_type, base);
       if (rate === null) throw new ApiError('VALIDATION_FAILED', { fields: { finalAmount: 'No commission slab covers this amount; check PRM settings' } });
+      // The whole-deal figure is only what the commission comes to once all the money is in. It is paid in parts: one line
+      // for each phase payment SGK receives from investors (PrmMoneyService), not in one go at Close.
       const m = commissionMath(base, rate, s.tdsPercent);
       await this.move(c, dealId, 'CLOSED', ', closed_at = now()');
       await clearMark(c, dealId, 'CLOSE');
       await c.query('UPDATE prm.deals SET final_amount = $2, account_entry_ref = $3 WHERE id = $1', [dealId, base, ref]);
-      await c.query(
-        `INSERT INTO prm.commissions (deal_id, base_amount, rate_percent, gross, tds_percent, tds_amount, net) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [dealId, base, rate, m.gross, s.tdsPercent, m.tds, m.net],
-      );
       await addEvent(c, { dealId, event: 'CLOSED', from: 'AGREEMENT_DONE', to: 'CLOSED', partnerVisible: true, actorType: 'STAFF', actorId: actor.staffId });
+      const how = d.deal_type === 'GPL'
+        ? `You earn ${rate}% of each payment investors make towards this land, up to the final price of ₹${base.toLocaleString('en-IN')}.`
+        : `You earn ${rate}% of each phase payment SGK receives on this investment.`;
       await this.staffAudit(c, actor, meta, 'PRM_DEAL_CLOSED', dealId, {
-        before: { status: 'AGREEMENT_DONE' }, after: { status: 'CLOSED', finalAmount: base, accountEntryRef: ref, ratePercent: rate, ...m, tdsPercent: s.tdsPercent },
-        metadata: { notice: `Deal closed. Commission due: ₹${m.net.toLocaleString('en-IN')} after TDS (gross ₹${m.gross.toLocaleString('en-IN')}).` },
+        before: { status: 'AGREEMENT_DONE' }, after: { status: 'CLOSED', finalAmount: base, accountEntryRef: ref, ratePercent: rate, wholeDeal: m, tdsPercent: s.tdsPercent },
+        metadata: { notice: `Deal closed. ${how} Commission is due as each payment comes in, less TDS ${s.tdsPercent}%.` },
       });
-      return { status: 'CLOSED' as DealStatus, commission: { base, ratePercent: rate, ...m, tdsPercent: s.tdsPercent } };
+      // Payments already received now earn their lines (a land deal earns from the day it closes).
+      const projectId = await this.money.projectOf(c, dealId);
+      if (projectId) await this.money.syncProject(c, projectId, { actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role }, meta);
+      const status = await this.money.settle(c, dealId, { actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role });
+      return { status, commission: { base, ratePercent: rate, ...m, tdsPercent: s.tdsPercent } };
     });
   }
 
-  /** Commission payout to the partner's bank account (prm.commission.payout): payout date and UTR. */
-  async payout(actor: StaffContext, dealId: string, body: Record<string, unknown>, meta: RequestMeta) {
-    const paidOn = typeof body.paidOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.paidOn) ? body.paidOn : '';
-    const utr = typeof body.utr === 'string' ? body.utr.trim().toUpperCase().slice(0, 40) : '';
-    const mode = MODES.includes(body.mode as (typeof MODES)[number]) ? String(body.mode) : 'NEFT';
-    const fields: Record<string, string> = {};
-    if (!paidOn || paidOn > todayIst()) fields.paidOn = 'Choose the payout date (not in the future)';
-    if (!/^[A-Z0-9]{6,40}$/.test(utr)) fields.utr = 'Enter the UTR / transaction reference';
-    if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
-    return inTx(this.pool, async (c) => {
-      const d = await this.lock(c, dealId, ['CLOSED']);
-      // After a recorded death, commission goes to the nominee's account (the partner's own consent named them).
-      const bank = await this.marks.payee(c, d.growth_partner_id);
-      if (!bank) {
-        const msg = 'No bank account to pay into yet (the partner\'s, or the nominee\'s after a recorded death).';
-        throw new ApiError('VALIDATION_FAILED', { fields: { bank: msg } }, msg);
-      }
-      const cm = (await c.query('SELECT net FROM prm.commissions WHERE deal_id = $1 FOR UPDATE', [dealId])).rows[0];
-      const snapshot = { paidTo: bank.paidTo, nomineeName: bank.nomineeName ?? null, holderName: bank.holderName, ifsc: bank.ifsc, bankName: bank.bankName, accountLast4: bank.accountNumber.slice(-4) };
-      await c.query(`UPDATE prm.commissions SET status = 'PAID', paid_on = $2, utr = $3, paid_by = $4, bank_snapshot = $5 WHERE deal_id = $1`,
-        [dealId, paidOn, utr, actor.staffId, JSON.stringify(snapshot)]);
-      await c.query(
-        `INSERT INTO prm.money_events (deal_id, kind, amount, paid_on, mode, reference, recorded_by) VALUES ($1, 'COMMISSION_PAYOUT', $2, $3, $4, $5, $6)`,
-        [dealId, cm.net, paidOn, mode, utr, actor.staffId],
-      );
-      await this.move(c, dealId, 'COMMISSION_PAID');
-      await clearMark(c, dealId, 'PAYOUT');
-      await addEvent(c, { dealId, event: 'COMMISSION_PAID', from: 'CLOSED', to: 'COMMISSION_PAID', partnerVisible: true, actorType: 'STAFF', actorId: actor.staffId });
-      await this.staffAudit(c, actor, meta, 'PRM_COMMISSION_PAID', dealId, {
-        after: { status: 'COMMISSION_PAID', paidOn, utr, net: Number(cm.net), bank: snapshot },
-        metadata: { notice: `Commission of ₹${Number(cm.net).toLocaleString('en-IN')} paid to your account ending ${snapshot.accountLast4} (UTR ${utr}).` },
-      });
-      return { status: 'COMMISSION_PAID' as DealStatus };
-    });
+  /** Commission payout (prm.commission.payout): one Due line at a time, with its date and UTR. See PrmMoneyService. */
+  payout(actor: StaffContext, dealId: string, body: Record<string, unknown>, meta: RequestMeta) {
+    return this.money.payout(actor, dealId, body, meta);
+  }
+
+  landownerPayout(actor: StaffContext, dealId: string, body: Record<string, unknown>, meta: RequestMeta) {
+    return this.money.landownerPayout(actor, dealId, body, meta);
   }
 
   // ---------- partner bank account and Payments ----------
@@ -417,14 +395,18 @@ export class PrmClosingService {
     return this.bank(partnerId);
   }
 
-  /** The partner's commission table (gross, TDS, net; paid or due). */
+  /** The partner's commission table: one row per received phase payment (gross, TDS, net; paid or due). */
   async partnerCommissions(partnerId: string) {
     const { rows } = await this.pool.query(
-      `SELECT d.id, d.deal_code, d.title, d.deal_type, c.base_amount, c.rate_percent, c.gross, c.tds_percent, c.tds_amount, c.net, c.status, c.paid_on, c.utr, c.bank_snapshot
-         FROM prm.commissions c JOIN prm.deals d ON d.id = c.deal_id WHERE d.growth_partner_id = $1 ORDER BY c.created_at DESC`, [partnerId],
+      `SELECT d.id, d.deal_code, d.title, d.deal_type, c.id AS line_id, c.stage_no, sd.deal_code AS from_code, m.paid_on AS received_on,
+              c.base_amount, c.rate_percent, c.gross, c.tds_percent, c.tds_amount, c.net, c.status, c.paid_on, c.utr, c.bank_snapshot
+         FROM prm.commissions c JOIN prm.deals d ON d.id = c.deal_id LEFT JOIN prm.deals sd ON sd.id = c.source_deal_id
+         LEFT JOIN prm.money_events m ON m.id = c.source_event_id
+        WHERE d.growth_partner_id = $1 ORDER BY c.created_at DESC`, [partnerId],
     );
     return rows.map((r) => ({
-      dealId: r.id, dealCode: r.deal_code, title: r.title, dealType: r.deal_type, base: num(r.base_amount), ratePercent: num(r.rate_percent),
+      dealId: r.id, dealCode: r.deal_code, title: r.title, dealType: r.deal_type, lineId: r.line_id, stageNo: r.stage_no, fromDealCode: r.from_code ?? null,
+      receivedOn: dateText(r.received_on), base: num(r.base_amount), ratePercent: num(r.rate_percent),
       gross: num(r.gross), tdsPercent: num(r.tds_percent), tds: num(r.tds_amount), net: num(r.net), status: r.status, paidOn: dateText(r.paid_on),
       utr: r.utr, accountLast4: r.bank_snapshot?.accountLast4 ?? null,
     }));
@@ -442,7 +424,7 @@ export class PrmClosingService {
           WHERE a.deal_id = $1 ORDER BY a.visit_at`, [dealId]),
       this.pool.query('SELECT kind, stage_no, return_id, amount, paid_on, mode, reference, receipt_file_id, status, note, created_at FROM prm.money_events WHERE deal_id = $1 ORDER BY paid_on, created_at', [dealId]),
       this.pool.query('SELECT step, done_on, reference, file_id FROM prm.milestones WHERE deal_id = $1', [dealId]),
-      this.pool.query('SELECT * FROM prm.commissions WHERE deal_id = $1', [dealId]),
+      this.money.dealMoney(dealId, viewer),
       this.pool.query('SELECT b.* FROM prm.partner_bank b JOIN prm.deals d ON d.growth_partner_id = b.growth_partner_id WHERE d.id = $1', [dealId]),
     ]);
     const x = d.rows[0];
@@ -468,11 +450,8 @@ export class PrmClosingService {
       currentStep: currentStep(st, x.deal_type),
       milestones: Object.fromEntries(ms.rows.map((r) => [r.step, { doneOn: dateText(r.done_on), reference: r.reference, fileId: r.file_id }])),
       finalAmount: num(x.final_amount), acceptedPrice: num(x.accepted_price), accountEntryRef: staff ? x.account_entry_ref : null, closedAt: iso(x.closed_at),
-      commissionRecord: cm.rows[0] ? {
-        base: num(cm.rows[0].base_amount), ratePercent: num(cm.rows[0].rate_percent), gross: num(cm.rows[0].gross), tdsPercent: num(cm.rows[0].tds_percent),
-        tds: num(cm.rows[0].tds_amount), net: num(cm.rows[0].net), status: cm.rows[0].status, paidOn: dateText(cm.rows[0].paid_on), utr: cm.rows[0].utr,
-        accountLast4: cm.rows[0].bank_snapshot?.accountLast4 ?? null,
-      } : null,
+      // Commission lines, one per phase payment received (and the landowner payouts for staff on a land deal).
+      commissionLines: cm,
       tdsPercent: s.tdsPercent,
     };
     if (!staff) return { ...out, canConfirm: st === 'GO_AHEAD_SENT' };
@@ -497,7 +476,8 @@ export class PrmClosingService {
         registration: has(PRM_PERMISSION.recordRegistration) && st === 'ADVANCE_DONE' && x.deal_type === 'GPL',
         agreement: has(PRM_PERMISSION.recordRegistration) && st === (x.deal_type === 'GPL' ? 'REGISTRATION_DONE' : 'ADVANCE_DONE'),
         close: has(PRM_PERMISSION.close) && st === 'AGREEMENT_DONE',
-        payout: has(PRM_PERMISSION.commissionPayout) && st === 'CLOSED',
+        payout: has(PRM_PERMISSION.commissionPayout) && cm.totals.due > 0,
+        landownerPayout: has(PRM_PERMISSION.commissionPayout) && !!('landowner' in cm && cm.landowner?.some((l) => l.status === 'DUE' && (l.amount ?? 0) > 0)),
       },
     };
   }

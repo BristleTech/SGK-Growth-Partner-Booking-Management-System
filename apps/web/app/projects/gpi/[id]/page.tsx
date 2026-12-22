@@ -8,6 +8,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { GpShell } from '../../../../components/GpShell';
 import { PrmPartnerTabs } from '../../../../components/PrmTabs';
 import { PaymentTerms } from '../../../../components/PrmClosing';
+import { FileViewer } from '../../../../components/PrmFiles';
 import { api, apiForm } from '../../../../lib/api';
 import { shrinkPhoto } from '../../../../lib/files';
 import { inr } from '../../../../lib/prm';
@@ -15,6 +16,30 @@ import { PartnerDealFull, rupeesInWords } from '../../../../lib/prm-gpl';
 import { CO_KYC_FILE, CoInvestor, NOMINEE_KYC_FILE, errorText, fmtDay } from '../../../../lib/prm-closing';
 
 const STEPS = ['Amount', 'Investors', 'Review'];
+
+/** A small picture of an uploaded photo, so the partner can see at a glance what they added. */
+function KycThumb({ fileId, onOpen }: { fileId: string; onOpen: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ url: string; mimeType: string }>(`/prm/files/${fileId}/url`).then((r) => { if (live && r.mimeType.startsWith('image/')) setUrl(r.url); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [fileId]);
+  if (!url) return null;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <button type="button" className="prm-kyc-thumb" onClick={onOpen} title="View the photo"><img src={url} alt="Uploaded photo" draggable={false} /></button>;
+}
+
+/** The eye button: opens what was uploaded in a view-only window. */
+function EyeButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <button type="button" className="btn btn-outline btn-sm prm-eye" onClick={onClick} aria-label={label} title={label}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" /><circle cx="12" cy="12" r="3" />
+      </svg>
+    </button>
+  );
+}
 interface Person { id?: string; fullName: string; mobile: string; email: string; relation: string; sharePercent: string; panNumber: string; isAdult: boolean; consent: boolean;
   nomineeName: string; nomineeRelation: string; nomineeMobile: string }
 const toPerson = (c: CoInvestor): Person => ({
@@ -43,6 +68,9 @@ function GpiForm() {
   const [missing, setMissing] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [last4, setLast4] = useState<Record<string, string>>({});
+  /** An Aadhaar picked before its last 4 digits were typed: it uploads as soon as the 4 digits are in. */
+  const [pendingAadhaar, setPendingAadhaar] = useState<Record<string, { personId: string; kind: string; file: File }>>({});
+  const [viewing, setViewing] = useState<{ id: string; name: string; label: string } | null>(null);
   const [accepting, setAccepting] = useState<Record<number, boolean>>({});
   /** "Please fill in this detail" messages under each investor's empty fields, keyed "<row>.<field>". */
   const [pErr, setPErr] = useState<Record<string, string>>({});
@@ -94,13 +122,14 @@ function GpiForm() {
       return false;
     }
   }
-  async function upload(personId: string, kind: string, file: File, last4Key = personId) {
+  const uploadAadhaar = (personId: string, kind: string, file: File, digits: string) => upload(personId, kind, file, personId, digits);
+  async function upload(personId: string, kind: string, file: File, last4Key = personId, digits?: string) {
     setErr('');
     try {
       const fd = new FormData();
       fd.append('kind', kind);
       fd.append('coInvestorId', personId);
-      if (kind.endsWith('_AADHAAR')) fd.append('aadhaarLast4', last4[last4Key] ?? '');
+      if (kind.endsWith('_AADHAAR')) fd.append('aadhaarLast4', digits ?? last4[last4Key] ?? '');
       fd.append('file', kind.endsWith('_PHOTO') || (file.type.startsWith('image/') && file.size > 4_000_000) ? await shrinkPhoto(file) : file);
       await apiForm(`/prm/gpi/${id}/files`, fd);
       await load(false);
@@ -195,16 +224,51 @@ function GpiForm() {
         const rej = set_ === INVESTOR_KYC && s.kyc[k].status === 'REJECTED';
         return (
           <li key={k}>
-            <div className="name"><b>{k === 'PHOTO' ? 'Photo' : k === 'PAN' ? 'PAN card' : 'Aadhaar'}<span className="req" aria-hidden="true"> *</span></b><span className="file">{f ? f.name : 'Not added'}</span>{rej && <span className="error">{s.kyc[k].note}</span>}{!f && pe(i, `${set_.err}.${k}`)}</div>
+            {(() => {
+              const what = `${set_ === NOMINEE_KYC ? "Nominee's " : ''}${k === 'PHOTO' ? 'photo' : k === 'PAN' ? 'PAN card' : 'Aadhaar'}`;
+              const view = f && f.canOpen ? () => setViewing({ id: f.id, name: f.name, label: what }) : null;
+              const key4 = set_.key(s.id);
+              const waiting = k === 'AADHAAR' ? pendingAadhaar[key4] : undefined;
+              return (
+                <div className="name prm-kyc-name">
+                  {k === 'PHOTO' && f && view && <KycThumb key={f.id} fileId={f.id} onOpen={view} />}
+                  <div>
+                    <b>{k === 'PHOTO' ? 'Photo' : k === 'PAN' ? 'PAN card' : 'Aadhaar'}<span className="req" aria-hidden="true"> *</span></b>
+                    <span className="file">{waiting ? `${waiting.file.name} · enter the last 4 digits to finish` : f ? <>✓ {f.name}</> : 'Not added'}</span>
+                    {rej && <span className="error">{s.kyc[k].note}</span>}{!f && !waiting && pe(i, `${set_.err}.${k}`)}
+                  </div>
+                </div>
+              );
+            })()}
             <div className="actions">
-              {k === 'AADHAAR' && <input className="input prm-last4" aria-label={set_ === NOMINEE_KYC ? "Last 4 digits of the nominee's Aadhaar" : "Last 4 digits of Aadhaar"} placeholder="Last 4" maxLength={4} inputMode="numeric" value={last4[set_.key(s.id)] ?? ''} onChange={(e) => setLast4({ ...last4, [set_.key(s.id)]: e.target.value.replace(/[^0-9]/g, '') })} />}
               {(() => {
-                const off = k === 'AADHAAR' && !/^\d{4}$/.test(last4[set_.key(s.id)] ?? '');
-                const pick = (list: FileList | null) => { const file = list?.[0]; if (file) upload(s.id, set_.files[k], file, set_.key(s.id)); };
+                const key4 = set_.key(s.id);
+                const what = `${set_ === NOMINEE_KYC ? "Nominee's " : ''}${k === 'PHOTO' ? 'photo' : k === 'PAN' ? 'PAN card' : 'Aadhaar'}`;
+                // Camera and Gallery only (no Files button, the user asked 20 Dec 2026). Aadhaar: they open at once; the file waits for the last 4 digits if they are not typed yet.
+                const pick = (list: FileList | null) => {
+                  const file = list?.[0];
+                  if (!file) return;
+                  if (k === 'AADHAAR' && !/^\d{4}$/.test(last4[key4] ?? '')) {
+                    setPendingAadhaar({ ...pendingAadhaar, [key4]: { personId: s.id, kind: set_.files[k], file } });
+                    return;
+                  }
+                  upload(s.id, set_.files[k], file, key4);
+                };
+                const type4 = (v: string) => {
+                  const digits = v.replace(/[^0-9]/g, '');
+                  setLast4({ ...last4, [key4]: digits });
+                  const waiting = pendingAadhaar[key4];
+                  if (waiting && digits.length === 4) {
+                    const { [key4]: _done, ...rest } = pendingAadhaar;
+                    setPendingAadhaar(rest);
+                    uploadAadhaar(waiting.personId, waiting.kind, waiting.file, digits);
+                  }
+                };
                 return <>
-                  <CameraButton label="Camera" facing={k === 'PHOTO' ? 'user' : 'environment'} fileName={`${set_.err === 'ndoc' ? 'nominee-' : ''}${k.toLowerCase()}.jpg`} disabled={off} onFiles={pick} />
-                  <label className={`btn btn-outline btn-sm ${off ? 'is-disabled' : ''}`}>Gallery<input hidden type="file" accept="image/jpeg,image/png" disabled={off} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} /></label>
-                  {k !== 'PHOTO' && <label className={`btn btn-outline btn-sm ${off ? 'is-disabled' : ''}`}>Files<input hidden type="file" accept="application/pdf,image/jpeg,image/png" disabled={off} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} /></label>}
+                  {k === 'AADHAAR' && <input className={`input prm-last4${pendingAadhaar[key4] ? ' is-invalid' : ''}`} aria-label={set_ === NOMINEE_KYC ? "Last 4 digits of the nominee's Aadhaar" : "Last 4 digits of Aadhaar"} placeholder="Last 4" maxLength={4} inputMode="numeric" value={last4[key4] ?? ''} onChange={(e) => type4(e.target.value)} />}
+                  {f && f.canOpen && <EyeButton label={`View the ${what.toLowerCase()}`} onClick={() => setViewing({ id: f.id, name: f.name, label: what })} />}
+                  <CameraButton label="Camera" facing={k === 'PHOTO' ? 'user' : 'environment'} fileName={`${set_.err === 'ndoc' ? 'nominee-' : ''}${k.toLowerCase()}.jpg`} onFiles={pick} />
+                  <label className="btn btn-outline btn-sm">Gallery<input hidden type="file" accept="image/jpeg,image/png" onChange={(e) => { pick(e.target.files); e.target.value = ''; }} /></label>
                 </>;
               })()}
             </div>
@@ -237,7 +301,7 @@ function GpiForm() {
             {amt > 0 && <span className="help">{inr(amt)} · {rupeesInWords(amt)}</span>}
           </label>
           <h2 className="section-title">Payment stages<span className="req" aria-hidden="true"> *</span></h2>
-          <p className="help">Tick the stages you commit to now (at least one; tick all 4 to pay 100%). Each stage has a due date and an end date set by SGK.</p>
+          <p className="help">Tick the stages you commit to now (at least one; tick them all to pay 100%). Each stage has a due date and an end date set by SGK.</p>
           <ul className="prm-stage-ticks">
             {inv.stages.map((s) => (
               <li key={s.stageNo}>
@@ -327,7 +391,7 @@ function GpiForm() {
           })}
           <span className={Math.abs(share - 100) < 0.01 ? 'help' : 'error'}>Shares total {share}%{pErr.share ? ' — must be exactly 100%' : ''}</span>
           <div className="row-actions">
-            <button className="btn btn-ghost btn-sm" disabled={people.length >= 10} onClick={() => { setPeople([...people, blank()]); setPeopleDirty(true); }}>+ Add co-investor</button>
+            <button className="btn btn-ghost btn-sm" disabled={people.length >= 10} onClick={() => { setPeople([...people, blank()]); setPeopleDirty(true); }}>Add co-investor</button>
             <button className="btn btn-outline btn-sm" disabled={!peopleDirty} onClick={() => { if (checkPeople(false)) void savePeople(); }}>Save investors</button>
           </div>
         </section>
@@ -353,6 +417,7 @@ function GpiForm() {
         {step > 0 ? <button className="btn btn-ghost" onClick={() => go(step - 1)}><BackIcon />Back</button> : <Link className="btn btn-ghost" href="/projects/mine">Save and exit</Link>}
         {step < 2 && <button className="btn btn-primary" onClick={() => go(step + 1)}>Save and continue</button>}
       </div>
+      {viewing && <FileViewer file={viewing} onClose={() => setViewing(null)} />}
     </>
   );
 }

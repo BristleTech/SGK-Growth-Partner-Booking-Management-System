@@ -112,6 +112,19 @@ select.input { appearance: auto; }
 .kyc .name { display: grid; gap: 2px; min-width: 0; }
 .kyc .file { font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
 .kyc .actions { display: flex; gap: 8px; align-items: center; }
+/* Staff investor / nominee KYC rows: the same three columns on every row (name and file | status | buttons). */
+.kyc.prm-kyc-rows li { display: grid; grid-template-columns: minmax(0, 1fr) 112px minmax(80px, auto); align-items: center; gap: 12px; }
+.prm-kyc-rows .name { justify-items: start; }
+.prm-kyc-rows .file { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prm-kyc-rows .status { display: flex; justify-content: flex-start; }
+.prm-kyc-rows .actions { justify-content: flex-end; flex-wrap: wrap; }
+.prm-kyc-rows .prm-verify { display: flex; gap: 8px; align-items: center; }
+.prm-kyc-rows .prm-verify:empty { display: none; }
+.prm-kyc-rows .prm-verify .btn { width: 5.5rem; }
+@media (max-width: 560px) {
+  .kyc.prm-kyc-rows li { grid-template-columns: minmax(0, 1fr) auto; }
+  .prm-kyc-rows .actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
 .btn-sm { height: 36px; padding: 0 14px; font-size: 14px; width: auto; }
 .btn-ghost { background: transparent; color: var(--brand-primary); border-color: transparent; }
 .btn-danger { background: #C40D0D; color: #fff; }
@@ -550,7 +563,8 @@ label.btn { position: relative; }
 .prm-progress li { position: relative; padding: 6px 0 6px 26px; font-size: 14px; color: var(--text-muted); }
 .prm-progress li::before { content: ''; position: absolute; left: 4px; top: 10px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--bg-surface); }
 .prm-progress li.done { color: var(--text-secondary); }
-.prm-progress li.done::before { background: var(--brand-primary); border-color: var(--brand-primary); }
+/* Done stages show a green tick, not a dot */
+.prm-progress li.done::before { content: '✓'; left: 2px; top: 5px; width: auto; height: auto; border: 0; border-radius: 0; background: none; color: #3B7A14; font-size: 17px; font-weight: 700; line-height: 1; }
 .prm-progress li.on { color: var(--text-primary); font-weight: 600; }
 .prm-progress li.on::before { border-color: var(--brand-accent); background: var(--brand-accent); }
 .prm-card-link { text-decoration: none; color: inherit; }
@@ -580,6 +594,12 @@ label.btn { position: relative; }
 .prm-stage-ticks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .prm-stage-ticks li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); }
 .prm-last4 { width: 84px; }
+/* KYC rows on the GPI form: a clear picture of the uploaded photo, and the eye button to view any upload */
+.prm-kyc-name { display: flex; gap: 12px; align-items: center; }
+.prm-kyc-name > div { display: grid; gap: 2px; }
+.prm-kyc-thumb { flex: none; width: 64px; height: 80px; padding: 0; border: 1.5px solid var(--brand-primary); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-secondary); cursor: zoom-in; }
+.prm-kyc-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+.prm-eye { display: inline-flex; align-items: center; justify-content: center; padding-inline: 8px; }
 .prm-cancelled { opacity: .6; }
 
 /* ---- PRM: step marks (✓ / ✗ / on hold), payment status, nominee ---- */
@@ -730,6 +750,10 @@ input, textarea, select, [contenteditable="true"] { caret-color: auto; }
 .dash-bar-fill { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; transition: height .3s; }
 .dash-bar-val { font-size: 14px; }
 .dash-bar-label { font-size: 13px; text-align: center; color: var(--text-secondary); }
+/* Every label keeps room for two lines, so a label that wraps ("Investment projects") does not lift its bar:
+   all bars stand on the same base line. */
+.dash-bar { width: 128px; }
+.dash-bar-label { min-height: calc(2 * 1.4em); line-height: 1.4; }
 .dash-pay { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 560px) { .dash-pay { grid-template-columns: 1fr; } }
 .dash-pay-tile { display: grid; gap: 4px; padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-default); border-left-width: 5px; }
@@ -855,3 +879,7 @@ input, textarea, select, [contenteditable="true"] { caret-color: auto; }
 .prm-roi.is-down b, .prm-roi.is-down .prm-roi-pct { color: #c4251b; }
 @media (max-width: 640px) { .prm-roi { grid-template-columns: 1fr 1fr; } }
 .prm-sub-title.is-first { margin-top: 4px; padding-top: 0; border-top: 0; }
+
+/* Staff deal header: code + status on the left, Export (completed deals) on the right */
+.prm-deal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.prm-deal-export { display: flex; align-items: center; gap: 8px; }

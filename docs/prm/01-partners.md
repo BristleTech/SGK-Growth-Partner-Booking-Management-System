@@ -17,3 +17,6 @@ the SGK office address (with map) or the Sub-Registrar office name, date and tim
 
 **Payments tab:** stage dates and status (Paid / Due / Overdue / Upcoming), the return schedule with each investor's split,
 commission (gross, TDS, net, UTR when paid) and your **bank account for commission**. Add it before your first deal closes.
+
+**Share a project:** on an investment project, **Share** (or **WhatsApp**) sends a link with only the project name. Whoever opens it
+must log in as a Growth Partner; after logging in they land on that project.

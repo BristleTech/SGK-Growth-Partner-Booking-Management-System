@@ -100,6 +100,32 @@ describe('GP PRM Phases 3–5 — closing, investments, reminders and reports', 
     ],
   });
 
+  /**
+   * Publishes the land of a GPL deal as an investment project (the given payment phases) and puts one investor on it at
+   * the given status. The investor is set up in the database: the GPI form itself is covered by the GPI test.
+   */
+  async function landProject(gplId: string, value: number, percents: number[], investorStatus = 'PARTNER_CONFIRMED') {
+    const p = await as(admin).post('/api/v1/prm/admin/projects', {
+      name: `Land project ${randomBytes(2).toString('hex')}`, location: 'Hoskote', projectValue: value, tenureMonths: 24, paymentTerms: 'Pay each phase on time.', sourceDealId: gplId,
+    });
+    expect(p.status).toBe(201);
+    const pid = p.body.id as string;
+    const stages = percents.map((percent, i) => ({ percent, dueDate: dayOffset(i * 30), endDate: dayOffset(i * 30 + 10) }));
+    expect((await as(admin).put(`/api/v1/prm/admin/projects/${pid}/schedule`, { stages, returns: SCHEDULE().returns })).status).toBe(200);
+    expect((await as(admin).post(`/api/v1/prm/admin/projects/${pid}/status`, { status: 'PUBLISHED' })).status).toBe(200);
+    const investor = await activePartner(app, pool);
+    const code = (await pool.query(`SELECT prm.next_deal_code('GPI') AS c`)).rows[0].c;
+    const gid = (await pool.query(
+      `INSERT INTO prm.deals (deal_type, growth_partner_id, title, status, deal_code, submitted_at) VALUES ('GPI', $1, 'Investment', $2, $3, now()) RETURNING id`,
+      [investor.id, investorStatus, code])).rows[0].id as string;
+    await pool.query('INSERT INTO prm.gpi_details (deal_id, project_id, amount) VALUES ($1, $2, $3)', [gid, pid, value]);
+    await pool.query(`INSERT INTO prm.investment_stages (deal_id, stage_no, percent, amount, due_date, end_date, committed)
+                      SELECT $1, stage_no, percent, round($2 * percent / 100, 2), due_date, end_date, true FROM prm.project_stages WHERE project_id = $3`, [gid, value, pid]);
+    return { pid, gid, gpiBase: `/api/v1/prm/admin/deals/${gid}`, investor };
+  }
+  const phasePaid = (gpiBase: string, stageNo: number, amount: number) =>
+    as(admin).upload(`${gpiBase}/stage-payments`, { stageNo: String(stageNo), amount: String(amount), paidOn: TODAY, mode: 'RTGS' }, uniquePdf(), 'r.pdf', 'receipt');
+
   beforeAll(async () => {
     app = await createTestApp();
     pool = testPool();
@@ -224,28 +250,113 @@ describe('GP PRM Phases 3–5 — closing, investments, reminders and reports', 
     expect((await as(accounts).post(`${base}/close`, { finalAmount: 25000000, accountEntryRef: 'JV-1' })).status).toBe(403);
     const closed = await as(admin).post(`${base}/close`, { finalAmount: 25000000, accountEntryRef: 'JV-2026-001' });
     expect(closed.status).toBe(200);
+    // Commission follows the money (19 Dec 2026): nothing is due at Close. It is earned as investors pay for the land.
+    expect(closed.body).toMatchObject({ status: 'CLOSED', commission: { base: 25000000, ratePercent: 3, gross: 750000, net: 712500 } });
     staff = (await as(admin).get(base)).body;
-    expect(staff.commissionRecord).toMatchObject({ base: 25000000, ratePercent: 3, gross: 750000, tdsPercent: 5, tds: 37500, net: 712500, status: 'DUE' });
-    expect((await as(gp).get('/api/v1/prm/me')).body.commission).toMatchObject({ due: 712500, dueProjects: 1 });
-    expect((await as(admin).get('/api/v1/prm/admin/queue')).body.tiles.commissionDue).toBeGreaterThanOrEqual(712500);
+    expect(staff.commissionLines).toMatchObject({ lines: [], totals: { due: 0, paid: 0 }, progress: { kind: 'LAND', total: 25000000, received: 0 } });
+    expect((await as(gp).get('/api/v1/prm/me')).body.commission).toMatchObject({ due: 0 });
+    const notice = await pool.query(`SELECT metadata->>'notice' AS n FROM platform.audit_events WHERE entity_id = $1 AND action = 'PRM_DEAL_CLOSED'`, [id]);
+    expect(notice.rows[0].n).toContain('3% of each payment investors make');
+    expect((await as(admin).post(`${base}/payout`, { paidOn: TODAY, utr: 'UTR12345678' })).body.error.details.fields.lineId).toBe('No commission is due on this deal');
 
-    // Payout needs the partner's bank details; the account number is masked for the partner and for staff without payout.
-    expect((await as(admin).post(`${base}/payout`, { paidOn: TODAY, utr: 'UTR12345678' })).status).toBe(400);
+    // The account number is masked for the partner and for staff without payout.
     expect((await as(gp).put('/api/v1/prm/me/bank', { holderName: 'Test', accountNumber: '12', ifsc: 'bad' })).status).toBe(400);
     expect((await as(gp).put('/api/v1/prm/me/bank', { holderName: 'Test Partner', accountNumber: '123456789012', ifsc: 'sbin0001234', bankName: 'SBI' })).status).toBe(200);
     expect((await as(gp).get('/api/v1/prm/me/bank')).body).toMatchObject({ accountMasked: 'XXXX9012', ifsc: 'SBIN0001234' });
     expect((await as(md).get(base)).body.bank.account).toBe('XXXX9012');
     expect((await as(admin).get(base)).body.bank.account).toBe('123456789012');
-    const paid = await as(admin).post(`${base}/payout`, { paidOn: TODAY, utr: 'utr12345678', mode: 'NEFT' });
-    expect(paid.body.status).toBe('COMMISSION_PAID');
-    const pay = (await as(gp).get('/api/v1/prm/payments')).body;
-    expect(pay.commissions[0]).toMatchObject({ net: 712500, status: 'PAID', utr: 'UTR12345678', accountLast4: '9012' });
-    expect(JSON.stringify(pay)).not.toContain('123456789012');
+    expect(JSON.stringify((await as(gp).get('/api/v1/prm/payments')).body)).not.toContain('123456789012');
     const actions = (await pool.query(`SELECT action FROM platform.audit_events WHERE entity_id = $1 ORDER BY id`, [id])).rows.map((r) => r.action);
     expect(actions).toEqual(expect.arrayContaining([
       'PRM_GO_AHEAD_SENT', 'PRM_PARTNER_CONFIRMED', 'PRM_APPOINTMENT_BOOKED', 'PRM_APPOINTMENT_CANCELLED', 'PRM_ADVANCE_RECORDED',
-      'PRM_REGISTRATION_RECORDED', 'PRM_AGREEMENT_RECORDED', 'PRM_DEAL_CLOSED', 'PRM_COMMISSION_PAID',
+      'PRM_REGISTRATION_RECORDED', 'PRM_AGREEMENT_RECORDED', 'PRM_DEAL_CLOSED',
     ]));
+  });
+
+  it('commission follows the money: GPL, GPI and landowner are paid per phase received; land part capped at the land price', async () => {
+    // Land 1 Cr (GPL 3%), project 1.2 Cr in 4 phases of 30 lakh (GPI 1.5% on 1.2 Cr), TDS 5%.
+    const gplGp = await activePartner(app, pool);
+    const { id, base } = await gplAwaitingFinal(gplGp.jar);
+    await as(admin).post(`${base}/final-decision`, { decision: 'APPROVE', comment: 'Go ahead' });
+    await as(gplGp.jar).post(`/api/v1/prm/deals/${id}/confirm`);
+    await priceAccepted(gplGp.jar, id, base, 10000000);
+    expect((await as(admin).upload(`${base}/advance`, { amount: '500000', paidOn: TODAY, mode: 'NEFT' }, uniquePdf(), 'receipt.pdf', 'receipt')).body.status).toBe('ADVANCE_DONE');
+    // The investor's first phase is received during the review (before the go-ahead): it earns nothing yet.
+    const { pid, gid, gpiBase, investor } = await landProject(id, 12000000, [25, 25, 25, 25], 'GO_AHEAD_SENT');
+    expect((await phasePaid(gpiBase, 1, 3000000)).body).toMatchObject({ status: 'GO_AHEAD_SENT', paymentStatus: 'SUCCESS' });
+    expect((await as(admin).get(gpiBase)).body.commissionLines.lines).toEqual([]);
+    // On Confirm, an investment that already paid its first phase goes straight to "Advance done" and earns for it.
+    expect((await as(investor.jar).post(`/api/v1/prm/deals/${gid}/confirm`)).body.status).toBe('ADVANCE_DONE');
+    expect((await phasePaid(gpiBase, 2, 3000000)).body.status).toBe('ADVANCE_DONE');
+    let gpi = (await as(admin).get(gpiBase)).body.commissionLines;
+    expect(gpi.lines.map((l: { stageNo: number; base: number; ratePercent: number; gross: number; tds: number; net: number; status: string }) =>
+      [l.stageNo, l.base, l.ratePercent, l.gross, l.tds, l.net, l.status])).toEqual([[1, 3000000, 1.5, 45000, 2250, 42750, 'DUE'], [2, 3000000, 1.5, 45000, 2250, 42750, 'DUE']]);
+    expect(gpi.progress).toMatchObject({ kind: 'INVESTMENT', total: 12000000, received: 6000000 });
+    // SGK pays only the Advance: from then on investor money pays for the land, so the land deal earns at once (3% on the
+    // accepted price of 1 Cr), before it is closed. The landowner gets the rest, after SGK takes back its 5 lakh Advance.
+    let land = (await as(admin).get(base)).body;
+    expect(land.status).toBe('ADVANCE_DONE');
+    expect(land.commissionLines.lines.map((l: { stageNo: number; base: number; gross: number; net: number; fromDealCode: string }) => [l.stageNo, l.base, l.gross, l.net, l.fromDealCode]))
+      .toEqual([[1, 3000000, 90000, 85500, expect.stringMatching(/^GPI-/)], [2, 3000000, 90000, 85500, expect.stringMatching(/^GPI-/)]]);
+    expect(land.commissionLines.landowner.map((l: { landPart: number; gplCommission: number; gpiCommission: number; advanceRecovered: number; amount: number; status: string }) =>
+      [l.landPart, l.gplCommission, l.gpiCommission, l.advanceRecovered, l.amount, l.status]))
+      .toEqual([[3000000, 90000, 45000, 500000, 2365000, 'DUE'], [3000000, 90000, 45000, 0, 2865000, 'DUE']]);
+    expect(land.closing).toMatchObject({ payout: true, landownerPayout: true });
+    expect((await as(gplGp.jar).get('/api/v1/prm/me')).body.commission).toMatchObject({ due: 171000 });
+    expect((await as(gplGp.jar).get(`/api/v1/prm/deals/${id}`)).body.commissionLines.landowner).toBeUndefined(); // staff only
+
+    // Registration, agreement and close: the final price (1 Cr) takes over from the accepted price; no lines are added twice.
+    await as(admin).upload(`${base}/milestones`, { step: 'REGISTRATION', doneOn: TODAY, reference: 'R-9' }, uniquePdf(), 'reg.pdf');
+    await as(admin).upload(`${base}/milestones`, { step: 'AGREEMENT', doneOn: TODAY }, uniquePdf(), 'agr.pdf');
+    expect((await as(admin).post(`${base}/close`, { finalAmount: 10000000, accountEntryRef: 'JV-LAND-1' })).body.status).toBe('CLOSED');
+    expect((await as(admin).get(base)).body.commissionLines.lines).toHaveLength(2);
+
+    // Phases 3 and 4: the land part stops at the land price (30 + 30 + 30 + 10 lakh); the last 20 lakh is not land money.
+    await phasePaid(gpiBase, 3, 3000000);
+    await phasePaid(gpiBase, 4, 3000000);
+    land = (await as(admin).get(base)).body;
+    expect(land.commissionLines.lines.map((l: { base: number }) => l.base)).toEqual([3000000, 3000000, 3000000, 1000000]);
+    expect(land.commissionLines.progress).toMatchObject({ total: 10000000, received: 10000000 });
+    expect(land.commissionLines.landowner[3]).toMatchObject({ received: 3000000, landPart: 1000000, gplCommission: 30000, gpiCommission: 15000, amount: 955000 });
+    gpi = (await as(admin).get(gpiBase)).body.commissionLines;
+    expect(gpi.lines).toHaveLength(4);
+    expect(gpi.totals).toMatchObject({ net: 171000, due: 171000, paid: 0 });
+    expect((await as(admin).get(`/api/v1/prm/admin/projects/${pid}`)).body.money).toEqual({
+      received: 12000000, gpiCommission: 180000, gplCommission: 300000, landownerDue: 9050000, landownerPaid: 0,
+    });
+
+    // Payouts: one line at a time (which line, when several are due); the deal is "Commission paid" after the last one.
+    await as(gplGp.jar).put('/api/v1/prm/me/bank', { holderName: 'Land Partner', accountNumber: '222233334444', ifsc: 'SBIN0001234', bankName: 'SBI' });
+    expect((await as(admin).post(`${base}/payout`, { paidOn: TODAY, utr: 'UTRLAND0001' })).body.error.details.fields.lineId).toBe('Choose which commission line you paid');
+    const lines = land.commissionLines.lines as Array<{ id: string }>;
+    for (const [i, l] of lines.entries()) {
+      const r = await as(admin).post(`${base}/payout`, { lineId: l.id, paidOn: TODAY, utr: `UTRLAND000${i}`, mode: 'NEFT' });
+      expect(r.body.status).toBe(i < lines.length - 1 ? 'CLOSED' : 'COMMISSION_PAID');
+    }
+    expect((await as(admin).post(`${base}/payout`, { lineId: lines[0].id, paidOn: TODAY, utr: 'UTRLAND0009' })).status).toBe(400); // already paid
+    const pay = (await as(gplGp.jar).get('/api/v1/prm/payments')).body.commissions;
+    expect(pay).toHaveLength(4);
+    expect(pay.every((c: { status: string; accountLast4: string }) => c.status === 'PAID' && c.accountLast4 === '4444')).toBe(true);
+
+    // Landowner payout: one received phase at a time, with its UTR; recorded once.
+    const lo = land.commissionLines.landowner[0].id as string;
+    expect((await as(md).post(`${base}/landowner-payout`, { payoutId: lo, paidOn: TODAY, utr: 'UTROWNER01' })).status).toBe(403);
+    expect((await as(admin).post(`${base}/landowner-payout`, { payoutId: lo, paidOn: TODAY, utr: 'UTROWNER01', mode: 'RTGS' })).status).toBe(200);
+    expect((await as(admin).post(`${base}/landowner-payout`, { payoutId: lo, paidOn: TODAY, utr: 'UTROWNER02' })).status).toBe(400);
+    expect((await as(admin).get(`/api/v1/prm/admin/projects/${pid}`)).body.money).toMatchObject({ landownerDue: 6685000, landownerPaid: 2365000 });
+    const ev = await pool.query(`SELECT amount FROM prm.money_events WHERE deal_id = $1 AND kind = 'LANDOWNER_PAYOUT'`, [id]);
+    expect(Number(ev.rows[0].amount)).toBe(2365000);
+  });
+
+  it('a project can have more than 4 payment phases (Admin adds them); they still total 100%', async () => {
+    const p = await as(admin).post('/api/v1/prm/admin/projects', { name: `Six phase ${randomBytes(2).toString('hex')}`, location: 'Anekal', projectValue: 6000000, tenureMonths: 24, paymentTerms: 'Terms' });
+    const url = `/api/v1/prm/admin/projects/${p.body.id}/schedule`;
+    const six = (pct: number[]) => ({ stages: pct.map((percent, i) => ({ percent, dueDate: dayOffset(i * 30), endDate: dayOffset(i * 30 + 5) })), returns: SCHEDULE().returns });
+    expect((await as(admin).put(url, six([20, 20, 20, 20, 10, 5]))).body.error.details.fields.stages).toBe('The payment phases must total 100%');
+    expect((await as(admin).put(url, six(Array(21).fill(5)))).status).toBe(400);
+    const ok = await as(admin).put(url, six([20, 20, 20, 20, 10, 10]));
+    expect(ok.status).toBe(200);
+    expect(ok.body.stages.map((x: { stageNo: number }) => x.stageNo)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('GPI: project with typed stages and returns → invest with co-investors → KYC → approve → stage payments → returns → close', async () => {
@@ -261,7 +372,7 @@ describe('GP PRM Phases 3–5 — closing, investments, reminders and reports', 
     bad.stages[1].endDate = dayOffset(1);
     const badRes = await as(admin).put(`/api/v1/prm/admin/projects/${pid}/schedule`, bad);
     expect(badRes.status).toBe(400);
-    expect(badRes.body.error.details.fields).toMatchObject({ stages: 'The 4 stages must total 100%', 'stages.2.endDate': expect.any(String) });
+    expect(badRes.body.error.details.fields).toMatchObject({ stages: 'The payment phases must total 100%', 'stages.2.endDate': expect.any(String) });
     expect((await as(admin).post(`/api/v1/prm/admin/projects/${pid}/status`, { status: 'PUBLISHED' })).status).toBe(400); // no schedule yet
     expect((await as(admin).put(`/api/v1/prm/admin/projects/${pid}/schedule`, SCHEDULE())).status).toBe(200);
     expect((await as(md).post(`/api/v1/prm/admin/projects/${pid}/status`, { status: 'PUBLISHED' })).status).toBe(403);
@@ -412,9 +523,14 @@ describe('GP PRM Phases 3–5 — closing, investments, reminders and reports', 
     expect((await as(admin).post(`${base}/returns/${ret.id}/paid`, { paidOn: TODAY, mode: 'NEFT', reference: 'RET1' })).status).toBe(200);
     expect((await as(admin).post(`${base}/returns/${ret.id}/paid`, { paidOn: TODAY, mode: 'NEFT' })).status).toBe(400);
 
-    // Close: commission on the invested amount (1.5% up to 3 Cr), less TDS.
-    expect((await as(admin).post(`${base}/close`, { accountEntryRef: 'JV-GPI-1' })).status).toBe(200);
-    expect((await as(admin).get(base)).body.commissionRecord).toMatchObject({ base: 6000000, ratePercent: 1.5, gross: 90000, tds: 4500, net: 85500 });
+    // Commission is earned on each phase payment received (1.5%: the slab of the whole 60 lakh), less TDS — not on the
+    // whole amount at Close. 48 lakh received so far.
+    expect((await as(admin).post(`${base}/close`, { accountEntryRef: 'JV-GPI-1' })).body.status).toBe('CLOSED');
+    const cl = (await as(admin).get(base)).body.commissionLines;
+    expect(cl.lines.map((l: { stageNo: number; base: number; gross: number; tds: number; net: number }) => [l.stageNo, l.base, l.gross, l.tds, l.net]))
+      .toEqual([[1, 1500000, 22500, 1125, 21375], [3, 1800000, 27000, 1350, 25650], [2, 1500000, 22500, 1125, 21375]]);
+    expect(cl.totals).toMatchObject({ net: 68400, due: 68400 });
+    expect(cl.landowner).toBeNull(); // an SGK project, not from a land deal: no landowner
 
     // Reports.
     expect((await as(md).get('/api/v1/prm/admin/reports')).status).toBe(403);
@@ -431,7 +547,9 @@ describe('GP PRM Phases 3–5 — closing, investments, reminders and reports', 
     expect(order.indexOf('SUBMITTED') < 0 || order.indexOf('CLOSED') < 0 || order.indexOf('SUBMITTED') < order.indexOf('CLOSED')).toBe(true);
     expect((await as(admin).get('/api/v1/prm/admin/projects')).body.items.find((x: { id: string }) => x.id === pid).roi).toBe('Y1 12% · Y2 ₹5,00,000');
     expect(rep.body.returns.some((r: { dealCode: string; paid: boolean }) => r.dealCode === sent.body.dealCode && r.paid)).toBe(true);
-    expect(rep.body.commissions.some((c: { dealCode: string; net: number }) => c.dealCode === sent.body.dealCode && c.net === 85500)).toBe(true);
+    expect(rep.body.commissions.some((c: { dealCode: string; net: number; stageNo: number }) => c.dealCode === sent.body.dealCode && c.net === 25650 && c.stageNo === 3)).toBe(true);
+    // GP performance counts the investment once, however many commission lines it has.
+    expect(rep.body.partners.find((g: { commissionNet: number }) => g.commissionNet === 68400)).toMatchObject({ gpi: 1, closed: 1 });
     expect(JSON.stringify(rep.body)).not.toMatch(/ABCDE1111F|5555/);
     expect((await as(admin).get('/api/v1/prm/admin/reports?from=2026-12-31&to=2026-01-01')).status).toBe(400);
   });
@@ -462,6 +580,9 @@ describe('GP PRM Phases 3–5 — closing, investments, reminders and reports', 
     await as(admin).upload(`${base}/milestones`, { step: 'REGISTRATION', doneOn: TODAY, reference: 'R-1' }, uniquePdf(), 'reg.pdf');
     await as(admin).upload(`${base}/milestones`, { step: 'AGREEMENT', doneOn: TODAY }, uniquePdf(), 'agr.pdf');
     await as(admin).post(`${base}/close`, { finalAmount: 10000000, accountEntryRef: 'JV-N1' });
+    // An investor pays for the whole land in one phase: the GPL commission on it is due.
+    const { gpiBase } = await landProject(id, 10000000, [100]);
+    expect((await phasePaid(gpiBase, 1, 10000000)).body.status).toBe('ADVANCE_DONE');
 
     // Nominee: the partner names one with their own consent; staff see it.
     expect((await as(gp).put('/api/v1/prm/me/nominee', { fullName: 'Lakshmi', relation: 'Spouse' })).status).toBe(400); // consent tick

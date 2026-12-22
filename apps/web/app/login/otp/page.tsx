@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../../components/AuthCard';
 import { OtpInput } from '../../../components/OtpInput';
+import { takeRememberedPage } from '../../../lib/after-login';
 import { api, ApiCallError } from '../../../lib/api';
 import { maskMobile } from '../../../lib/mobile';
 
@@ -44,7 +45,7 @@ export default function PartnerOtp() {
     try {
       await api('/auth/gp/verify-otp', { method: 'POST', body: { challengeId: pending!.challengeId, code } });
       sessionStorage.removeItem('sgk_otp');
-      router.push('/account');
+      router.push(takeRememberedPage() ?? '/account'); // e.g. the shared project they opened before signing in
     } catch (err) {
       setError(err instanceof ApiCallError ? err.message : 'Something went wrong. Try again.');
     } finally {
