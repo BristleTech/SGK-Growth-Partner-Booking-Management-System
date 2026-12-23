@@ -93,6 +93,14 @@ export async function deletePartners(
     if (crossMoney.rowCount) {
       throw new Error(`Commissions or landowner payouts link these partners' deals with other partners' deals (${crossMoney.rows.map((r) => r.deal_code).join(', ')}) — nothing was deleted`);
     }
+    // IRM (Layer 3): investor accounts hold money in these partners' deals or follow a project made from their land.
+    const irmLinked = await client.query(
+      `SELECT DISTINCT d.deal_code FROM prm.deals d WHERE d.id = ANY($1) AND (
+          EXISTS (SELECT 1 FROM irm.holdings h WHERE h.deal_id = d.id)
+       OR EXISTS (SELECT 1 FROM prm.projects p JOIN irm.project_settings s ON s.project_id = p.id WHERE p.source_deal_id = d.id))`, [D]);
+    if (irmLinked.rowCount) {
+      throw new Error(`Investor (IRM) records are linked to these partners' deals (${irmLinked.rows.map((r) => r.deal_code).join(', ')}) — nothing was deleted`);
+    }
     const prmKeys = (await client.query<{ storage_key: string }>(
       `SELECT storage_key FROM prm.files WHERE growth_partner_id = ANY($1) OR deal_id = ANY($2) OR project_id = ANY($3)`, [P, D, PJ]))
       .rows.map((r) => r.storage_key);
