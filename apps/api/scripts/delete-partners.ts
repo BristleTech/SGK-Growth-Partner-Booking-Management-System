@@ -80,6 +80,19 @@ export async function deletePartners(
     if (othersInvested.rowCount) {
       throw new Error(`Other partners invested in a project published from these partners' land deal (${othersInvested.rows.map((r) => r.deal_code).join(', ')}) — nothing was deleted`);
     }
+    // Phase-wise money (0060): a commission or landowner payout earned from one deal's payment can sit on another deal.
+    const crossMoney = await client.query(
+      `SELECT DISTINCT d.deal_code FROM prm.deals d WHERE NOT (d.id = ANY($1)) AND (
+          EXISTS (SELECT 1 FROM prm.commissions c JOIN prm.money_events m ON m.id = c.source_event_id
+                   WHERE c.deal_id = d.id AND m.deal_id = ANY($1))
+       OR EXISTS (SELECT 1 FROM prm.commissions c WHERE c.deal_id = d.id AND c.source_deal_id = ANY($1))
+       OR EXISTS (SELECT 1 FROM prm.landowner_payouts l JOIN prm.money_events m ON m.id = l.source_event_id
+                   WHERE l.gpl_deal_id = d.id AND m.deal_id = ANY($1))
+       OR EXISTS (SELECT 1 FROM prm.landowner_payouts l JOIN prm.money_events m ON m.id = l.source_event_id
+                   WHERE m.deal_id = d.id AND l.gpl_deal_id = ANY($1)))`, [D]);
+    if (crossMoney.rowCount) {
+      throw new Error(`Commissions or landowner payouts link these partners' deals with other partners' deals (${crossMoney.rows.map((r) => r.deal_code).join(', ')}) — nothing was deleted`);
+    }
     const prmKeys = (await client.query<{ storage_key: string }>(
       `SELECT storage_key FROM prm.files WHERE growth_partner_id = ANY($1) OR deal_id = ANY($2) OR project_id = ANY($3)`, [P, D, PJ]))
       .rows.map((r) => r.storage_key);
@@ -88,9 +101,10 @@ export async function deletePartners(
     await del('notification attempts', `DELETE FROM platform.notification_attempts WHERE notification_id IN (${N})`, [P, B, D]);
     await del('notifications', `DELETE FROM platform.notifications WHERE partner_id = ANY($1) OR booking_id = ANY($2) OR prm_deal_id = ANY($3)`, [P, B, D]);
     // Rows that point at PRM files go first, then the files, then the projects and the deals (the rest cascades).
+    await del('PRM landowner payouts', `DELETE FROM prm.landowner_payouts WHERE gpl_deal_id = ANY($1)`, [D]);
+    await del('PRM commissions', `DELETE FROM prm.commissions WHERE deal_id = ANY($1)`, [D]);
     await del('PRM payments', `DELETE FROM prm.money_events WHERE deal_id = ANY($1)`, [D]);
     await del('PRM milestones', `DELETE FROM prm.milestones WHERE deal_id = ANY($1)`, [D]);
-    await del('PRM commissions', `DELETE FROM prm.commissions WHERE deal_id = ANY($1)`, [D]);
     await del('PRM office visits', `DELETE FROM prm.appointments WHERE deal_id = ANY($1)`, [D]);
     await del('PRM deal history', `DELETE FROM prm.deal_events WHERE deal_id = ANY($1)`, [D]);
     await del('PRM KYC checks', `DELETE FROM prm.kyc_checks WHERE deal_id = ANY($1)`, [D]);
