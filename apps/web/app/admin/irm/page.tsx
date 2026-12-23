@@ -46,8 +46,8 @@ function SetUp({ board, onClose }: { board: Board; onClose: () => void }) {
     } catch (e) { const f = errFields(e); setFields(f); if (!Object.keys(f).length) setError(errText(e)); setBusy(false); }
   }
   return (
-    <FormModal title="Set up a project for investors" line="Investors of this project then see its phases, milestones and approvals. You can change everything after." error={error} busy={busy} submitLabel="Set up project" onCancel={onClose} onSubmit={submit}>
-      {board.notSetUp.length === 0 ? <p className="body-sm">Every published project is set up. Publish a project in Projects (PRM) first.</p> : (
+    <FormModal title="Set up a project for investors" line="Investors of this project then see its phases, milestones and approvals. You can change everything after." error={error} busy={busy} submitLabel="Set up project" noSubmit={board.notSetUp.length === 0} onCancel={onClose} onSubmit={submit}>
+      {board.notSetUp.length === 0 ? <p className="body-sm">Every published project is already set up for investors. To add another, first publish it in <Link className="link" href="/admin/prm/investments">GP PRM › Investment projects</Link>.</p> : (
         <>
           <Field id="projectId" label="Project" error={fields.projectId}>
             <select id="projectId" className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>

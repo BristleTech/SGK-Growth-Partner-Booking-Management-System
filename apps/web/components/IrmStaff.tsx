@@ -47,11 +47,13 @@ export const errText = (e: unknown) => (e instanceof ApiCallError ? e.message : 
 export const errFields = (e: unknown): Record<string, string> => (e instanceof ApiCallError ? ((e.details?.fields as Record<string, string>) ?? {}) : {});
 
 /** A dialog with a form: title, a line of context, the fields, an error, Cancel and the main button. */
-export function FormModal({ title, line, children, error, busy, submitLabel, danger, onCancel, onSubmit }: {
+export function FormModal({ title, line, children, error, busy, submitLabel, danger, noSubmit, onCancel, onSubmit }: {
   title: string; line?: ReactNode; children: ReactNode; error: string | null; busy: boolean; submitLabel: string; danger?: boolean;
+  /** Nothing to submit (e.g. nothing to choose from): only a Close button. */
+  noSubmit?: boolean;
   onCancel: () => void; onSubmit: () => void;
 }) {
-  function submit(e: FormEvent) { e.preventDefault(); onSubmit(); }
+  function submit(e: FormEvent) { e.preventDefault(); if (!noSubmit) onSubmit(); }
   return (
     <div className="modal-back" role="dialog" aria-modal="true" aria-labelledby="irm-modal-title">
       <form className="modal irm-modal" onSubmit={submit} noValidate>
@@ -60,8 +62,8 @@ export function FormModal({ title, line, children, error, busy, submitLabel, dan
         {children}
         {error && <span className="error" role="alert">{error}</span>}
         <div className="row">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>Cancel</button>
-          <button type="submit" className={`btn btn-sm ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy}>{submitLabel}</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>{noSubmit ? 'Close' : 'Cancel'}</button>
+          {!noSubmit && <button type="submit" className={`btn btn-sm ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy}>{submitLabel}</button>}
         </div>
       </form>
     </div>
