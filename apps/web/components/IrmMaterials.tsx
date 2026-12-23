@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, apiForm } from '../lib/api';
 import { MaterialOptions, QualityRow, StaffMaterial, StaffMaterials, day, istTime, qty } from '../lib/irm';
 import { Field, FormModal, errFields, errText } from './IrmStaff';
+import { PhotoViewer } from './PhotoViewer';
 
 const todayYmd = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 export type MilestonePick = Array<{ id: string; name: string }>;
@@ -83,8 +84,7 @@ export function MaterialForm({ projectId, milestones, onCancel, onSaved, photo }
           <span className="label">Photo at site<em aria-hidden="true">*</em></span>
           {photo.url ? (
             <div style={{ display: 'grid', gap: 6 }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.url} alt="Material at the site" style={{ width: '100%', maxHeight: 240, objectFit: 'cover', borderRadius: 8 }} />
+              <span className="photo-fit"><PhotoViewer src={photo.url} alt="Material at the site" caption={photo.stamp.join(' · ')} /></span>
               <small className="caption">{photo.stamp.map((l) => <span key={l} style={{ display: 'block' }}>{l}</span>)}</small>
               <button type="button" className="link" style={{ justifySelf: 'start' }} onClick={take}>Replace</button>
             </div>

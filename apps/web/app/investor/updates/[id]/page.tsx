@@ -7,6 +7,7 @@ import { useMediaUrl } from '../../../../components/InvestorProgress';
 import { api, ApiCallError } from '../../../../lib/api';
 import { InvestorUpdate, istTime, mapLink, metres } from '../../../../lib/irm';
 import { BackLink } from '../../../../components/BackLink';
+import { PhotoViewer } from '../../../../components/PhotoViewer';
 
 const MS_LABEL: Record<string, string> = { DONE: 'Done', IN_PROGRESS: 'In progress', NOT_STARTED: 'Not started', ON_HOLD: 'On hold', DELAYED: 'Delayed' };
 
@@ -15,7 +16,7 @@ function Shot({ m, label }: { m: InvestorUpdate['media'][number]; label: string 
   return (
     <figure className="inv-shot">
       {!url ? <div className="inv-feed-img" style={{ width: '100%', height: 200 }}>…</div>
-        : m.kind === 'PHOTO' ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={url} alt={label} />
+        : m.kind === 'PHOTO' ? <PhotoViewer src={url} alt={label} caption={`Taken ${istTime(m.capturedAt)} IST`} />
           : <video src={url} controls playsInline preload="metadata" aria-label={label} />}
       <figcaption>{m.kind === 'VIDEO' ? `Video${m.durationS ? ` · ${Math.round(m.durationS)} s` : ''} · ` : ''}taken {istTime(m.capturedAt)} IST</figcaption>
     </figure>

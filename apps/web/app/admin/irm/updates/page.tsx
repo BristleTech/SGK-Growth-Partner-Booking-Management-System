@@ -5,6 +5,7 @@ import { AdminShell } from '../../../../components/AdminShell';
 import { Field, FormModal, IrmTabs, IrmViewOnly, errFields, errText } from '../../../../components/IrmStaff';
 import { api } from '../../../../lib/api';
 import { ProofChecks, StaffUpdate, istTime, mapLink, metres } from '../../../../lib/irm';
+import { PhotoViewer } from '../../../../components/PhotoViewer';
 
 interface Row {
   id: string; projectId: string; projectName: string; milestoneName: string; caption: string | null; marksDone: boolean; status: string; statusLabel: string;
@@ -124,7 +125,7 @@ function Updates({ permissions }: { permissions: string[] }) {
                   {u.media.map((m) => (
                     <figure key={m.id}>
                       {m.processing !== 'DONE' ? <div className="irm-media-wait">{m.processing === 'FAILED' ? m.failureReason : 'Stamping…'}</div>
-                        : m.kind === 'PHOTO' ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={m.url ?? ''} alt={`Site photo, ${istTime(m.capturedAt)}`} />
+                        : m.kind === 'PHOTO' ? <PhotoViewer src={m.url ?? ''} alt={`Site photo, ${istTime(m.capturedAt)}`} caption={`${u.projectName} · ${istTime(m.capturedAt)} · ±${Math.round(m.accuracyM)} m`} originalUrl={m.originalUrl} />
                           : <video src={m.url ?? ''} controls preload="metadata" />}
                       <figcaption>{istTime(m.capturedAt)} · ±{Math.round(m.accuracyM)} m · {m.inside ? `${metres(m.distanceM)} from centre` : <b className="bad">{metres(m.distanceM)} away</b>}{m.clockFlag && <b className="bad"> · clock gap {Math.round(Math.abs(m.timeGapS) / 60)} min</b>}
                         {m.originalUrl && <> · <a className="link" href={m.originalUrl} target="_blank" rel="noopener noreferrer">Original</a></>}</figcaption>

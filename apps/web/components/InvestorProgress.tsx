@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { FeedItem, InvestorApproval, InvestorMaterials, InvestorMilestone, InvestorProgress, approvalBadge, day, istTime, milestoneBadge, qty } from '../lib/irm';
 import { openBlob } from './InvestorParts';
+import { PhotoViewer } from './PhotoViewer';
 
 const tone = (m: InvestorMilestone) => (m.status === 'DONE' ? 'done' : m.status === 'DELAYED' ? 'bad' : m.status === 'IN_PROGRESS' ? 'now' : '');
 
@@ -158,7 +159,7 @@ export function ApprovalsTab({ dealId }: { dealId: string }) {
 
 function MaterialPhoto({ id, alt }: { id: string | undefined; alt: string }) {
   const url = useMediaUrl(id);
-  return <span className="inv-feed-img">{url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={url} alt={alt} /> : ''}</span>;
+  return <span className="inv-feed-img">{url ? <PhotoViewer src={url} alt={alt} caption={alt} /> : ''}</span>;
 }
 
 /** I05 Materials tab: what arrived at the site (material, quantity, date, stamped site photo) and test results SGK shares. */

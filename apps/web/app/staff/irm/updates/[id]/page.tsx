@@ -9,6 +9,7 @@ import { api } from '../../../../../lib/api';
 import { PmSite, StaffUpdate, istTime, metres } from '../../../../../lib/irm';
 import { NO_PIN, QueueItem, allItems, enqueue, mb, onQueueChange, retry, runQueue } from '../../../../../lib/irm-queue';
 import { BackLink } from '../../../../../components/BackLink';
+import { PhotoViewer } from '../../../../../components/PhotoViewer';
 
 const PROC: Record<string, string> = { UPLOADING: 'Uploading', QUEUED: 'Stamping…', DONE: 'Ready', FAILED: 'Could not process' };
 
@@ -122,7 +123,7 @@ function UpdateScreen() {
         <div className="pm-media">
           {live.map((m) => (
             <div key={m.id} className={`pm-thumb ${m.processing === 'FAILED' ? 'bad' : ''}`}>
-              {m.kind === 'PHOTO' && m.url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={m.url} alt="Site photo" /> : <span className="pm-vid">{m.kind === 'VIDEO' ? `▶ ${m.durationS ? `0:${String(Math.round(m.durationS)).padStart(2, '0')}` : ''}` : '…'}</span>}
+              {m.kind === 'PHOTO' && m.url ? <PhotoViewer src={m.url} alt="Site photo" caption={`${u.projectName} · ${u.milestoneName}`} /> : <span className="pm-vid">{m.kind === 'VIDEO' ? `▶ ${m.durationS ? `0:${String(Math.round(m.durationS)).padStart(2, '0')}` : ''}` : '…'}</span>}
               <small>{m.processing === 'FAILED' ? m.failureReason : PROC[m.processing]}{!m.inside ? ` · ${metres(m.distanceM)} away` : ''}</small>
               {editable && <button type="button" className="link" onClick={() => removeServer(m.id)}>Remove</button>}
             </div>
