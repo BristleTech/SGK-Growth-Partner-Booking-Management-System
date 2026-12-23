@@ -29,8 +29,8 @@ test('Admin creates an MD account; the MD sets up the authenticator; Admin edits
   // Admin accounts are read-only here (the First Admin cannot be changed or locked out from this screen).
   await expect(row(admin, 'E2E Admin').getByRole('button')).toHaveCount(0);
 
-  // Admin accounts are not created here; Sub Admin, the leaders, Reception and the PRM teams are. The password field is masked.
-  await expect(admin.getByLabel('Role').last().locator('option')).toHaveText(['Sub Admin', 'MD', 'CEO', 'BDM', 'Reception', 'Internal team (PRM)', 'Legal (PRM)', 'Accounts (PRM)']);
+  // Admin accounts are not created here; Sub Admin, the leaders, Reception, the PRM teams and IRM Project Managers are. The password field is masked.
+  await expect(admin.getByLabel('Role').last().locator('option')).toHaveText(['Sub Admin', 'MD', 'CEO', 'BDM', 'Reception', 'Internal team (PRM)', 'Legal (PRM)', 'Accounts (PRM)', 'Project Manager (IRM)']);
   await expect(admin.getByLabel('Password')).toHaveAttribute('type', 'password');
   await admin.getByLabel('Full name').last().fill(MD.name);
   await admin.getByLabel('Work email (used to sign in)').fill(MD.email);
