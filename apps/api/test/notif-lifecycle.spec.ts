@@ -42,7 +42,9 @@ describe('Phase 9 — outbox lifecycle: rollback, dedupe, SKIPPED, retries, sche
 
   /** A QUEUED external row for the dispatcher tests (cloned from a SKIPPED one; only possible in tests). */
   async function queuedEmail(): Promise<string> {
-    const src = (await pool.query(`SELECT * FROM platform.notifications WHERE channel = 'EMAIL' AND status = 'SKIPPED' LIMIT 1`)).rows[0];
+    // A partner's row: partners may get SMS, so the copy turned into SMS below cannot break the "staff never get SMS" check
+    // in notif-matrix when the suites share one database.
+    const src = (await pool.query(`SELECT * FROM platform.notifications WHERE channel = 'EMAIL' AND status = 'SKIPPED' AND recipient_type = 'GROWTH_PARTNER' ORDER BY created_at LIMIT 1`)).rows[0];
     const { rows } = await pool.query(
       `INSERT INTO platform.notifications (recipient_type, recipient_id, booking_id, partner_id, event_type, channel, template_id, payload, rendered_title, rendered_subject, rendered_body,
          dedupe_key, status, next_attempt_at) SELECT recipient_type, recipient_id, booking_id, partner_id, event_type, channel, template_id, payload, rendered_title, rendered_subject, rendered_body,
