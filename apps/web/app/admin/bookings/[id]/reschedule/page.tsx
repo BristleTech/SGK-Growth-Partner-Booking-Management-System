@@ -1,7 +1,6 @@
 'use client';
 import { PageLoading } from '../../../../../components/PageLoading';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { AdminShell } from '../../../../../components/AdminShell';
 import { LockIcon } from '../../../../../components/LockIcon';

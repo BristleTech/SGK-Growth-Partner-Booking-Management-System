@@ -1,9 +1,9 @@
 'use client';
 import { PageLoading } from '../../components/PageLoading';
-import { BackIcon } from '../../components/BackLink';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
+import { BackLink } from '../../components/BackLink';
 import { PartnerForm, PartnerFormResult } from '../../components/PartnerForm';
 import { api, apiForm, ApiCallError } from '../../lib/api';
 import { PartnerMe } from '../../lib/me';
@@ -58,7 +58,7 @@ export default function Resubmit() {
         busy={busy}
         submitLabel="Resubmit for activation"
         onSubmit={submit}
-        footer={<button type="button" className="link center" onClick={() => router.push('/account')}><BackIcon />Back</button>}
+        footer={<div className="center"><BackLink fallback="/account">Back</BackLink></div>}
       />
     </AuthCard>
   );
