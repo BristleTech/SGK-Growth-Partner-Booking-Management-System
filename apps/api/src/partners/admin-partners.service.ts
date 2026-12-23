@@ -95,6 +95,8 @@ export class AdminPartnersService {
       categoryId: p.category_id, categoryLabel: p.category_label, categoryOther: p.category_other,
       company: p.company, designation: p.designation, location: p.location,
       status: p.status, kycStatus: p.kyc_status, registeredAt: p.registered_at.toISOString(),
+      // Offered in the Activate box: the next number in line that nobody holds yet (the Admin may type another).
+      nextGpNumber: p.status === 'PENDING_ACTIVATION' ? await this.nextFreeGpNumber() : null,
       activatedAt: p.activated_at ? p.activated_at.toISOString() : null,
       deactivatedAt: p.deactivated_at ? p.deactivated_at.toISOString() : null, deactivationReason: p.deactivation_reason,
       openWork: p.status === 'ACTIVE' ? await this.openWork(this.pool, id) : [],
@@ -137,6 +139,17 @@ export class AdminPartnersService {
     return { ...this.links.create(d.storage_key, d.mime_type), mimeType: d.mime_type };
   }
 
+  /** The number activation would use if the Admin leaves the box as it is. Reads the line without using it up. */
+  private async nextFreeGpNumber(): Promise<number> {
+    const { rows } = await this.pool.query(
+      `SELECT n FROM generate_series(
+                (SELECT coalesce(last_value + 1, start_value) FROM pg_sequences
+                  WHERE schemaname = 'partner' AND sequencename = 'gp_number_seq'), 999999) n
+        WHERE NOT EXISTS (SELECT 1 FROM partner.growth_partners g WHERE g.gp_number = n) ORDER BY n LIMIT 1`,
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
   async activate(id: string, body: Record<string, unknown>, actor: StaffContext, meta: RequestMeta) {
     if (body.checked !== true) throw new ApiError('CHECK_NOT_CONFIRMED');
     if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
@@ -151,13 +164,32 @@ export class AdminPartnersService {
         `SELECT count(DISTINCT document_type) FROM partner.kyc_documents WHERE growth_partner_id = $1 AND is_current AND document_type IN ${IDENTITY_DOC_SQL}`, [id],
       )).rows[0].count);
       if (types < s.kycMinDocumentTypes) throw new ApiError('KYC_MINIMUM_NOT_MET');
-      const n = (await client.query(`SELECT nextval('partner.gp_number_seq') AS n`)).rows[0].n as string;
+      // GP ID: the number the Admin typed (must be unused), or else the next free number in line. Numbers typed by hand
+      // are skipped by the automatic line, so the two never clash.
+      const chosen = parseGpNumber(body.gpNumber);
+      let n: string;
+      if (chosen !== null) {
+        if ((await client.query('SELECT 1 FROM partner.growth_partners WHERE gp_number = $1', [chosen])).rowCount) {
+          throw new ApiError('GP_NUMBER_TAKEN');
+        }
+        n = String(chosen);
+      } else {
+        do {
+          n = (await client.query(`SELECT nextval('partner.gp_number_seq') AS n`)).rows[0].n as string;
+        } while ((await client.query('SELECT 1 FROM partner.growth_partners WHERE gp_number = $1', [n])).rowCount);
+      }
       const gpId = `SGP-GP-${n.padStart(6, '0')}`;
-      await client.query(
-        `UPDATE partner.growth_partners SET status = 'ACTIVE', kyc_status = 'VERIFIED', gp_number = $2, gp_id = $3,
-                activated_at = now(), activated_by = $4, updated_at = now() WHERE id = $1`,
-        [id, n, gpId, actor.staffId],
-      );
+      try {
+        await client.query(
+          `UPDATE partner.growth_partners SET status = 'ACTIVE', kyc_status = 'VERIFIED', gp_number = $2, gp_id = $3,
+                  activated_at = now(), activated_by = $4, updated_at = now() WHERE id = $1`,
+          [id, n, gpId, actor.staffId],
+        );
+      } catch (e) {
+        // Another Admin took the same number a moment earlier.
+        if ((e as { code?: string }).code === '23505') throw new ApiError('GP_NUMBER_TAKEN');
+        throw e;
+      }
       await client.query(
         `UPDATE partner.kyc_documents SET verification_status = 'VERIFIED', verified_at = now(), verified_by = $2
           WHERE growth_partner_id = $1 AND is_current`,
@@ -166,7 +198,7 @@ export class AdminPartnersService {
       await this.audit.record({
         category: 'BUSINESS', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'PARTNER_ACTIVATED',
         entityType: 'growth_partner', entityId: id, before: { status: 'PENDING_ACTIVATION' }, after: { status: 'ACTIVE', gpId, kycStatus: 'VERIFIED' },
-        metadata: { checkedPictureAndDocuments: true }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+        metadata: { checkedPictureAndDocuments: true, gpNumberChosenByAdmin: chosen !== null }, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
       }, client);
       await client.query('COMMIT');
       return { status: 'ACTIVE', gpId, kycStatus: 'VERIFIED' };
@@ -303,6 +335,16 @@ export class AdminPartnersService {
 }
 
 /** A DATE column as YYYY-MM-DD (node-postgres returns it as a local-midnight Date). */
+/** The GP ID number an Admin typed at activation: null when left empty; a whole number from 1 to 999999 otherwise. */
+export function parseGpNumber(v: unknown): number | null {
+  if (v === undefined || v === null || v === '') return null;
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\s*\d+\s*$/.test(v) ? Number(v) : NaN;
+  if (!Number.isInteger(n) || n < 1 || n > 999999) {
+    throw new ApiError('VALIDATION_FAILED', { fields: { gpNumber: 'Use a whole number from 1 to 999999' } });
+  }
+  return n;
+}
+
 function isoDate(d: Date | string): string {
   if (typeof d === 'string') return d.slice(0, 10);
   const z = (n: number) => String(n).padStart(2, '0');
