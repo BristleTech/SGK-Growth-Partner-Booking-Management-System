@@ -10,8 +10,8 @@ export const OUTBOX = process.env.OTP_TEST_OUTBOX_FILE ?? '/tmp/otp-outbox.txt';
 
 /**
  * Types a 6-digit code into the six single-digit boxes the way a person does: focus "Digit 1", then press the digits
- * one by one and let the component move to the next box. (Filling the whole code into "Digit 1" does not work: each
- * box accepts one character, so the browser keeps only the first digit.) Then checks that every box holds its digit.
+ * one by one and let the component move to the next box. (Pasting or autofilling the whole code is covered separately
+ * by otp-paste.spec.) Then checks that every box holds its digit.
  */
 export async function enterCode(page: Page, code: string): Promise<void> {
   expect(code, 'a 6-digit code').toMatch(/^\d{6}$/);
