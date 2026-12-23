@@ -24,6 +24,6 @@ import { PrmSettingsService } from './prm-settings.service';
 @Module({
   controllers: [PrmPartnerController, PrmStaffController, PrmProjectsController, PrmReportsController, PrmSettingsController, PrmFilesController],
   providers: [PrmSettingsService, PrmOverviewService, PrmFilesService, PrmGplService, PrmReviewService, PrmClosingService, PrmGpiService, PrmReportsService, PrmMarksService, PrmConsentService, PrmMoneyService],
-  exports: [PrmSettingsService, PrmFilesService],
+  exports: [PrmSettingsService, PrmFilesService, PrmGpiService, PrmMoneyService], // IRM (Layer 3) records payments through PRM
 })
 export class PrmModule {}

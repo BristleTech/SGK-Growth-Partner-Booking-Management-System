@@ -520,8 +520,21 @@ describe('GP PRM Phases 3–5 — closing, investments, reminders and reports', 
     expect(pay.coInvestors).toEqual([{ fullName: 'Kiran Rao', sharePercent: 60 }, { fullName: 'Meena Rao', sharePercent: 40 }]);
     const ret = pay.returns[0];
     expect(ret).toMatchObject({ state: 'DUE', amount: 720000 });
-    expect((await as(admin).post(`${base}/returns/${ret.id}/paid`, { paidOn: TODAY, mode: 'NEFT', reference: 'RET1' })).status).toBe(200);
-    expect((await as(admin).post(`${base}/returns/${ret.id}/paid`, { paidOn: TODAY, mode: 'NEFT' })).status).toBe(400);
+    // IRM (Layer 3): the investors got accounts at the Advance, so the return is paid to each one (with TDS, into their
+    // verified bank) in Investors → Payouts; the old one-line "return paid" is closed for this investment.
+    expect((await as(admin).post(`${base}/returns/${ret.id}/paid`, { paidOn: TODAY, mode: 'NEFT', reference: 'RET1' })).status).toBe(409);
+    const holdings = (await pool.query('SELECT id, investor_id FROM irm.holdings WHERE deal_id = $1 ORDER BY share_percent DESC', [id])).rows;
+    expect(holdings).toHaveLength(2);
+    for (const [i, h] of holdings.entries()) {
+      await pool.query(`INSERT INTO irm.files (id, investor_id, kind, storage_key, mime_type, original_filename, size_bytes, sha256, uploaded_by_type, uploaded_by_id)
+                        VALUES (gen_random_uuid(), $1, 'BANK_PROOF', $2, 'image/png', 'c.png', 10, repeat('a', 64), 'INVESTOR', $1)`, [h.investor_id, `irm/test/${h.investor_id}`]);
+      await pool.query(`INSERT INTO irm.investor_bank (investor_id, holder_name, account_number_enc, account_last4, ifsc, proof_file_id, status, verified_at)
+                        SELECT $1, 'Holder', '\\x00', '1234', 'SBIN0001234', id, 'VERIFIED', now() FROM irm.files WHERE investor_id = $1`, [h.investor_id]);
+      const gross = [432000, 288000][i]; // 7.2 lakh by 60 / 40
+      const paidRet = await as(admin).post(`/api/v1/irm/admin/holdings/${h.id}/returns/${ret.id}/payouts`, { gross, paidOn: TODAY, mode: 'NEFT', utr: `RET1-${i}` });
+      expect(paidRet.status).toBe(200);
+    }
+    expect((await as(gp).get('/api/v1/prm/payments')).body.investments.find((x: { dealId: string }) => x.dealId === id).returns[0]).toMatchObject({ state: 'PAID', paidAmount: 720000 });
 
     // Commission is earned on each phase payment received (1.5%: the slab of the whole 60 lakh), less TDS — not on the
     // whole amount at Close. 48 lakh received so far.

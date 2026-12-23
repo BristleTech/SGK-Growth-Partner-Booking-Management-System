@@ -50,10 +50,10 @@ export interface StaffClosing extends ClosingPart {
   closing: { finalDecision: boolean; withdrawGoAhead: boolean; bookVisit: boolean; advance: boolean; advanceWaitsForPrice?: boolean; registration: boolean; agreement: boolean; close: boolean; payout: boolean; landownerPayout?: boolean };
 }
 
-export type StageState = 'PAID' | 'NOT_COMMITTED' | 'OVERDUE' | 'DUE' | 'UPCOMING' | 'HOLD' | 'FAILED';
+export type StageState = 'PAID' | 'PART_PAID' | 'NOT_COMMITTED' | 'OVERDUE' | 'DUE' | 'UPCOMING' | 'HOLD' | 'FAILED';
 export interface MoneyStatus { status: PayStatus; amount: number; on: string; note: string | null; proofFileId: string | null }
 export interface InvStage { stageNo: number; percent: number; amount: number; dueDate: string; endDate: string; committed: boolean; paidAmount: number | null; paidOn: string | null; state: StageState; payment?: MoneyStatus | null }
-export interface InvReturn { id: string; yearNo: number; dueDate: string; kind: 'PERCENT' | 'AMOUNT'; value: number; amount: number; note: string | null; state: 'PAID' | 'DUE' | 'UPCOMING' | 'HOLD' | 'FAILED'; paidOn: string | null; payment?: MoneyStatus | null }
+export interface InvReturn { id: string; yearNo: number; dueDate: string; kind: 'PERCENT' | 'AMOUNT'; value: number; amount: number; note: string | null; state: 'PAID' | 'PART_PAID' | 'DUE' | 'UPCOMING' | 'HOLD' | 'FAILED'; paidOn: string | null; payment?: MoneyStatus | null }
 export interface CoKyc { status: 'VERIFIED' | 'REJECTED' | 'PENDING' | 'MISSING'; note: string | null; checkedBy?: string | null }
 export interface CoInvestor {
   id: string; fullName: string; mobile: string | null; relation: string | null; sharePercent: number; panNumber: string | null; isAdult: boolean; consent: boolean;
@@ -72,16 +72,16 @@ export interface Investment {
 }
 
 export interface ScheduleStage { stageNo?: number; percent: number | null; dueDate: string | null; endDate: string | null }
-export interface ScheduleReturn { id?: string; yearNo: number; dueDate: string | null; kind: 'PERCENT' | 'AMOUNT'; value: number | null; note: string | null }
+export interface ScheduleReturn { id?: string; yearNo: number; dueDate: string | null; kind: 'PERCENT' | 'AMOUNT'; value: number | null; note: string | null; rowType?: 'RETURN' | 'PRINCIPAL' | 'REFUND' }
 
 export const MODES = ['NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'DD', 'CASH', 'OTHER'];
 export const PURPOSE_LABEL: Record<string, string> = { ADVANCE: 'Advance payment', REGISTRATION: 'Registration', AGREEMENT: 'Agreement signing', OTHER: 'Other' };
 export const STAGE_TONE: Record<StageState, [string, string]> = {
-  PAID: ['badge-ok', 'Paid'], OVERDUE: ['badge-bad', 'Overdue'], DUE: ['badge-pending', 'Due now'], UPCOMING: ['badge-info', 'Upcoming'], NOT_COMMITTED: ['badge-neutral', 'Not committed yet'],
+  PAID: ['badge-ok', 'Paid'], PART_PAID: ['badge-pending', 'Part paid'], OVERDUE: ['badge-bad', 'Overdue'], DUE: ['badge-pending', 'Due now'], UPCOMING: ['badge-info', 'Upcoming'], NOT_COMMITTED: ['badge-neutral', 'Not committed yet'],
   HOLD: ['badge-pending', 'On hold'], FAILED: ['badge-bad', 'Failed'],
 };
 export const RETURN_TONE: Record<InvReturn['state'], [string, string]> = {
-  PAID: ['badge-ok', 'Paid'], DUE: ['badge-pending', 'Due'], UPCOMING: ['badge-info', 'Upcoming'], HOLD: ['badge-pending', 'On hold'], FAILED: ['badge-bad', 'Failed'],
+  PAID: ['badge-ok', 'Paid'], PART_PAID: ['badge-pending', 'Part paid'], DUE: ['badge-pending', 'Due'], UPCOMING: ['badge-info', 'Upcoming'], HOLD: ['badge-pending', 'On hold'], FAILED: ['badge-bad', 'Failed'],
 };
 export const PAY_STATUS_LABEL: Record<PayStatus, string> = { SUCCESS: 'Success', FAILED: 'Failed', HOLD: 'On hold' };
 export const CO_KYC_FILE: Record<'PHOTO' | 'AADHAAR' | 'PAN', string> = { PHOTO: 'CO_INVESTOR_PHOTO', AADHAAR: 'CO_INVESTOR_AADHAAR', PAN: 'CO_INVESTOR_PAN' };

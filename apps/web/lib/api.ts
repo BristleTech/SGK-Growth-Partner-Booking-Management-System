@@ -34,7 +34,7 @@ function renewSession(): Promise<boolean> {
 }
 
 /** Sign-in and renewal addresses answer 401 for wrong credentials — never renew for these. */
-const NO_RENEW = ['/auth/refresh', '/auth/gp/request-otp', '/auth/gp/verify-otp', '/auth/staff/login', '/auth/staff/second-factor', '/auth/staff/forgot-password', '/auth/staff/reset-password'];
+const NO_RENEW = ['/auth/refresh', '/auth/gp/request-otp', '/auth/gp/verify-otp', '/auth/investor/request-otp', '/auth/investor/verify-otp', '/auth/staff/login', '/auth/staff/second-factor', '/auth/staff/forgot-password', '/auth/staff/reset-password'];
 
 async function send(path: string, build: () => RequestInit): Promise<Response> {
   const res = await fetch(`/api/v1${path}`, build());
@@ -74,4 +74,15 @@ export async function apiForm<T>(path: string, form: FormData): Promise<T> {
     throw new ApiCallError(res.status, e.code ?? 'INTERNAL_ERROR', e.message ?? 'Something went wrong.', e.details);
   }
   return data as T;
+}
+
+/** A file the API streams itself (a watermarked letter, a statement PDF): the bytes as a Blob. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const res = await send(path, () => ({ method: 'GET', credentials: 'same-origin' }));
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const e = data?.error ?? {};
+    throw new ApiCallError(res.status, e.code ?? 'INTERNAL_ERROR', e.message ?? 'Could not open the file.', e.details);
+  }
+  return res.blob();
 }

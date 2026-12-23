@@ -95,7 +95,7 @@ export class PrmMoneyService {
     const events = (await c.query(
       `SELECT m.id, m.deal_id, m.stage_no, m.amount, m.paid_on, d.status, d.deal_code, g.amount AS invested
          FROM prm.money_events m JOIN prm.deals d ON d.id = m.deal_id JOIN prm.gpi_details g ON g.deal_id = d.id
-        WHERE g.project_id = $1 AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS'
+        WHERE g.project_id = $1 AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS' AND NOT EXISTS (SELECT 1 FROM prm.money_events rv WHERE rv.reverses_id = m.id)
         ORDER BY m.paid_on, m.created_at, m.id`, [projectId])).rows.filter((e) => GPI_EARNING.includes(e.status));
     if (!events.length) return;
 
@@ -161,7 +161,7 @@ export class PrmMoneyService {
   private async fullyEarned(c: PoolClient, d: { id: string; deal_type: string; final_amount: unknown }): Promise<boolean> {
     if (d.deal_type === 'GPI') {
       const r = (await c.query(
-        `SELECT g.amount, coalesce((SELECT sum(m.amount) FROM prm.money_events m WHERE m.deal_id = g.deal_id AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS'), 0) AS received
+        `SELECT g.amount, coalesce((SELECT sum(m.amount) FROM prm.money_events m WHERE m.deal_id = g.deal_id AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS' AND NOT EXISTS (SELECT 1 FROM prm.money_events rv WHERE rv.reverses_id = m.id)), 0) AS received
            FROM prm.gpi_details g WHERE g.deal_id = $1`, [d.id])).rows[0];
       return !!r && Number(r.received) >= Number(r.amount);
     }
@@ -258,7 +258,7 @@ export class PrmMoneyService {
           WHERE c.deal_id = $1 ORDER BY coalesce(m.paid_on, c.created_at::date), c.created_at`, [dealId]),
       this.pool.query(
         `SELECT d.deal_type, coalesce(d.final_amount, gl.accepted_price) AS land_price, g.amount AS invested,
-                (SELECT coalesce(sum(m.amount), 0) FROM prm.money_events m WHERE m.deal_id = d.id AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS') AS received,
+                (SELECT coalesce(sum(m.amount), 0) FROM prm.money_events m WHERE m.deal_id = d.id AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS' AND NOT EXISTS (SELECT 1 FROM prm.money_events rv WHERE rv.reverses_id = m.id)) AS received,
                 (SELECT coalesce(sum(lp.land_part), 0) FROM prm.landowner_payouts lp WHERE lp.gpl_deal_id = d.id) AS land_received,
                 (SELECT p.name FROM prm.projects p WHERE p.source_deal_id = d.id) AS project_name
            FROM prm.deals d LEFT JOIN prm.gpi_details g ON g.deal_id = d.id LEFT JOIN prm.gpl_details gl ON gl.deal_id = d.id WHERE d.id = $1`, [dealId]),
@@ -300,7 +300,7 @@ export class PrmMoneyService {
     const r = (await this.pool.query(
       `SELECT
          (SELECT coalesce(sum(m.amount), 0) FROM prm.money_events m JOIN prm.gpi_details g ON g.deal_id = m.deal_id
-           WHERE g.project_id = $1 AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS') AS received,
+           WHERE g.project_id = $1 AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS' AND NOT EXISTS (SELECT 1 FROM prm.money_events rv WHERE rv.reverses_id = m.id)) AS received,
          (SELECT coalesce(sum(c.gross), 0) FROM prm.commissions c JOIN prm.gpi_details g ON g.deal_id = c.deal_id WHERE g.project_id = $1 AND c.source_event_id IS NOT NULL) AS gpi_gross,
          (SELECT coalesce(sum(c.gross), 0) FROM prm.commissions c JOIN prm.projects p ON p.source_deal_id = c.deal_id WHERE p.id = $1 AND c.source_event_id IS NOT NULL) AS gpl_gross,
          (SELECT coalesce(sum(lp.amount) FILTER (WHERE lp.status = 'DUE'), 0) FROM prm.landowner_payouts lp JOIN prm.projects p ON p.source_deal_id = lp.gpl_deal_id WHERE p.id = $1) AS lo_due,

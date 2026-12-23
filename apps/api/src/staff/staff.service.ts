@@ -11,13 +11,16 @@ import { randomBytes } from 'node:crypto';
 import { checkPasswordPolicy, hashPassword } from '../auth/password';
 import { SessionService } from '../auth/session.service';
 import { PRM_GRANTABLE, isPrmRole } from '../prm/prm-permissions';
+import { IRM_GRANTABLE } from '../irm/irm-permissions';
 
-export const STAFF_ROLES = ['ADMIN', 'SUB_ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM', 'INTERNAL', 'LEGAL', 'ACCOUNTS'] as const;
+export const STAFF_ROLES = ['ADMIN', 'SUB_ADMIN', 'RECEPTION', 'MD', 'CEO', 'BDM', 'INTERNAL', 'LEGAL', 'ACCOUNTS', 'PROJECT_MANAGER'] as const;
 /** Leaders who can also be given "Sub Admin access" without losing their own leadership decisions (migration 0046–0047). */
 export const SUB_ADMIN_ACCESS_ROLES = ['MD', 'CEO', 'BDM'];
-const ROLE_ERROR = 'Must be one of ADMIN, SUB_ADMIN, RECEPTION, MD, CEO, BDM, INTERNAL, LEGAL, ACCOUNTS';
+const ROLE_ERROR = 'Must be one of ADMIN, SUB_ADMIN, RECEPTION, MD, CEO, BDM, INTERNAL, LEGAL, ACCOUNTS, PROJECT_MANAGER';
 const MOBILE_NEEDED = 'Sub Admins log in with their mobile number, so a mobile number is required';
 const isSubAdmin = (role: string, access: boolean) => role === 'SUB_ADMIN' || access;
+/** Sub Admins and Project Managers (IRM Phase 3) sign in with mobile + authenticator, so they need a mobile number. */
+const needsMobile = (role: string, access: boolean) => isSubAdmin(role, access) || role === 'PROJECT_MANAGER';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PRM_ONLY_TEAMS = 'PRM actions can be given only to Internal team, Legal or Accounts staff';
 
@@ -33,7 +36,8 @@ function parsePrmPermissions(raw: unknown, role: string, fields: Record<string, 
   }
   const list = [...new Set(raw as string[])].sort();
   if (list.length && !isPrmRole(role)) fields.prmPermissions = PRM_ONLY_TEAMS;
-  else if (list.some((p) => !(PRM_GRANTABLE as readonly string[]).includes(p))) fields.prmPermissions = 'One of these actions cannot be given per person';
+  // IRM (0064): the investor actions are given the same way, to the same three teams.
+  else if (list.some((p) => ![...PRM_GRANTABLE, ...IRM_GRANTABLE].includes(p as never))) fields.prmPermissions = 'One of these actions cannot be given per person';
   return list;
 }
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -114,7 +118,7 @@ export class StaffService {
       else if (!SUB_ADMIN_ACCESS_ROLES.includes(role)) fields.subAdminAccess = 'Only an MD, CEO or BDM account can be given Sub Admin access';
       else subAdminAccess = true;
     }
-    if (!fields.role && !fields.mobile && !mobile && isSubAdmin(role, subAdminAccess)) fields.mobile = MOBILE_NEEDED;
+    if (!fields.role && !fields.mobile && !mobile && needsMobile(role, subAdminAccess)) fields.mobile = MOBILE_NEEDED;
     const pw = checkPasswordPolicy(input.password, s.staffPasswordMinLength);
     if (pw) fields.password = pw;
     const prmPermissions = fields.role ? [] : (parsePrmPermissions(input.prmPermissions, role, fields) ?? []);
@@ -186,7 +190,7 @@ export class StaffService {
     }
     // Moving to a role that can't hold the add-on (e.g. to Sub Admin itself, or Reception) removes it.
     if (!SUB_ADMIN_ACCESS_ROLES.includes(next.role)) next.subAdminAccess = false;
-    if (!fields.mobile && !fields.role && !next.mobile && isSubAdmin(next.role, next.subAdminAccess)) fields.mobile = MOBILE_NEEDED;
+    if (!fields.mobile && !fields.role && !next.mobile && needsMobile(next.role, next.subAdminAccess)) fields.mobile = MOBILE_NEEDED;
     // PRM actions: kept unless sent; removed when the person moves out of the PRM teams.
     const sentPrm = fields.role ? undefined : parsePrmPermissions(input.prmPermissions, next.role, fields);
     const nextPrm = !isPrmRole(next.role) ? [] : sentPrm ?? before.prmPermissions;

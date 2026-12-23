@@ -4,7 +4,7 @@ import { AdminShell } from '../../../components/AdminShell';
 import { TableScroll } from '../../../components/TableScroll';
 import { ApiCallError, api } from '../../../lib/api';
 import { fmtDate } from '../../../lib/labels';
-import { PRM_ACTIONS, PRM_ROLES, PRM_SUGGESTED } from '../../../lib/prm';
+import { IRM_ACTIONS, PRM_ACTIONS, PRM_ROLES, PRM_SUGGESTED } from '../../../lib/prm';
 
 /**
  * Staff management (Admin only, permission staff.manage) on the existing API (Schema V1.2 §20.8).
@@ -18,11 +18,11 @@ interface StaffRow {
   id: string; fullName: string; email: string; mobile: string | null; role: string; subAdminAccess: boolean; isActive: boolean;
   secondFactorRequired: boolean; secondFactorEnrolled: boolean; lastLoginAt: string | null; prmPermissions: string[];
 }
-const MANAGED = ['SUB_ADMIN', 'MD', 'CEO', 'BDM', 'RECEPTION', 'INTERNAL', 'LEGAL', 'ACCOUNTS'] as const;
+const MANAGED = ['SUB_ADMIN', 'MD', 'CEO', 'BDM', 'RECEPTION', 'INTERNAL', 'LEGAL', 'ACCOUNTS', 'PROJECT_MANAGER'] as const;
 const LEADERS = ['MD', 'CEO', 'BDM'];
-const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', SUB_ADMIN: 'Sub Admin', MD: 'MD', CEO: 'CEO', BDM: 'BDM', RECEPTION: 'Reception', INTERNAL: 'Internal team (PRM)', LEGAL: 'Legal (PRM)', ACCOUNTS: 'Accounts (PRM)' };
+const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', SUB_ADMIN: 'Sub Admin', MD: 'MD', CEO: 'CEO', BDM: 'BDM', RECEPTION: 'Reception', INTERNAL: 'Internal team (PRM)', LEGAL: 'Legal (PRM)', ACCOUNTS: 'Accounts (PRM)', PROJECT_MANAGER: 'Project Manager (IRM)' };
 const blank = { fullName: '', email: '', mobile: '', role: 'MD', subAdminAccess: false, password: '', prmPermissions: [] as string[] };
-const needsMobile = (role: string, access: boolean) => role === 'SUB_ADMIN' || (access && LEADERS.includes(role));
+const needsMobile = (role: string, access: boolean) => role === 'SUB_ADMIN' || role === 'PROJECT_MANAGER' || (access && LEADERS.includes(role));
 const roleText = (s: { role: string; subAdminAccess: boolean }) => `${ROLE_LABEL[s.role] ?? s.role}${s.subAdminAccess ? ' + Sub Admin' : ''}`;
 
 function SubAdminTick({ id, role, checked, onChange }: { id: string; role: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -50,6 +50,16 @@ function PrmActions({ id, role, value, onChange, error }: { id: string; role: st
             onChange={(e) => onChange(e.target.checked ? [...value, code] : value.filter((c) => c !== code))} /> {label}
         </label>
       ))}
+      <span className="label" style={{ marginTop: 8 }}>Investors (IRM) actions</span>
+      {IRM_ACTIONS.map(([code, label]) => (
+        <label key={code} htmlFor={`${id}-${code}`} className="check">
+          <input id={`${id}-${code}`} type="checkbox" checked={value.includes(code)}
+            onChange={(e) => {
+              if (e.target.checked) onChange([...new Set([...value, code, 'irm.view'])]); // every IRM action needs the IRM screens
+              else onChange(value.filter((c) => (code === 'irm.view' ? !c.startsWith('irm.') : c !== code)));
+            }} /> {label}
+        </label>
+      ))}
       {error && <span className="error">{error}</span>}
     </fieldset>
   );
@@ -57,6 +67,7 @@ function PrmActions({ id, role, value, onChange, error }: { id: string; role: st
 
 function RoleHelp({ role }: { role: string }) {
   if (PRM_ROLES.includes(role)) return <span className="help">For GP PRM (Projects) only: no cabin booking screens. They set up an authenticator app on their first sign-in.</span>;
+  if (role === 'PROJECT_MANAGER') return <span className="help">Posts site photos and videos from their phone for the projects you assign (Investors (IRM) › Projects board › project › Project managers). They sign in with their mobile number and authenticator app code (the password is needed only for their first login).</span>;
   if (role !== 'SUB_ADMIN') return null;
   return <span className="help">Sub Admin can do everything Admin does except manage staff, change settings and see the audit log. They log in with their mobile number and authenticator app code (the password is needed only for their first login).</span>;
 }
@@ -158,7 +169,7 @@ function Staff() {
                   <td><b>{s.fullName}</b></td>
                   <td>{s.email}</td>
                   <td style={{ fontFamily: 'var(--font-mono)' }}>{s.mobile ?? '—'}</td>
-                  <td>{roleText(s)}{PRM_ROLES.includes(s.role) && <><br /><span className="help">{s.prmPermissions.length} PRM action{s.prmPermissions.length === 1 ? '' : 's'}</span></>}</td>
+                  <td>{roleText(s)}{PRM_ROLES.includes(s.role) && <><br /><span className="help">{s.prmPermissions.length} PRM / IRM action{s.prmPermissions.length === 1 ? '' : 's'}</span></>}</td>
                   <td>{s.isActive ? <span className="badge badge-ok">Active</span> : <span className="badge badge-neutral">Inactive</span>}</td>
                   <td>{authenticator(s)}</td>
                   <td>{s.lastLoginAt ? fmtDate(s.lastLoginAt) : 'Never'}</td>
