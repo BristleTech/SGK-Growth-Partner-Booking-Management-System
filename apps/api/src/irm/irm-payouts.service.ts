@@ -133,7 +133,7 @@ export class IrmPayoutsService {
     if (!reason) throw new ApiError('VALIDATION_FAILED', { fields: { reason: 'Write why this payout is being reversed' } });
     if (!UUID_RE.test(payoutId)) throw new ApiError('NOT_FOUND');
     return inTx(this.pool, async (c) => {
-      const p = (await c.query(`SELECT p.*, h.investor_id, h.deal_id FROM irm.payouts p JOIN irm.holdings h ON h.id = p.holding_id WHERE p.id = $1 FOR UPDATE OF p`, [payoutId])).rows[0];
+      const p = (await c.query(`SELECT p.*, h.investor_id, h.deal_id FROM irm.payouts p JOIN irm.holdings h ON h.id = p.holding_id WHERE p.id = $1 FOR UPDATE OF h`, [payoutId])).rows[0];
       if (!p || p.kind !== 'PAYOUT') throw new ApiError('NOT_FOUND');
       if ((await c.query('SELECT 1 FROM irm.payouts WHERE reverses_id = $1', [payoutId])).rowCount) throw new ApiError('INVALID_STATE_TRANSITION', {}, 'This payout is already reversed.');
       const rev = (await c.query(

@@ -59,12 +59,15 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
 
   beforeAll(async () => {
     process.env.IRM_DEV_SKIP_VIDEO_STAMP = '1'; // no ffmpeg on the test machine: videos pass through, marked "not stamped"
+    // The test videos are fake MP4 bytes, so behave as if ffmpeg is absent even where it is installed (CI images, dev).
+    process.env.FFMPEG_PATH = '/nonexistent/ffmpeg';
     app = await createTestApp();
     pool = testPool();
     admin = await loginStaff(app, (await createStaff(pool, 'ADMIN')).email);
   });
   afterAll(async () => {
     delete process.env.IRM_DEV_SKIP_VIDEO_STAMP;
+    delete process.env.FFMPEG_PATH;
     await app.close();
     await pool.end();
   });
