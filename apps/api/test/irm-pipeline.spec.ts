@@ -62,7 +62,7 @@ describe('IRM Phase 2 — pipeline and approvals', () => {
       const v = await as(md).get(`/api/v1/irm/admin/projects/${pid}`);
       expect(v.status).toBe(200);
       expect(v.body.pipeline.phases).toHaveLength(phases);
-      expect(v.body.project.radius).toBe(300);
+      expect(v.body.project.radius).toBe(2000);
       if (name === 'Plotted development') {
         expect(v.body.approvals.map((a: any) => a.name)).toEqual(['Layout plan approval']);
         const roads = v.body.pipeline.phases[4].milestones[0];

@@ -16,9 +16,9 @@ function Shot({ m, label }: { m: InvestorUpdate['media'][number]; label: string 
   return (
     <figure className="inv-shot">
       {!url ? <div className="inv-feed-img" style={{ width: '100%', height: 200 }}>…</div>
-        : m.kind === 'PHOTO' ? <PhotoViewer src={url} alt={label} caption={`Taken ${istTime(m.capturedAt)} IST`} />
+        : m.kind === 'PHOTO' ? <PhotoViewer src={url} alt={label} caption={`${m.source === 'GALLERY' ? 'Uploaded' : 'Taken'} ${istTime(m.capturedAt)} IST`} />
           : <video src={url} controls playsInline preload="metadata" aria-label={label} />}
-      <figcaption>{m.kind === 'VIDEO' ? `Video${m.durationS ? ` · ${Math.round(m.durationS)} s` : ''} · ` : ''}taken {istTime(m.capturedAt)} IST</figcaption>
+      <figcaption>{m.kind === 'VIDEO' ? `Video${m.durationS ? ` · ${Math.round(m.durationS)} s` : ''} · ` : ''}{m.source === 'GALLERY' ? 'uploaded from gallery' : 'taken'} {istTime(m.capturedAt)} IST</figcaption>
     </figure>
   );
 }
@@ -46,10 +46,10 @@ function Update() {
       <div className="inv-card">
         <b className="inv-h3">Checks</b>
         <dl className="inv-checks">
-          <div><dt>Taken live in the SGK app</dt><dd>{pr.liveCapture ? 'Yes' : 'No'}</dd></div>
-          <div><dt>At the site</dt><dd className={pr.inside ? '' : 'warn'}>{pr.inside ? `Yes · within ${metres(pr.maxDistanceM)} of the centre` : 'Allowed exception'}</dd></div>
+          <div><dt>Taken live in the SGK app</dt><dd>{pr.liveCapture ? 'Yes' : 'No, some are from the phone’s gallery'}</dd></div>
+          {pr.maxDistanceM !== null && <div><dt>{pr.liveCapture ? 'At the site' : 'Uploaded from'}</dt><dd className={pr.inside ? '' : 'warn'}>{pr.liveCapture && pr.inside ? `Yes · within ${metres(pr.maxDistanceM)} of the centre` : `Up to ${metres(pr.maxDistanceM)} from the site centre`}</dd></div>}
           <div><dt>GPS accuracy</dt><dd>±{Math.round(pr.worstAccuracyM)} m</dd></div>
-          {pr.capturedAt && <div><dt>Taken</dt><dd>{istTime(pr.capturedAt)} IST</dd></div>}
+          {pr.capturedAt && <div><dt>{pr.liveCapture ? 'Taken' : 'Taken or uploaded'}</dt><dd>{istTime(pr.capturedAt)} IST</dd></div>}
           <div><dt>Checked by SGK before showing</dt><dd>{pr.reviewed ? 'Yes' : 'Published directly'}</dd></div>
         </dl>
         {pr.latitude !== null && pr.longitude !== null && (

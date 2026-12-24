@@ -88,17 +88,14 @@ describe('IRM Phase 4 — materials, reminders, statements', () => {
     const id = made.body.id;
     // Not shown before it has a site photo.
     expect((await as(investorJar).get(`/api/v1/investor/projects/${gid}/materials`)).body).toMatchObject({ arrivals: [], summary: { thisMonth: 0, totals: [] } });
-    // The photo must be taken inside the site; no exception for materials.
-    const outside = await uploadPhoto(id, { latitude: 13.3, longitude: 77.71 });
-    expect(outside.status).toBe(400);
-    expect(outside.body.error.details.reason).toBe('OUTSIDE_SITE');
-    const ok = await uploadPhoto(id);
+    // Accepted from any location, with its distance recorded.
+    const ok = await uploadPhoto(id, { latitude: 13.3, longitude: 77.71 });
     expect(ok.status).toBe(200);
     await app.get(IrmMediaProcessor).idle();
 
     const staff = await as(admin).get(`/api/v1/irm/admin/projects/${pid}/materials`);
     expect(staff.body.arrivals[0]).toMatchObject({ material: 'Cement', quantity: 400, unit: 'bags', supplier: 'Ultra Secret Traders', hasInvoice: true });
-    expect(staff.body.arrivals[0].photos[0]).toMatchObject({ processing: 'DONE', stamped: true });
+    expect(staff.body.arrivals[0].photos[0]).toMatchObject({ processing: 'DONE', stamped: true, inside: false, distanceM: expect.any(Number) });
     expect((await as(admin).get(`/api/v1/irm/admin/materials/${id}/invoice`)).body.url).toMatch(/\/api\/v1\/files\//);
 
     const seen = await as(investorJar).get(`/api/v1/investor/projects/${gid}/materials`);

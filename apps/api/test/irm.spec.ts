@@ -309,9 +309,9 @@ describe('IRM Phase 1 — investor accounts, money, sign-in, bank and payouts', 
     expect((await as(admin).put('/api/v1/irm/admin/settings', { graceDays: 10, deskPhone: '080 1234 5678' })).body).toMatchObject({ graceDays: 10, deskPhone: '080 1234 5678' });
     await as(admin).put('/api/v1/irm/admin/settings', { graceDays: 7 });
     // A10: default site radius (50 to 5000 m) for "Set up project".
-    expect((await as(admin).get('/api/v1/irm/admin/settings')).body.siteRadiusM).toBe(300);
+    expect((await as(admin).get('/api/v1/irm/admin/settings')).body.siteRadiusM).toBe(2000);
     for (const bad of [20, 6000, 'x']) expect((await as(admin).put('/api/v1/irm/admin/settings', { siteRadiusM: bad })).body.error.details.fields.siteRadiusM).toBe('Enter 50 to 5000');
     expect((await as(admin).put('/api/v1/irm/admin/settings', { siteRadiusM: 450 })).body.siteRadiusM).toBe(450);
-    await as(admin).put('/api/v1/irm/admin/settings', { siteRadiusM: 300 });
+    await as(admin).put('/api/v1/irm/admin/settings', { siteRadiusM: 2000 });
   });
 });

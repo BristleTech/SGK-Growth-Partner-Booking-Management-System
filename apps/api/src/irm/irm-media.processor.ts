@@ -70,7 +70,7 @@ export class IrmMediaProcessor implements OnApplicationBootstrap {
       const original = await this.storage.get(info.storage_key);
       const lines = stampLines({
         projectName: info.project_name, capturedAt: new Date(claimed.captured_at), lat: Number(claimed.latitude), lng: Number(claimed.longitude),
-        accuracyM: Number(claimed.accuracy_m), byName: info.full_name, byRole: ROLE_SHORT[info.role] ?? 'SGK',
+        accuracyM: Number(claimed.accuracy_m), byName: info.full_name, byRole: ROLE_SHORT[info.role] ?? 'SGK', fromGallery: claimed.source === 'GALLERY',
       });
       let body: Buffer;
       let mime: string;

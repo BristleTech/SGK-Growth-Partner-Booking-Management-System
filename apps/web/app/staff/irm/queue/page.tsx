@@ -44,7 +44,7 @@ function Queue() {
       {pending.map((i) => (
         <div key={i.id} className="inv-card pm-q">
           <div className="inv-row"><b>{i.kind === 'PHOTO' ? 'Photo' : 'Video'} · {i.milestoneName}</b><span className={`badge ${i.status === 'FAILED' ? 'badge-bad' : 'badge-pending'}`}>{LABEL[i.status]}</span></div>
-          <small className="caption">{i.projectName} · taken {istTime(i.capturedAt)} · {mb(i.size)}</small>
+          <small className="caption">{i.projectName} · {i.source === 'GALLERY' ? 'from gallery' : 'taken'} {istTime(i.capturedAt)} · {mb(i.size)}</small>
           {i.status === 'UPLOADING' && (
             <div className="inv-row" style={{ gap: 8 }}>
               <div className="pm-bar" style={{ flex: 1 }}><span style={{ width: `${Math.round(i.progress * 100)}%` }} /></div>

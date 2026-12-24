@@ -14,8 +14,7 @@ import { inTx } from '../prm/prm-gpl.service';
 import { irmSettings } from './irm-book';
 import { Upload } from './irm-files.service';
 import { Check, assertProjectScope } from './irm-pipeline.service';
-import { CHUNK_BYTES, IrmProofService, mediaView } from './irm-proof.service';
-import { distanceM } from './irm-stamp';
+import { CHUNK_BYTES, IrmProofService, fromPin, mediaView } from './irm-proof.service';
 import { addDays, dayText, todayIst, ymd } from './irm-status';
 import { watermark } from './irm-watermark';
 
@@ -30,7 +29,7 @@ const num = (v: unknown): number => Number(v ?? 0);
 /**
  * IRM Phase 4 — material arrivals and quality records (PRD 4.5, FR-MAT-01..03; screens M06, I05).
  * A PM logs an arrival with material (from the Admin list), quantity, unit, supplier, the invoice or challan and a live
- * site photo (same camera, GPS and boundary checks as a site update). Investors see material, quantity, date, milestone
+ * site photo (camera or gallery with GPS, like a site update). Investors see material, quantity, date, milestone
  * and the stamped photo only: supplier, invoice and notes never leave SGK. Quality records (cube test, steel certificate,
  * soil report) are shown to investors only when marked so, with the report as a watermarked view-only copy.
  */
@@ -123,7 +122,7 @@ export class IrmMaterialsService {
     });
   }
 
-  /** The site photo of an arrival: live capture inside the boundary (no exception for materials), at most 3. */
+  /** The site photo of an arrival: camera or gallery, from any location (distance is recorded), at most 3. */
   async initPhoto(actor: StaffContext, materialId: string, body: Record<string, unknown>, meta: RequestMeta) {
     if (!UUID_RE.test(materialId)) throw new ApiError('NOT_FOUND');
     const st = await irmSettings(this.pool);
@@ -136,22 +135,18 @@ export class IrmMaterialsService {
       if (!a) throw new ApiError('NOT_FOUND');
       await assertProjectScope(c, actor, a.project_id);
       if (a.logged_by !== actor.staffId) throw new ApiError('FORBIDDEN', {}, 'Only the person who logged this arrival can add its photos.');
-      if (a.latitude === null || a.longitude === null) throw new ApiError('VALIDATION_FAILED', { fields: { location: 'The site pin is not set yet. Ask Admin to set it in Projects (PRM).' } });
-      const dist = distanceM(cap.lat, cap.lng, Number(a.latitude), Number(a.longitude));
-      if (dist > a.geofence_radius_m) {
-        throw new ApiError('VALIDATION_FAILED', { fields: { location: `You are ${dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${dist} m`} from ${a.project_name}. Take the material photo at the site.` }, reason: 'OUTSIDE_SITE', distanceM: dist, radius: a.geofence_radius_m });
-      }
+      const { dist, inside } = fromPin(cap.lat, cap.lng, a);
       const count = Number((await c.query(`SELECT count(*) AS n FROM irm.media WHERE material_id = $1 AND removed_at IS NULL`, [materialId])).rows[0].n);
       if (count >= MAX_MATERIAL_PHOTOS) throw new ApiError('VALIDATION_FAILED', { fields: { kind: `An arrival can have at most ${MAX_MATERIAL_PHOTOS} photos` } });
       const chunks = Math.ceil(cap.size / CHUNK_BYTES);
       const id = (await c.query(
         `INSERT INTO irm.media (project_id, material_id, kind, mime_type, size_bytes, chunks_expected, captured_at_device, captured_at, client_now, time_gap_s,
-                                latitude, longitude, accuracy_m, distance_m, inside_geofence, duration_s, device, uploaded_by)
-         VALUES ($1, $2, 'PHOTO', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true, NULL, $14, $15) RETURNING id`,
+                                latitude, longitude, accuracy_m, distance_m, inside_geofence, duration_s, device, uploaded_by, source)
+         VALUES ($1, $2, 'PHOTO', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULL, $15, $16, $17) RETURNING id`,
         [a.project_id, materialId, cap.mime, cap.size, chunks, cap.capturedDevice, cap.captured, cap.clientNow, cap.gapS,
-          cap.lat.toFixed(6), cap.lng.toFixed(6), cap.acc.toFixed(1), dist,
-          typeof body.device === 'string' ? body.device.slice(0, 200) : (meta.userAgent ?? '').slice(0, 200), actor.staffId])).rows[0].id;
-      return { mediaId: id, chunkBytes: CHUNK_BYTES, chunks, inside: true, distanceM: dist };
+          cap.lat.toFixed(6), cap.lng.toFixed(6), cap.acc.toFixed(1), dist, inside,
+          typeof body.device === 'string' ? body.device.slice(0, 200) : (meta.userAgent ?? '').slice(0, 200), actor.staffId, cap.source])).rows[0].id;
+      return { mediaId: id, chunkBytes: CHUNK_BYTES, chunks, inside, distanceM: dist };
     });
   }
 

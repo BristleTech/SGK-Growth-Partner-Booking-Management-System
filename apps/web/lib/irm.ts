@@ -148,14 +148,14 @@ export interface InvestorProgress extends Partial<Omit<ProgressCard, 'phases'>> 
 export interface FeedItem {
   id: string; milestoneName: string; phaseName: string; note: string | null; publishedAt: string; capturedAt: string | null; marksDone: boolean;
   exception: boolean; postedBy: string; postedByRole: string;
-  media: Array<{ id: string; kind: 'PHOTO' | 'VIDEO'; capturedAt: string; durationS: number | null }>;
-  /** Investor/GP feed only: every photo and video passed the site-boundary and GPS checks. */
+  media: Array<{ id: string; kind: 'PHOTO' | 'VIDEO'; source: 'CAMERA' | 'GALLERY'; capturedAt: string; durationS: number | null }>;
+  /** Investor/GP feed only: every photo and video was taken live inside the site radius with good GPS. */
   insideSite?: boolean;
 }
 /** I03 one published update. */
 export interface InvestorUpdate extends FeedItem {
   dealId: string; projectName: string; milestoneStatus: string;
-  proof: { liveCapture: boolean; inside: boolean; maxDistanceM: number; radius: number; worstAccuracyM: number; capturedAt: string | null; reviewed: boolean; exception: boolean; latitude: number | null; longitude: number | null };
+  proof: { liveCapture: boolean; inside: boolean; maxDistanceM: number | null; radius: number; worstAccuracyM: number; capturedAt: string | null; reviewed: boolean; exception: boolean; latitude: number | null; longitude: number | null };
 }
 export interface InvestorApproval {
   id: string; name: string; authority: string | null; status: ApprovalStatus; statusLabel: string; appliedOn: string | null; expectedOn: string | null;
@@ -171,13 +171,13 @@ export interface PmSite {
   updates: Array<{ id: string; milestoneId: string; status: string; statusLabel: string; caption: string | null; reviewNote: string | null; at: string; exception: 'ASKED' | 'GRANTED' | null }>;
 }
 export interface ProofMedia {
-  id: string; kind: 'PHOTO' | 'VIDEO'; processing: 'UPLOADING' | 'QUEUED' | 'DONE' | 'FAILED'; failureReason: string | null;
+  id: string; kind: 'PHOTO' | 'VIDEO'; source: 'CAMERA' | 'GALLERY'; processing: 'UPLOADING' | 'QUEUED' | 'DONE' | 'FAILED'; failureReason: string | null;
   capturedAt: string; receivedAt: string | null; timeGapS: number; clockFlag: boolean; offline: boolean;
-  latitude: number; longitude: number; accuracyM: number; distanceM: number; inside: boolean; durationS: number | null; stamped: boolean;
+  latitude: number; longitude: number; accuracyM: number; distanceM: number | null; inside: boolean; durationS: number | null; stamped: boolean;
   url: string | null; originalUrl: string | null;
 }
 export interface ProofChecks {
-  liveCapture: boolean; inside: boolean; maxDistanceM: number; radius: number; worstAccuracyM: number; accuracyOk: boolean;
+  liveCapture: boolean; inside: boolean; maxDistanceM: number | null; radius: number; worstAccuracyM: number; accuracyOk: boolean;
   maxClockGapS: number; clockFlag: boolean; offline: boolean; duplicates: number; scanned: boolean; processing: number; failed: number; notStamped: number;
 }
 export interface StaffUpdate {
@@ -188,7 +188,7 @@ export interface StaffUpdate {
   site: { latitude: number | null; longitude: number | null; radius: number }; autoPublish: boolean;
   media: ProofMedia[]; checks: ProofChecks;
 }
-/** Metres between two points (the camera's own boundary check; the server checks again). */
+/** Metres between two points (shown in the camera; the server records its own). */
 export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6_371_000;
   const rad = (d: number) => (d * Math.PI) / 180;

@@ -169,13 +169,13 @@ export class IrmMeService {
   private async feed(projectId: string, q: Record<string, unknown>) {
     const f = await this.proof.feed(projectId, q);
     const ids = f.feed.map((x) => x.id);
-    // "Inside site ✓": every finished photo and video was taken inside the site boundary within the GPS accuracy limit.
+    // "Inside site ✓": every finished photo and video was taken live inside the site radius with good GPS (not from the gallery).
     const ok = new Set<string>();
     if (ids.length) {
       const s = await irmSettings(this.pool);
       const rows = (await this.pool.query(
         `SELECT update_id FROM irm.media WHERE update_id = ANY($1::uuid[]) AND removed_at IS NULL AND processing = 'DONE'
-          GROUP BY update_id HAVING bool_and(inside_geofence) AND max(accuracy_m) <= $2`, [ids, s.proofMaxAccuracyM])).rows;
+          GROUP BY update_id HAVING bool_and(inside_geofence AND source = 'CAMERA') AND max(accuracy_m) <= $2`, [ids, s.proofMaxAccuracyM])).rows;
       for (const r of rows) ok.add(r.update_id);
     }
     return { ...f, feed: f.feed.map((x) => ({ ...x, insideSite: !x.exception && ok.has(x.id) })) };

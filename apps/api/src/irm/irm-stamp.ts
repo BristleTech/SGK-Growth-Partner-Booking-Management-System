@@ -9,19 +9,20 @@ import sharp from 'sharp';
  * Burns the proof stamp into site photos and videos (FR-PROOF-06, Architecture §5 step 8):
  *   line 1  "<project> · 14 Dec 2026, 10:42 AM IST"
  *   line 2  "13.2468° N, 77.7122° E · ±8 m · R. Prakash (PM)"
+ *   line 3  only on gallery files: the time and place are those of the upload, not of the shot
  * Photos: sharp, longest side at most 2,560 px, JPEG, a dark panel at the bottom.
- * Videos: ffmpeg, H.264 720p MP4 (AAC audio), the same two lines drawn at the bottom. ffmpeg comes from FFMPEG_PATH or
+ * Videos: ffmpeg, H.264 720p MP4 (AAC audio), the same lines drawn at the bottom. ffmpeg comes from FFMPEG_PATH or
  * the PATH (the API Docker image installs it with fonts-dejavu-core); the font from IRM_STAMP_FONT or a known path.
  */
-export interface StampLines { line1: string; line2: string }
+export interface StampLines { line1: string; line2: string; line3?: string }
 
 const IST = 'Asia/Kolkata';
-export function stampLines(p: { projectName: string; capturedAt: Date; lat: number; lng: number; accuracyM: number; byName: string; byRole: string }): StampLines {
+export function stampLines(p: { projectName: string; capturedAt: Date; lat: number; lng: number; accuracyM: number; byName: string; byRole: string; fromGallery?: boolean }): StampLines {
   const when = new Intl.DateTimeFormat('en-IN', { timeZone: IST, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })
     .format(p.capturedAt).replace(/\b(am|pm)\b/, (m) => m.toUpperCase());
   const lat = `${Math.abs(p.lat).toFixed(4)}° ${p.lat >= 0 ? 'N' : 'S'}`;
   const lng = `${Math.abs(p.lng).toFixed(4)}° ${p.lng >= 0 ? 'E' : 'W'}`;
-  return { line1: `${p.projectName} · ${when} IST`, line2: `${lat}, ${lng} · ±${Math.round(p.accuracyM)} m · ${p.byName} (${p.byRole})` };
+  return { line1: `${p.projectName} · ${when} IST`, line2: `${lat}, ${lng} · ±${Math.round(p.accuracyM)} m · ${p.byName} (${p.byRole})`, ...(p.fromGallery ? { line3: 'From gallery · time and GPS of upload' } : {}) };
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch]!));
@@ -31,12 +32,13 @@ export async function stampPhoto(content: Buffer, lines: StampLines): Promise<{ 
   const base = await sharp(content, { failOn: 'error' }).rotate().resize({ width: 2560, height: 2560, fit: 'inside', withoutEnlargement: true }).toBuffer({ resolveWithObject: true });
   const { width, height } = base.info;
   const size = Math.max(14, Math.round(Math.min(width, height) / 38));
-  const panel = Math.round(size * 3.4);
+  const panel = Math.round(size * (lines.line3 ? 4.7 : 3.4));
   const svg = Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${panel}">
        <rect width="100%" height="100%" fill="#000" fill-opacity="0.58"/>
        <text x="${size}" y="${Math.round(size * 1.45)}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="${size}" font-weight="700" fill="#fff">${esc(lines.line1)}</text>
-       <text x="${size}" y="${Math.round(size * 2.75)}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="${Math.round(size * 0.9)}" fill="#fff">${esc(lines.line2)}</text>
+       <text x="${size}" y="${Math.round(size * 2.75)}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="${Math.round(size * 0.9)}" fill="#fff">${esc(lines.line2)}</text>${lines.line3 ? `
+       <text x="${size}" y="${Math.round(size * 4.05)}" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="${Math.round(size * 0.9)}" fill="#fff">${esc(lines.line3)}</text>` : ''}
      </svg>`);
   const body = await sharp(base.data).composite([{ input: svg, top: height - panel, left: 0 }]).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
   return { body, width, height };
@@ -80,9 +82,14 @@ export async function stampVideo(content: Buffer, lines: StampLines, maxSeconds:
     await writeFile(input, content);
     await writeFile(join(dir, 'l1.txt'), lines.line1);
     await writeFile(join(dir, 'l2.txt'), lines.line2);
-    const draw = (file: string, size: string, y: string, bold: boolean) =>
-      `drawtext=fontfile='${filterValue(font)}':textfile='${filterValue(join(dir, file))}':fontsize=${size}:fontcolor=white:x=16:y=${y}:box=1:boxcolor=black@0.58:boxborderw=6${bold ? ':borderw=0' : ''}`;
-    const vf = [`scale=-2:'min(720,ih)'`, 'setsar=1', draw('l1.txt', 'h/30', 'h-th*2-30', true), draw('l2.txt', 'h/34', 'h-th-12', false)].join(',');
+    if (lines.line3) await writeFile(join(dir, 'l3.txt'), lines.line3);
+    const draw = (file: string, size: string, y: string) =>
+      `drawtext=fontfile='${filterValue(font)}':textfile='${filterValue(join(dir, file))}':fontsize='${size}':fontcolor=white:x=16:y='${y}':box=1:boxcolor=black@0.58:boxborderw=6`;
+    // Sized by the shorter side, so the time and GPS also fit on an upright phone video.
+    const [big, small] = ['min(w,h)/30', 'min(w,h)/34'];
+    const vf = [`scale=-2:'min(720,ih)'`, 'setsar=1', ...(lines.line3
+      ? [draw('l1.txt', big, `h-${small}*2-th-48`), draw('l2.txt', small, `h-${small}-th-30`), draw('l3.txt', small, 'h-th-12')]
+      : [draw('l1.txt', big, 'h-th*2-30'), draw('l2.txt', small, 'h-th-12')])].join(',');
     const r = await run(ffmpegPath(), [
       '-hide_banner', '-y', '-i', input, '-t', String(maxSeconds + 1), '-vf', vf,
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out,

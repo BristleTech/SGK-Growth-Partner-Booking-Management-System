@@ -7,15 +7,16 @@ import { errText } from '../../../../../../components/IrmStaff';
 import { PageLoading } from '../../../../../../components/PageLoading';
 import { PmMe, PmShell } from '../../../../../../components/PmShell';
 import { Capture, ProofCamera } from '../../../../../../components/ProofCamera';
+import { ProofSource } from '../../../../../../components/ProofSource';
 import { api } from '../../../../../../lib/api';
 import { PmSite, StaffMaterials, istTime } from '../../../../../../lib/irm';
-import { NO_PIN, QueueItem, allItems, enqueue, onQueueChange } from '../../../../../../lib/irm-queue';
+import { QueueItem, allItems, enqueue, onQueueChange } from '../../../../../../lib/irm-queue';
 import { BackLink } from '../../../../../../components/BackLink';
 
-/** Where the camera's photo goes: into the open M06 form (held until "Save arrival"), or to an arrival saved without one. */
-type CameraFor = { kind: 'FORM'; name: string } | { kind: 'ARRIVAL'; materialId: string; name: string };
+/** Where the photo goes (Camera or Gallery is asked first; `live` = the camera is open): into the open M06 form (held until "Save arrival"), or to an arrival saved without one. */
+type CameraFor = ({ kind: 'FORM'; name: string } | { kind: 'ARRIVAL'; materialId: string; name: string }) & { live?: boolean };
 
-/** M06 Materials: log an arrival (details, invoice, live site photo in the same form) and test results for one site. */
+/** M06 Materials: log an arrival (details, invoice, site photo in the same form) and test results for one site. */
 function Materials({ me }: { me: PmMe }) {
   const { id } = useParams<{ id: string }>();
   const [site, setSite] = useState<PmSite | null>(null);
@@ -39,15 +40,15 @@ function Materials({ me }: { me: PmMe }) {
   useEffect(() => () => { if (shotUrl) URL.revokeObjectURL(shotUrl); }, [shotUrl]);
   if (!site || !data) return err ? <div className="banner banner-error">{err}</div> : <PageLoading />;
   const milestones = site.pipeline.phases.flatMap((p) => p.milestones.map((m) => ({ id: m.id, name: m.name })));
-  const noPin = site.project.latitude === null || site.project.longitude === null;
   const photos = camera?.kind === 'ARRIVAL' ? (data.arrivals.find((a) => a.id === camera.materialId)?.photos.length ?? 0) + waiting.filter((w) => w.materialId === camera.materialId).length : 0;
   const stamp = shot ? [
     `${site.project.name} · ${istTime(shot.capturedAt)} IST`,
     `${shot.latitude.toFixed(4)}° N, ${shot.longitude.toFixed(4)}° E · ±${Math.round(shot.accuracyM)} m · ${me.fullName} (PM)`,
+    ...(shot.source === 'GALLERY' ? ['From gallery · time and GPS of upload'] : []),
   ] : [];
 
   const toQueue = (materialId: string, name: string, c: Capture) => enqueue({
-    updateId: '', materialId, projectName: site.project.name, milestoneName: name, kind: 'PHOTO', mimeType: c.mimeType, blob: c.blob,
+    updateId: '', materialId, projectName: site.project.name, milestoneName: name, source: c.source, kind: 'PHOTO', mimeType: c.mimeType, blob: c.blob,
     capturedAt: c.capturedAt, latitude: c.latitude, longitude: c.longitude, accuracyM: c.accuracyM, durationS: null, device: navigator.userAgent.slice(0, 200),
   });
   async function capture(c: Capture) {
@@ -56,7 +57,6 @@ function Materials({ me }: { me: PmMe }) {
     await toQueue(camera.materialId, camera.name, c);
   }
   function takeFor(materialId: string, name: string) {
-    if (noPin) { setErr(NO_PIN); return; }
     setErr(''); setCamera({ kind: 'ARRIVAL', materialId, name });
   }
   async function saved(materialId: string, material: string) {
@@ -75,7 +75,6 @@ function Materials({ me }: { me: PmMe }) {
       <h1 className="inv-h2">Materials</h1>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       {msg && <div className="banner banner-info" role="status">{msg}</div>}
-      {noPin && <div className="banner banner-warn">{NO_PIN}</div>}
       {waiting.length > 0 && <div className="banner banner-info">{waiting.length} material photo{waiting.length === 1 ? '' : 's'} waiting to upload. <Link className="link" href="/staff/irm/queue">Upload queue</Link></div>}
       <div className="pm-two-btn">
         <button type="button" className="btn btn-primary" onClick={() => { setForm('MATERIAL'); setShot(null); setMsg(''); }}>Log material</button>
@@ -85,19 +84,22 @@ function Materials({ me }: { me: PmMe }) {
         <StaffMaterialsList data={data} compact canRemove={false} canEdit onRemove={() => undefined} onToggle={toggle} />
       </div>
       {data.arrivals.filter((a) => !a.photos.length && !waiting.some((w) => w.materialId === a.id)).map((a) => (
-        <div key={a.id} className="inv-callout"><b>{a.material}: site photo missing</b><span>Investors see an arrival only with its site photo. <button type="button" className="link" onClick={() => takeFor(a.id, a.material)}>Take it now</button></span></div>
+        <div key={a.id} className="inv-callout"><b>{a.material}: site photo missing</b><span>Investors see an arrival only with its site photo. <button type="button" className="link" onClick={() => takeFor(a.id, a.material)}>Add it now</button></span></div>
       ))}
       {form === 'MATERIAL' && (
         <MaterialForm projectId={id} milestones={milestones} onCancel={() => { setForm(null); setShot(null); }} onSaved={saved}
-          photo={{ url: shotUrl, stamp, blocked: noPin ? NO_PIN : null, onTake: (material) => setCamera({ kind: 'FORM', name: material || 'Material' }) }} />
+          photo={{ url: shotUrl, stamp, onTake: (material) => setCamera({ kind: 'FORM', name: material || 'Material' }) }} />
       )}
       {form === 'QUALITY' && <QualityForm projectId={id} milestones={milestones} onCancel={() => setForm(null)} onSaved={() => { setForm(null); setMsg('Test result saved.'); load(); }} />}
-      {camera && !noPin && (
+      {camera && !camera.live && (
+        <ProofSource photoOnly room={{ photos: camera.kind === 'FORM' ? 1 : Math.max(0, 3 - photos), videos: 0 }} maxVideoSeconds={site.rules.maxVideoSeconds}
+          onCamera={() => setCamera({ ...camera, live: true })} onPicked={async (l) => { for (const c of l) await capture(c); setCamera(null); load(); }} onClose={() => setCamera(null)} />
+      )}
+      {camera?.live && (
         <ProofCamera photoOnly
-          site={{ name: site.project.name, latitude: site.project.latitude!, longitude: site.project.longitude!, radius: site.project.radius }}
-          milestoneName={camera.name} rules={site.rules} exceptionGranted={false}
+          site={site.project} milestoneName={camera.name} rules={site.rules}
           counts={camera.kind === 'FORM' ? { photos: 0, videos: 0, maxPhotos: 1, maxVideos: 0 } : { photos, videos: 0, maxPhotos: 3, maxVideos: 0 }}
-          onCapture={capture} onAskException={() => undefined} onClose={() => { setCamera(null); load(); }} />
+          onCapture={capture} onClose={() => { setCamera(null); load(); }} />
       )}
     </>
   );
