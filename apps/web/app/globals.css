@@ -1150,7 +1150,10 @@ td.irm-actions > * + * { margin-left: 6px; }
 .inv-aside:empty, .inv-grid:empty { display: none; }
 .inv-li > .inv-row:first-child { display: flex; }
 .inv-list > .inv-row:first-child { padding: 12px 0 4px; }
-@media (max-width: 360px) { .inv-sheet .otp input { flex: 1 1 0; min-width: 0; width: auto; } }
+@media (max-width: 360px) {
+  .inv-sheet .otp { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .inv-sheet .otp input { width: 100%; min-width: 0; }
+}
 .inv-row.keep { flex-wrap: nowrap; }
 .inv-row.keep > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .inv-row.keep > :last-child { flex: none; }
