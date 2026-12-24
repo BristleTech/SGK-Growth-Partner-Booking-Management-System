@@ -37,16 +37,16 @@ function Request() {
   return (
     <>
       <BackLink fallback={from ? `/investor/requests?dealId=${from}` : '/investor/requests'}>Back</BackLink>
-      <div className="inv-row"><small className="inv-type">{r.kindLabel}{r.projectName ? ` · ${r.projectName}` : ''}</small><span className={requestBadge(r.status)}>{r.statusLabel}</span></div>
+      <div className="inv-row inv-narrow"><small className="inv-type">{r.kindLabel}{r.projectName ? ` · ${r.projectName}` : ''}</small><span className={requestBadge(r.status)}>{r.statusLabel}</span></div>
       <h1 className="inv-h2">{r.subject}</h1>
       {r.outcome && (
-        <div className={`inv-callout${r.status === 'DECLINED' ? ' inv-alert-bad' : ''}`} role="status">
+        <div className={`inv-callout inv-narrow${r.status === 'DECLINED' ? ' inv-alert-bad' : ''}`} role="status">
           <b>Outcome{r.closedAt ? ` · ${istTime(r.closedAt)}` : ''}</b><p className="inv-text" style={{ margin: 0 }}>{r.outcome}</p>
         </div>
       )}
-      <div className="inv-card"><Thread opening={r.body} openedAt={r.createdAt} openedBy="You" thread={r.thread} /></div>
+      <div className="inv-card inv-narrow"><Thread opening={r.body} openedAt={r.createdAt} openedBy="You" thread={r.thread} /></div>
       {!closed ? (
-        <form className="form inv-card" onSubmit={send} noValidate>
+        <form className="form inv-card inv-narrow" onSubmit={send} noValidate>
           <div className="field">
             <label className="label" htmlFor="rq-reply">Reply to SGK</label>
             <textarea id="rq-reply" className="input" rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />

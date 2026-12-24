@@ -44,9 +44,12 @@ function MySites() {
           <button type="button" className="link" style={{ justifySelf: 'start' }} onClick={() => setSent(null)}>Dismiss</button>
         </div>
       )}
+      <div className={`inv-split${back.length || drafts.length || waiting ? ' has-aside' : ''}`}>
+      <div className="inv-body">
+      <div className="inv-grid">
       {d.sites.map((s) => (
         <Link key={s.projectId} href={`/staff/irm/projects/${s.projectId}`} className="inv-card">
-          <div className="inv-row"><small className="inv-type">{KIND[s.kind] ?? s.kind}{s.location ? ` · ${s.location}` : ''}</small><b>{s.progress}%</b></div>
+          <div className="inv-row keep"><small className="inv-type">{KIND[s.kind] ?? s.kind}{s.location ? ` · ${s.location}` : ''}</small><b>{s.progress}%</b></div>
           <b>{s.name}</b>
           <span className="inv-bar-track sm"><span style={{ width: `${s.progress}%` }} /></span>
           <div className="inv-row">
@@ -56,6 +59,9 @@ function MySites() {
         </Link>
       ))}
       {d.sites.length === 0 && <div className="inv-card"><p className="inv-text">No site is assigned to you yet. Admin assigns you to a project.</p></div>}
+      </div>
+      </div>
+      <div className="inv-aside">
       {waiting > 0 && (
         <Link href="/staff/irm/queue" className="inv-callout">
           <b>{waiting} item{waiting === 1 ? '' : 's'} waiting to upload</b>
@@ -77,6 +83,8 @@ function MySites() {
           <small className="caption">{u.projectName}{u.caption ? ` · ${u.caption.slice(0, 60)}` : ''}</small>
         </Link>
       ))}
+      </div>
+      </div>
     </>
   );
 }

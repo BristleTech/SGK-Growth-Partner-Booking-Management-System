@@ -135,6 +135,7 @@ function ProfileView({ me }: { me: InvestorMe }) {
         <div><h1 className="inv-h2">{p.fullName}</h1>{p.memberSince && <small className="caption">Investor since {new Date(p.memberSince).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</small>}</div>
       </div>
 
+      <div className="inv-grid">
       <section className="inv-card">
         <h2 className="inv-h3">My details</h2>
         <dl className="inv-dl">
@@ -175,6 +176,7 @@ function ProfileView({ me }: { me: InvestorMe }) {
         <label className="inv-check"><input type="checkbox" checked disabled /> <span>Email updates<small>Payments and returns always come by email.</small></span></label>
         <label className="inv-check"><input type="checkbox" checked={p.whatsappOptIn} onChange={(e) => whatsapp(e.target.checked)} /> <span>WhatsApp updates<small>Payment and return reminders, project news</small></span></label>
       </section>
+      </div>
       <button type="button" className="btn btn-outline" onClick={signOut}>Sign out</button>
       <p className="caption center">Signed in as {me.fullName}</p>
     </>

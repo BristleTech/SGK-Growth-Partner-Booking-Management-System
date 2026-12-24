@@ -42,7 +42,9 @@ function Update() {
         <small className="caption">Milestone now: <b>{MS_LABEL[u.milestoneStatus] ?? u.milestoneStatus}</b>{u.marksDone ? ' · this update finished it' : ''}</small>
       </div>
       {u.exception && <div className="inv-callout"><b>Outside site (allowed)</b><span>Some shots were taken away from the site boundary, for example at a yard where parts are made. SGK checked and allowed it.</span></div>}
-      {u.media.map((m, i) => <Shot key={m.id} m={m} label={`Site ${m.kind === 'PHOTO' ? 'photo' : 'video'} ${i + 1}`} />)}
+      <div className="inv-split has-aside">
+      <div className="inv-body"><div className="inv-shots">{u.media.map((m, i) => <Shot key={m.id} m={m} label={`Site ${m.kind === 'PHOTO' ? 'photo' : 'video'} ${i + 1}`} />)}</div></div>
+      <div className="inv-aside">
       <div className="inv-card">
         <b className="inv-h3">Checks</b>
         <dl className="inv-checks">
@@ -60,6 +62,8 @@ function Update() {
         )}
       </div>
       <p className="caption">Posted by {u.postedBy} ({u.postedByRole}) · published {istTime(u.publishedAt)}. Each photo and video carries the site name, time and GPS stamped on it.</p>
+      </div>
+      </div>
     </>
   );
 }

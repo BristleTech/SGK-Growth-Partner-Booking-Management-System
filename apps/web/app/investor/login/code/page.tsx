@@ -83,7 +83,7 @@ export default function InvestorCode() {
         </div>
         <span className="caption">Emails can take a few minutes. Check your spam or junk folder too.</span>
       </form>
-      <div className="banner banner-info">You stay signed in on this phone for 7 days. Signing in on another phone signs you out here.</div>
+      <div className="banner banner-info">You stay signed in on this device for 7 days. Signing in on another device signs you out here.</div>
     </InvestorAuth>
   );
 }

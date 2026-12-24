@@ -36,11 +36,12 @@ function Queue() {
       {!online && (
         <div className="inv-callout" role="status">
           <b>No signal at site</b>
-          <span>Items are saved on this phone with their real capture time and GPS. They upload by themselves.{maxAge ? ` Upload within ${maxAge} hours.` : ''}</span>
+          <span>Items are saved on this device with their real capture time and GPS. They upload by themselves.{maxAge ? ` Upload within ${maxAge} hours.` : ''}</span>
         </div>
       )}
       {pending.length > 0 && <button type="button" className="btn btn-primary" onClick={() => void runQueue()}>Retry now</button>}
       {!pending.length && <p className="caption">Nothing waiting. Every shot has reached the server.</p>}
+      <div className="inv-grid">
       {pending.map((i) => (
         <div key={i.id} className="inv-card pm-q">
           <div className="inv-row"><b>{i.kind === 'PHOTO' ? 'Photo' : 'Video'} · {i.milestoneName}</b><span className={`badge ${i.status === 'FAILED' ? 'badge-bad' : 'badge-pending'}`}>{LABEL[i.status]}</span></div>
@@ -58,13 +59,16 @@ function Queue() {
           </div>
         </div>
       ))}
+      </div>
       {done.length > 0 && <h2 className="inv-h3">Uploaded</h2>}
+      <div className="inv-grid">
       {done.map((i) => (
         <div key={i.id} className="inv-card pm-q">
           <div className="inv-row"><b>{i.kind === 'PHOTO' ? 'Photo' : 'Video'} · {i.milestoneName}</b><span className="badge badge-ok">Uploaded</span></div>
           <small className="caption">{i.projectName} · {istTime(i.doneAt ?? i.createdAt)}</small>
         </div>
       ))}
+      </div>
     </>
   );
 }

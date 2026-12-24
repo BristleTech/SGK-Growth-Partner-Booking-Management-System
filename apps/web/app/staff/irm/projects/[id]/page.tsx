@@ -73,8 +73,11 @@ function Site() {
         <Link href={`/staff/irm/projects/${id}/materials`} role="tab" aria-selected={false}>Materials</Link>
         <button type="button" role="tab" aria-selected={tab === 'approvals'} className={tab === 'approvals' ? 'on' : ''} onClick={() => setTab('approvals')}>Approvals</button>
       </div>
-      {tab === 'milestones' && pl.development && <DevelopmentTargets development={pl.development} />}
-      {tab === 'milestones' && pl.phases.map((ph, i) => (
+      {tab === 'milestones' && (
+      <div className={`inv-split${pl.development ? ' has-aside' : ''}`}>
+      {pl.development && <div className="inv-aside"><DevelopmentTargets development={pl.development} /></div>}
+      <div className="inv-body">
+      {pl.phases.map((ph, i) => (
         <details key={ph.id} className="inv-card" open={i === cur}>
           <summary className="inv-row"><b>{i + 1}. {ph.name}</b><small className="caption">{ph.done}/{ph.total}</small></summary>
           {ph.milestones.map((m) => {
@@ -100,8 +103,11 @@ function Site() {
           })}
         </details>
       ))}
+      </div>
+      </div>
+      )}
       {tab === 'approvals' && (
-        <div className="inv-card inv-list">
+        <div className="inv-card inv-list two">
           {approvals.map((a) => (
             <div key={a.id} className="inv-li col">
               <div className="inv-row"><b>{a.name}</b><span className={approvalBadge(a.status)}>{a.statusLabel}</span></div>
