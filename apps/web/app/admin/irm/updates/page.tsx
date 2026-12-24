@@ -25,8 +25,8 @@ const ACT: Record<Act, { title: string; line: string; field: string; label: stri
 /** One proof-check line: Pass, or what to look at. */
 function CheckList({ c }: { c: ProofChecks }) {
   const rows: Array<[string, string, boolean]> = [
-    ['Live capture in app', c.liveCapture ? 'Pass' : 'No', c.liveCapture],
-    [`Inside boundary (max ${metres(c.maxDistanceM)} of ${c.radius} m)`, c.inside ? 'Pass' : 'Outside', c.inside],
+    ['Live capture in app', c.liveCapture ? 'Pass' : 'From gallery', c.liveCapture],
+    [c.maxDistanceM === null ? 'Distance from site' : `Distance from site (inside is ${metres(c.radius)})`, c.maxDistanceM === null ? 'No site pin' : metres(c.maxDistanceM), c.inside],
     [`GPS accuracy (worst ±${Math.round(c.worstAccuracyM)} m)`, c.accuracyOk ? 'Pass' : 'Weak', c.accuracyOk],
     ['Phone clock vs server', c.maxClockGapS < 60 ? 'Same' : `${Math.round(c.maxClockGapS / 60)} min`, !c.clockFlag],
     ['Duplicate files', c.duplicates ? String(c.duplicates) : 'None', !c.duplicates],
@@ -127,7 +127,7 @@ function Updates({ permissions }: { permissions: string[] }) {
                       {m.processing !== 'DONE' ? <div className="irm-media-wait">{m.processing === 'FAILED' ? m.failureReason : 'Stamping…'}</div>
                         : m.kind === 'PHOTO' ? <PhotoViewer src={m.url ?? ''} alt={`Site photo, ${istTime(m.capturedAt)}`} caption={`${u.projectName} · ${istTime(m.capturedAt)} · ±${Math.round(m.accuracyM)} m`} originalUrl={m.originalUrl} />
                           : <video src={m.url ?? ''} controls preload="metadata" />}
-                      <figcaption>{istTime(m.capturedAt)} · ±{Math.round(m.accuracyM)} m · {m.inside ? `${metres(m.distanceM)} from centre` : <b className="bad">{metres(m.distanceM)} away</b>}{m.clockFlag && <b className="bad"> · clock gap {Math.round(Math.abs(m.timeGapS) / 60)} min</b>}
+                      <figcaption>{istTime(m.capturedAt)} · ±{Math.round(m.accuracyM)} m · {m.distanceM === null ? 'no site pin' : m.inside ? `${metres(m.distanceM)} from centre` : <b className="bad">{metres(m.distanceM)} away</b>}{m.source === 'GALLERY' && <b> · from gallery, GPS and time of upload</b>}{m.clockFlag && <b className="bad"> · clock gap {Math.round(Math.abs(m.timeGapS) / 60)} min</b>}
                         {m.originalUrl && <> · <a className="link" href={m.originalUrl} target="_blank" rel="noopener noreferrer">Original</a></>}</figcaption>
                     </figure>
                   ))}
@@ -152,7 +152,7 @@ function Updates({ permissions }: { permissions: string[] }) {
                 {others.map((i) => (
                   <button key={i.id} type="button" className="irm-other" onClick={() => { setOpenId(i.id); setMsg(''); }}>
                     <b>{i.projectName} · {i.milestoneName}</b>
-                    <small>{i.exceptionAsked ? 'Exception asked' : i.checks.clockFlag ? `Clock gap ${Math.round(i.checks.maxClockGapS / 60)} min` : !i.checks.inside ? 'Outside boundary' : 'All checks pass'} · {istTime(i.submittedAt ?? i.publishedAt ?? i.reviewedAt)}</small>
+                    <small>{i.exceptionAsked ? 'Exception asked' : i.checks.clockFlag ? `Clock gap ${Math.round(i.checks.maxClockGapS / 60)} min` : !i.checks.liveCapture ? 'From gallery' : !i.checks.inside ? (i.checks.maxDistanceM === null ? 'No site pin' : `${metres(i.checks.maxDistanceM)} from site`) : 'All checks pass'} · {istTime(i.submittedAt ?? i.publishedAt ?? i.reviewedAt)}</small>
                   </button>
                 ))}
               </section>

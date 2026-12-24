@@ -1027,6 +1027,7 @@ td.irm-actions > * + * { margin-left: 6px; }
 .pm-thumb.bad small { color: var(--status-error); }
 .pm-thumb .link { justify-self: start; font-size: 12px; }
 .pm-add { aspect-ratio: 1; border: 2px dashed var(--border-default); border-radius: 8px; background: var(--bg-secondary); font: inherit; font-weight: 600; color: var(--brand-primary); cursor: pointer; }
+.pm-source { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pm-q { display: grid; gap: 6px; }
 .pm-bar { height: 6px; border-radius: 3px; background: var(--bg-secondary); overflow: hidden; }
 .pm-bar span { display: block; height: 100%; background: var(--brand-primary); transition: width .3s; }

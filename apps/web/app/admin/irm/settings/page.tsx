@@ -22,7 +22,7 @@ const NUM: Array<[Num, string, string]> = [
 ];
 /** A10 Projects: what "Set up project" starts with. */
 const PROJECT: Array<[Num, string, string]> = [
-  ['siteRadiusM', 'Default site radius (metres, 50 to 5000)', 'Filled in on “Set up project”. Photos and videos must be taken within this distance of the project pin; each project can change it.'],
+  ['siteRadiusM', 'Default site radius (metres, 50 to 5000)', 'Filled in on “Set up project”. Photos and videos are accepted from anywhere; within this distance of the project pin they are marked “inside site”. Each project can change it.'],
 ];
 /** BR-PAY-04 / BR-RET-06: when reminders go to investors (a copy to their Growth Partner, without amounts). */
 const REMIND: Array<[Num, string, string]> = [
@@ -33,7 +33,7 @@ const REMIND: Array<[Num, string, string]> = [
 ];
 /** BR-PROOF: what a site photo or video must meet before it can be published. */
 const PROOF: Array<[Num, string, string]> = [
-  ['proofMaxAccuracyM', 'Location accuracy (metres, at most)', 'A weaker GPS fix is refused.'],
+  ['proofMaxAccuracyM', 'Good GPS accuracy (metres)', 'A weaker GPS fix is accepted and marked “Weak”.'],
   ['proofMaxAgeHours', 'Upload within (hours of taking it)', 'Older captures are refused.'],
   ['proofClockGapMinutes', 'Phone clock gap (minutes, at most)', 'Between the phone’s time and the server’s.'],
   ['proofMaxVideoSeconds', 'Video length (seconds, at most)', ''],

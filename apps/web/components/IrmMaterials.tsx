@@ -15,18 +15,16 @@ export function useMaterialOptions() {
 }
 
 /**
- * The site photo slot of the PM's M06 form: the photo is taken inside the form with the live camera (onTake) and held on
- * the phone until "Save arrival"; then it goes up through the upload queue. Admin's form has no slot (no camera there).
+ * The site photo slot of the PM's M06 form: the photo is taken or picked from the gallery inside the form (onTake) and held on
+ * the phone until "Save arrival"; then it goes up through the upload queue. Admin's form has no slot.
  */
 export interface MaterialPhotoSlot {
   /** Preview of the captured photo, or null before it is taken. */
   url: string | null;
   /** Stamp lines shown under the preview: site · time, then coordinates · ±m · who. */
   stamp: string[];
-  /** Opens the camera; the chip shows the material name. */
+  /** Asks Camera or Gallery; the camera's chip shows the material name. */
   onTake: (material: string) => void;
-  /** Why the camera cannot open (for example: no site pin). */
-  blocked?: string | null;
 }
 
 /**
@@ -46,7 +44,6 @@ export function MaterialForm({ projectId, milestones, onCancel, onSaved, photo }
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   function take() {
     if (!photo) return;
-    if (photo.blocked) { setFields((x) => ({ ...x, photo: photo.blocked! })); return; }
     setFields((x) => { const rest = { ...x }; delete rest.photo; return rest; });
     photo.onTake(f.material);
   }
@@ -55,7 +52,7 @@ export function MaterialForm({ projectId, milestones, onCancel, onSaved, photo }
     const local: Record<string, string> = {};
     if (!f.supplier.trim()) local.supplier = 'Enter the supplier';
     if (!invoice) local.invoice = 'Attach the invoice or delivery challan';
-    if (photo && !photo.url) local.photo = photo.blocked ?? 'Take a photo of the material at the site';
+    if (photo && !photo.url) local.photo = 'Add a photo of the material';
     if (Object.keys(local).length) { setFields(local); return; }
     setBusy(true);
     const form = new FormData();
@@ -89,7 +86,7 @@ export function MaterialForm({ projectId, milestones, onCancel, onSaved, photo }
               <button type="button" className="link" style={{ justifySelf: 'start' }} onClick={take}>Replace</button>
             </div>
           ) : (
-            <button type="button" className="btn btn-outline btn-sm" style={{ justifySelf: 'start' }} onClick={take}>Take photo at site</button>
+            <button type="button" className="btn btn-outline btn-sm" style={{ justifySelf: 'start' }} onClick={take}>Camera or gallery</button>
           )}
           {fields.photo && <span className="error" role="alert">{fields.photo}</span>}
         </div>

@@ -34,8 +34,8 @@ function SetUp({ board, onClose }: { board: Board; onClose: () => void }) {
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // A10: the default site radius from IRM settings (300 m if it cannot be read).
-  useEffect(() => { api<{ siteRadiusM?: number }>('/irm/admin/settings').then((s) => setRadius((r) => r || String(s.siteRadiusM ?? 300))).catch(() => setRadius((r) => r || '300')); }, []);
+  // A10: the default site radius from IRM settings (2 km if it cannot be read).
+  useEffect(() => { api<{ siteRadiusM?: number }>('/irm/admin/settings').then((s) => setRadius((r) => r || String(s.siteRadiusM ?? 2000))).catch(() => setRadius((r) => r || '2000')); }, []);
   useEffect(() => { api<Template[]>('/irm/admin/templates').then((t) => { const on = t.filter((x) => x.active); setTemplates(on); setTemplateId(on[0]?.id ?? ''); }).catch((e) => setError(errText(e))); }, []);
   const t = templates.find((x) => x.id === templateId);
   async function submit() {
@@ -62,7 +62,7 @@ function SetUp({ board, onClose }: { board: Board; onClose: () => void }) {
           </Field>
           <Field id="radius" label="Site radius for photos (metres)" error={fields.radius}>
             <input id="radius" className="input" inputMode="numeric" value={radius} onChange={(e) => setRadius(e.target.value)} />
-            <span className="caption">Photos and videos must be taken within this distance of the project pin. The default comes from IRM settings.</span>
+            <span className="caption">Photos and videos are accepted from anywhere. Within this distance of the project pin they are marked “inside site”.</span>
           </Field>
           <label className="check"><input type="checkbox" checked={autoPublish} onChange={(e) => setAutoPublish(e.target.checked)} /> Publish site updates without review (only for a trusted site team)</label>
         </>

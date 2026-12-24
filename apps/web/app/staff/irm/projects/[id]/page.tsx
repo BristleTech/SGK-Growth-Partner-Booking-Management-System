@@ -51,7 +51,7 @@ function Site() {
     setErr('');
     try {
       const r = await api<{ id: string }>('/irm/admin/updates', { method: 'POST', body: { milestoneId: m.id } });
-      // M02 → M03: the camera opens straight away; closing it leaves the PM on M04 with the form.
+      // M02 → M03: Camera or Gallery is asked straight away; closing it leaves the PM on M04 with the form.
       router.push(`/staff/irm/updates/${r.id}?camera=1`);
     } catch (e) { setErr(errText(e)); }
   }
@@ -64,7 +64,7 @@ function Site() {
     <>
       <BackLink fallback="/staff/irm">My sites</BackLink>
       <div><small className="inv-type">{s.project.location ?? ''}</small><h1 className="inv-h2">{s.project.name}</h1><small className="caption">{pl.progress}% · {pl.done} of {pl.milestones} done{pl.delayed ? ` · ${pl.delayed} delayed` : ''}</small></div>
-      {s.project.latitude === null && <div className="banner banner-warn">The site pin is not set yet, so photos cannot be checked. Ask Admin to set it.</div>}
+      {s.project.latitude === null && <div className="banner banner-warn">The site pin is not set yet. You can still post photos; Admin sees their GPS but not the distance from the site.</div>}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
       {msg && <div className="banner banner-info" role="status">{msg}</div>}
       <div className="inv-pills" role="tablist">

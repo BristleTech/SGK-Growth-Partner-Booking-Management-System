@@ -39,7 +39,7 @@ export async function irmSettings(db: Db): Promise<IrmSettings> {
     overdueRepeatDays: Number(v.irm_overdue_repeat_days ?? 7), returnRemindBeforeDueDays: Number(v.irm_return_remind_before_due_days ?? 7),
     chunkKeepHours: Number(v.irm_chunk_keep_hours ?? 48),
     materialList: Array.isArray(v.irm_material_list) ? (v.irm_material_list as unknown[]).map(String) : [],
-    siteRadiusM: Number(v.irm_default_site_radius_m ?? 300),
+    siteRadiusM: Number(v.irm_default_site_radius_m ?? 2000),
   };
 }
 

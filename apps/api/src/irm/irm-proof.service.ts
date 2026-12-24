@@ -46,16 +46,18 @@ export function mediaView(m: Record<string, any>, s: Pick<IrmSettings, 'proofClo
     capturedAt: iso(m.captured_at)!, receivedAt: iso(m.received_at), timeGapS: m.time_gap_s as number,
     clockFlag: Math.abs(m.time_gap_s) > s.proofClockGapMinutes * 60,
     offline: !!m.received_at && new Date(m.received_at).getTime() - new Date(m.captured_at).getTime() > 15 * 60_000,
-    latitude: Number(m.latitude), longitude: Number(m.longitude), accuracyM: Number(m.accuracy_m), distanceM: m.distance_m as number, inside: m.inside_geofence as boolean,
+    source: m.source as 'CAMERA' | 'GALLERY',
+    latitude: Number(m.latitude), longitude: Number(m.longitude), accuracyM: Number(m.accuracy_m), distanceM: m.distance_m as number | null, inside: m.inside_geofence as boolean,
     durationS: num(m.duration_s), stamped: !!m.stamped_file_id && m.stamped_file_id !== m.original_file_id,
   };
 }
 
 /**
  * IRM Phase 3 — site proof (FR-PROOF-01..08, Architecture §5). A Project Manager posts an update on a milestone of an
- * assigned project; photos and videos come only from the in-app camera with GPS, are uploaded in 5 MB chunks, checked
- * (24 h, duplicate fingerprint, real file type, accuracy, boundary, phone clock), scanned and stamped, then reviewed:
- * Admin / Sub Admin publish, send back or reject. Publishing tells the project's investors and Growth Partners.
+ * assigned project; photos and videos come from the in-app camera or the phone's gallery, always with the GPS and time of
+ * the capture (gallery: of the upload). They are uploaded in 5 MB chunks, checked (24 h, duplicate fingerprint, real file
+ * type, phone clock), scanned and stamped, then reviewed: Admin / Sub Admin publish, send back or reject. No location is
+ * refused: distance from the pin and GPS accuracy are recorded and shown to the reviewer. Publishing tells the project's investors and Growth Partners.
  */
 @Injectable()
 export class IrmProofService {
@@ -256,47 +258,45 @@ export class IrmProofService {
   // ---------------------------------------------------------------- chunked upload (Architecture §5 steps 4–7)
   async initMedia(actor: StaffContext, updateId: string, body: Record<string, unknown>, meta: RequestMeta) {
     const st = await irmSettings(this.pool);
-    const { kind, mime, size, lat, lng, acc, capturedDevice, captured, clientNow, gapS, durationS } = this.captureChecks(body, st);
+    const { kind, source, mime, size, lat, lng, acc, capturedDevice, captured, clientNow, gapS, durationS } = this.captureChecks(body, st);
     return inTx(this.pool, async (c) => {
       const u = await this.updateRow(c, updateId, true);
       await assertProjectScope(c, actor, u.project_id);
       this.assertEditable(actor, u);
-      if (u.latitude === null || u.longitude === null) throw new ApiError('VALIDATION_FAILED', { fields: { location: 'The site pin is not set yet. Ask Admin to set it in Projects (PRM).' } });
-      const dist = distanceM(lat, lng, Number(u.latitude), Number(u.longitude));
-      const inside = dist <= u.geofence_radius_m;
-      if (!inside && !u.override_reason) {
-        throw new ApiError('VALIDATION_FAILED', { fields: { location: `You are ${dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${dist} m`} from ${u.project_name}. The site boundary is ${u.geofence_radius_m} m.` }, reason: 'OUTSIDE_SITE', distanceM: dist, radius: u.geofence_radius_m });
-      }
+      const { dist, inside } = fromPin(lat, lng, u);
       const count = Number((await c.query(`SELECT count(*) AS n FROM irm.media WHERE update_id = $1 AND kind = $2 AND removed_at IS NULL`, [updateId, kind])).rows[0].n);
       const max = kind === 'PHOTO' ? st.proofMaxPhotos : st.proofMaxVideos;
       if (count >= max) throw new ApiError('VALIDATION_FAILED', { fields: { kind: `An update can have at most ${max} ${kind === 'PHOTO' ? 'photos' : 'videos'}` } });
       const id = (await c.query(
         `INSERT INTO irm.media (project_id, update_id, kind, mime_type, size_bytes, chunks_expected, captured_at_device, captured_at, client_now, time_gap_s,
-                                latitude, longitude, accuracy_m, distance_m, inside_geofence, duration_s, device, uploaded_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+                                latitude, longitude, accuracy_m, distance_m, inside_geofence, duration_s, device, uploaded_by, source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
         [u.project_id, updateId, kind, mime, size, Math.ceil(size / CHUNK_BYTES), capturedDevice, captured, clientNow, gapS,
           lat.toFixed(6), lng.toFixed(6), acc.toFixed(1), dist, inside, kind === 'VIDEO' ? durationS : null,
-          typeof body.device === 'string' ? body.device.slice(0, 200) : (meta.userAgent ?? '').slice(0, 200), actor.staffId])).rows[0].id;
+          typeof body.device === 'string' ? body.device.slice(0, 200) : (meta.userAgent ?? '').slice(0, 200), actor.staffId, source])).rows[0].id;
       return { mediaId: id, chunkBytes: CHUNK_BYTES, chunks: Math.ceil(size / CHUNK_BYTES), inside, distanceM: dist };
     });
   }
 
   /**
-   * The checks every live capture passes before upload (BR-PROOF-01..03): type and size, GPS present and accurate
-   * enough, video length, and the clock check (server minus phone time corrects the capture time; too old is refused).
+   * The checks every photo or video passes before upload (BR-PROOF-01..03): type and size, GPS present, video length, and the clock check (server minus phone time corrects the capture time; too old is refused).
    * Also used for material arrival photos (Phase 4).
    */
   captureChecks(body: Record<string, unknown>, st: IrmSettings) {
     const ck = new Check();
     const kind = body.kind === 'PHOTO' || body.kind === 'VIDEO' ? body.kind : null;
     if (!kind) ck.fields.kind = 'Choose photo or video';
+    // Phones still running the previous version send no source: those are always camera shots.
+    const source = body.source === 'GALLERY' ? 'GALLERY' : 'CAMERA';
     const mime = typeof body.mimeType === 'string' ? body.mimeType.split(';')[0].trim().toLowerCase() : '';
     if (kind && !(MIME[kind] as readonly string[]).includes(mime)) ck.fields.mimeType = 'This file type is not accepted';
     const size = Number(body.sizeBytes);
     if (!Number.isInteger(size) || size <= 0 || (kind && size > MAX_BYTES[kind])) ck.fields.sizeBytes = `The file is too large (${kind === 'VIDEO' ? 250 : 25} MB at most)`;
-    const lat = Number(body.latitude);
-    const lng = Number(body.longitude);
-    const acc = Number(body.accuracyM);
+    // Missing is missing, never 0 (Number(null) is 0, a real place in the Atlantic).
+    const gps = (v: unknown) => (v === null || v === undefined || v === '' ? NaN : Number(v));
+    const lat = gps(body.latitude);
+    const lng = gps(body.longitude);
+    const acc = gps(body.accuracyM);
     if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180) ck.fields.location = 'Location is missing. Allow location for this app.';
     if (!Number.isFinite(acc) || acc < 0) ck.fields.accuracyM = 'Location accuracy is missing';
     const capturedDevice = typeof body.capturedAt === 'string' ? new Date(body.capturedAt) : null;
@@ -304,17 +304,18 @@ export class IrmProofService {
     if (!capturedDevice || Number.isNaN(capturedDevice.getTime())) ck.fields.capturedAt = 'Capture time is missing';
     if (!clientNow || Number.isNaN(clientNow.getTime())) ck.fields.clientNow = 'Phone time is missing';
     const durationS = body.durationS === undefined || body.durationS === null ? null : Number(body.durationS);
-    if (kind === 'VIDEO' && (durationS === null || !Number.isFinite(durationS) || durationS <= 0)) ck.fields.durationS = 'Video length is missing';
+    // Some phones cannot read a gallery video's length; the server measures it when stamping and applies the same limit.
+    const lengthUnknown = durationS === null && source === 'GALLERY';
+    if (kind === 'VIDEO' && !lengthUnknown && (durationS === null || !Number.isFinite(durationS) || durationS <= 0)) ck.fields.durationS = 'Video length is missing';
     ck.done();
-    if (acc > st.proofMaxAccuracyM) throw new ApiError('VALIDATION_FAILED', { fields: { accuracyM: `GPS is too weak (±${Math.round(acc)} m). Wait in the open until it is ±${st.proofMaxAccuracyM} m or better.` }, reason: 'GPS_WEAK' });
-    if (kind === 'VIDEO' && durationS! > st.proofMaxVideoSeconds + 0.5) throw new ApiError('VALIDATION_FAILED', { fields: { durationS: `Videos can be at most ${st.proofMaxVideoSeconds} seconds` } });
+    if (kind === 'VIDEO' && durationS !== null && durationS > st.proofMaxVideoSeconds + 0.5) throw new ApiError('VALIDATION_FAILED', { fields: { durationS: `Videos can be at most ${st.proofMaxVideoSeconds} seconds` } });
     // Clock check: server time minus phone time; the capture time is corrected by it (step 6).
     const now = Date.now();
     const gapS = Math.round((now - clientNow!.getTime()) / 1000);
     const captured = new Date(capturedDevice!.getTime() + gapS * 1000);
     if (now - captured.getTime() > st.proofMaxAgeHours * 3_600_000) throw new ApiError('VALIDATION_FAILED', { fields: { capturedAt: `Captured more than ${st.proofMaxAgeHours} hours ago. Take a fresh photo or video.` }, reason: 'TOO_OLD' });
     if (captured.getTime() - now > 5 * 60_000) throw new ApiError('VALIDATION_FAILED', { fields: { capturedAt: 'The capture time is in the future. Set the phone to automatic date and time.' } });
-    return { kind: kind!, mime, size, lat, lng, acc, capturedDevice: capturedDevice!, captured, clientNow: clientNow!, gapS, durationS };
+    return { kind: kind!, source, mime, size, lat, lng, acc: Math.min(acc, 999_999), capturedDevice: capturedDevice!, captured, clientNow: clientNow!, gapS, durationS };
   }
 
   private async mediaForUpload(c: Db, actor: StaffContext, mediaId: string) {
@@ -390,7 +391,7 @@ export class IrmProofService {
       await c.query(`UPDATE irm.media SET sha256 = $2, original_file_id = $3, mime_type = $4, received_at = now(), processing = 'QUEUED' WHERE id = $1`, [mediaId, sha256, fileId, real.mime]);
       await c.query('DELETE FROM irm.media_chunks WHERE media_id = $1', [mediaId]);
       await this.record(actor, meta, 'IRM_MEDIA_UPLOADED', m.project_id, {
-        after: { mediaId, updateId: m.update_id, materialId: m.material_id, kind: m.kind, sha256, distanceM: m.distance_m, inside: m.inside_geofence, timeGapS: m.time_gap_s },
+        after: { mediaId, updateId: m.update_id, materialId: m.material_id, kind: m.kind, sha256, distanceM: m.distance_m, inside: m.inside_geofence, timeGapS: m.time_gap_s, source: m.source },
       }, c);
       return { processing: 'QUEUED' };
     });
@@ -408,7 +409,8 @@ export class IrmProofService {
         const u = await this.updateRow(c, m.update_id, true);
         this.assertEditable(actor, u);
       }
-      await c.query('UPDATE irm.media SET removed_at = now() WHERE id = $1', [mediaId]);
+      // The fingerprint is freed so the same gallery photo can be picked again (the audit log keeps it).
+      await c.query('UPDATE irm.media SET removed_at = now(), sha256 = NULL WHERE id = $1', [mediaId]);
       await c.query('DELETE FROM irm.media_chunks WHERE media_id = $1', [mediaId]);
       return { ok: true };
     });
@@ -601,7 +603,7 @@ export class IrmProofService {
         ORDER BY u.published_at DESC LIMIT 11`, before ? [projectId, before] : [projectId])).rows;
     const page = rows.slice(0, 10);
     const media = page.length ? (await this.pool.query(
-      `SELECT id, update_id, kind, captured_at, duration_s FROM irm.media WHERE update_id = ANY($1::uuid[]) AND removed_at IS NULL AND processing = 'DONE' ORDER BY kind DESC, captured_at`,
+      `SELECT id, update_id, kind, source, captured_at, duration_s FROM irm.media WHERE update_id = ANY($1::uuid[]) AND removed_at IS NULL AND processing = 'DONE' ORDER BY kind DESC, captured_at`,
       [page.map((r) => r.id)])).rows : [];
     return {
       feed: page.map((r) => feedItem(r, media.filter((m) => m.update_id === r.id))),
@@ -628,7 +630,7 @@ export class IrmProofService {
     return {
       ...feedItem(r, media), dealId: r.deal_id, projectName: r.project_name, milestoneStatus: r.milestone_status,
       proof: {
-        liveCapture: true, inside: views.every((v) => v.inside), maxDistanceM: Math.max(0, ...views.map((v) => v.distanceM)), radius: r.geofence_radius_m,
+        liveCapture: views.every((v) => v.source === 'CAMERA'), inside: views.every((v) => v.inside), maxDistanceM: farthest(views), radius: r.geofence_radius_m,
         worstAccuracyM: Math.max(0, ...views.map((v) => v.accuracyM)), capturedAt: first?.capturedAt ?? null, reviewed: r.reviewed, exception: r.exception,
         latitude: first?.latitude ?? null, longitude: first?.longitude ?? null,
       },
@@ -662,16 +664,26 @@ function feedItem(r: Record<string, any>, media: Array<Record<string, any>>) {
     id: r.id, milestoneName: r.milestone_name, phaseName: r.phase_name, note: r.caption, publishedAt: iso(r.published_at)!, marksDone: r.marks_done, exception: !!r.exception,
     postedBy: r.full_name, postedByRole: r.role === 'PROJECT_MANAGER' ? 'Project Manager' : 'SGK',
     capturedAt: media.length ? iso(media.map((m) => m.captured_at).sort()[0]) : null,
-    media: media.map((m) => ({ id: m.id, kind: m.kind as 'PHOTO' | 'VIDEO', capturedAt: iso(m.captured_at)!, durationS: num(m.duration_s) })),
+    media: media.map((m) => ({ id: m.id, kind: m.kind as 'PHOTO' | 'VIDEO', source: m.source as 'CAMERA' | 'GALLERY', capturedAt: iso(m.captured_at)!, durationS: num(m.duration_s) })),
   };
 }
+
+/** Distance from the project pin (null without a pin) and whether it is within the site radius. Never a refusal. */
+export function fromPin(lat: number, lng: number, site: Record<string, any>): { dist: number | null; inside: boolean } {
+  if (site.latitude === null || site.longitude === null) return { dist: null, inside: false };
+  const dist = distanceM(lat, lng, Number(site.latitude), Number(site.longitude));
+  return { dist, inside: dist <= site.geofence_radius_m };
+}
+
+/** The largest known distance from the pin; null when there is none. */
+const farthest = (list: Array<{ distanceM: number | null }>) => list.reduce<number | null>((max, m) => (m.distanceM === null ? max : Math.max(max ?? 0, m.distanceM)), null);
 
 /** The proof checks a reviewer sees (A03 "Proof checks"). */
 export function checks(list: Array<ReturnType<typeof mediaView>>, radius: number, st: Pick<IrmSettings, 'proofMaxAccuracyM' | 'proofClockGapMinutes'>) {
   const done = list.filter((m) => m.processing !== 'FAILED');
   return {
-    liveCapture: true,
-    inside: done.every((m) => m.inside), maxDistanceM: Math.max(0, ...done.map((m) => m.distanceM)), radius,
+    liveCapture: done.every((m) => m.source === 'CAMERA'),
+    inside: done.every((m) => m.inside), maxDistanceM: farthest(done), radius,
     worstAccuracyM: Math.max(0, ...done.map((m) => m.accuracyM)), accuracyOk: done.every((m) => m.accuracyM <= st.proofMaxAccuracyM),
     maxClockGapS: Math.max(0, ...done.map((m) => Math.abs(m.timeGapS))), clockFlag: done.some((m) => m.clockFlag),
     offline: done.some((m) => m.offline), duplicates: 0, scanned: done.every((m) => m.processing === 'DONE' || m.processing === 'QUEUED'),

@@ -10,6 +10,8 @@ export type QueueStatus = 'WAITING' | 'UPLOADING' | 'UPLOADED' | 'FAILED';
 export interface QueueItem {
   /** updateId for a site update; materialId (Phase 4) for a material arrival photo. */
   id: string; updateId: string; materialId?: string; projectName: string; milestoneName: string;
+  /** Missing on items saved before gallery upload existed: those are camera shots. */
+  source?: 'CAMERA' | 'GALLERY';
   kind: 'PHOTO' | 'VIDEO'; mimeType: string; size: number; blob?: Blob;
   capturedAt: string; latitude: number; longitude: number; accuracyM: number; durationS: number | null; device: string;
   status: QueueStatus; progress: number; mediaId?: string; error?: string; createdAt: string; doneAt?: string;
@@ -51,7 +53,7 @@ export async function enqueue(item: Omit<QueueItem, 'id' | 'status' | 'progress'
   return q;
 }
 
-/** "Retry now" on a failed item: back to waiting (a refusal such as "outside the site" will fail again). */
+/** "Retry now" on a failed item: back to waiting (a refusal such as "too old" will fail again). */
 export async function retry(id: string) {
   const all = await allItems();
   const i = all.find((x) => x.id === id);
@@ -72,7 +74,7 @@ const sendPart = async (mediaId: string, n: number, part: Blob) => {
   }
 };
 
-/** A refusal the server will repeat (bad GPS, outside, too old, duplicate): stop and show why; network trouble: retry later. */
+/** A refusal the server will repeat (no GPS, too old, duplicate): stop and show why; network trouble: retry later. */
 const final = (e: unknown) => e instanceof ApiCallError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 408 && e.status !== 429;
 const why = (e: unknown) => {
   if (!(e instanceof ApiCallError)) return 'No connection. It will upload by itself.';
@@ -94,7 +96,7 @@ export async function runQueue(): Promise<void> {
         if (!i.mediaId) {
           const r = await api<{ mediaId: string; chunkBytes: number; chunks: number }>(i.materialId ? `/irm/admin/materials/${i.materialId}/media` : `/irm/admin/updates/${i.updateId}/media`, {
             method: 'POST',
-            body: { kind: i.kind, mimeType: i.mimeType, sizeBytes: i.size, capturedAt: i.capturedAt, clientNow: new Date().toISOString(), latitude: i.latitude, longitude: i.longitude, accuracyM: i.accuracyM, durationS: i.durationS, device: i.device },
+            body: { source: i.source ?? 'CAMERA', kind: i.kind, mimeType: i.mimeType, sizeBytes: i.size, capturedAt: i.capturedAt, clientNow: new Date().toISOString(), latitude: i.latitude, longitude: i.longitude, accuracyM: i.accuracyM, durationS: i.durationS, device: i.device },
           });
           i = { ...i, mediaId: r.mediaId };
           await put(i);
@@ -151,6 +153,3 @@ export function rememberMaxAgeHours(h: number) {
 export function knownMaxAgeHours(): number | null {
   try { const v = Number(localStorage.getItem(MAX_AGE_KEY)); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
 }
-
-/** Shown when the camera is asked for but the project has no site pin (the camera cannot check the boundary). */
-export const NO_PIN = 'This site has no location pin yet. Ask Admin to set it.';

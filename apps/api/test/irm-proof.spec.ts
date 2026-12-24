@@ -13,8 +13,8 @@ import { testPool } from './test-db';
 /**
  * IRM Phase 3 — Project Manager and site proof (PRD §8 Phase 3, FR-PROOF-01..08, BR-PROOF-01..03):
  *  - PROJECT_MANAGER signs in with mobile + authenticator and sees only assigned projects;
- *  - posting needs 1 photo and 1 video from the camera, with GPS: outside the boundary, weak GPS, older than 24 h,
- *    a duplicate or a fake file are refused; an Admin exception lets one update through with a badge;
+ *  - posting needs 1 photo and 1 video, from the camera or the gallery, with GPS: any location and accuracy is accepted
+ *    and recorded; no GPS, older than 24 h, a duplicate or a fake file are refused;
  *  - chunked upload resumes; the server stamps each photo; offline capture keeps its time and GPS; clock gap flagged;
  *  - publish / send back / reject; publishing tells investors and Growth Partners and moves the milestone.
  */
@@ -39,10 +39,10 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
   const http = () => request(app.getHttpServer());
 
   /** init → parts → complete, like the phone's upload queue. Returns the complete response (or the first refusal). */
-  async function upload(jar: Jar, updateId: string, kind: 'PHOTO' | 'VIDEO', body: Buffer, at: Partial<typeof INSIDE> & { capturedAt?: Date; clientNow?: Date } = {}) {
+  async function upload(jar: Jar, updateId: string, kind: 'PHOTO' | 'VIDEO', body: Buffer, at: Partial<typeof INSIDE> & { capturedAt?: Date; clientNow?: Date; source?: 'CAMERA' | 'GALLERY'; durationS?: null } = {}) {
     const init = await as(jar).post(`/api/v1/irm/admin/updates/${updateId}/media`, {
       kind, mimeType: kind === 'PHOTO' ? 'image/jpeg' : 'video/mp4', sizeBytes: body.length, ...INSIDE, ...at,
-      capturedAt: (at.capturedAt ?? new Date()).toISOString(), clientNow: (at.clientNow ?? new Date()).toISOString(), durationS: kind === 'VIDEO' ? 42 : undefined,
+      capturedAt: (at.capturedAt ?? new Date()).toISOString(), clientNow: (at.clientNow ?? new Date()).toISOString(), durationS: kind === 'VIDEO' && at.durationS !== null ? 42 : undefined,
     });
     if (init.status !== 201) return init;
     const step = init.body.chunkBytes as number;
@@ -128,7 +128,7 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
     expect(sites.body.sites.map((s: any) => s.projectId)).toEqual([pid]);
     expect(sites.body.rules).toEqual({ maxAgeHours: 24 });
     const site = await as(pm).get(`/api/v1/irm/pm/projects/${pid}`);
-    expect(site.body.project).toMatchObject({ latitude: PIN.lat, longitude: PIN.lng, radius: 300 });
+    expect(site.body.project).toMatchObject({ latitude: PIN.lat, longitude: PIN.lng, radius: 2000 });
     expect(site.body.rules).toMatchObject({ maxAccuracyM: 50, maxVideoSeconds: 90, maxPhotos: 10, maxVideos: 3 });
     expect((await as(pm).get('/api/v1/irm/admin/projects')).body.projects.map((p: any) => p.projectId)).toEqual([pid]);
     expect((await as(admin).get(`/api/v1/irm/admin/projects/${pid}`)).body.projectManagers.map((m: any) => m.staffId)).toEqual([pmId]);
@@ -137,18 +137,15 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
     expect((await as(pm).post('/api/v1/irm/admin/updates', { milestoneId: roads })).status).toBe(400);
   });
 
-  it('refuses captures outside the site, with weak GPS, too old, duplicated or fake; stamps what it keeps', async () => {
+  it('refuses captures without GPS, too old, duplicated or fake; stamps what it keeps', async () => {
     const u = await as(pm).post('/api/v1/irm/admin/updates', { milestoneId: pooja, caption: 'Bhoomi pooja done at the site gate' });
     expect(u.status).toBe(201);
     const again = await as(pm).post('/api/v1/irm/admin/updates', { milestoneId: pooja });
     expect(again.body).toEqual({ id: u.body.id, existing: true }); // the same draft continues
 
-    const outside = await upload(pm, u.body.id, 'PHOTO', await photo(), OUTSIDE);
-    expect(outside.status).toBe(400);
-    expect(outside.body.error.details.reason).toBe('OUTSIDE_SITE');
-    expect(outside.body.error.details.fields.location).toMatch(/km from .* site boundary is 300 m/);
-    const weak = await upload(pm, u.body.id, 'PHOTO', await photo(), { accuracyM: 80 });
-    expect(weak.body.error.details.reason).toBe('GPS_WEAK');
+    const noGps = await upload(pm, u.body.id, 'PHOTO', await photo(), { latitude: null as any });
+    expect(noGps.status).toBe(400);
+    expect(noGps.body.error.details.fields.location).toMatch(/Location is missing/);
     const old = await upload(pm, u.body.id, 'PHOTO', await photo(), { capturedAt: new Date(Date.now() - 25 * 3_600_000) });
     expect(old.body.error.details.reason).toBe('TOO_OLD');
     const tooLong = await as(pm).post(`/api/v1/irm/admin/updates/${u.body.id}/media`, { kind: 'VIDEO', mimeType: 'video/mp4', sizeBytes: 1000, ...INSIDE, capturedAt: new Date().toISOString(), clientNow: new Date().toISOString(), durationS: 120 });
@@ -239,7 +236,7 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
     expect(pr.body.feed[0].media.map((m: any) => m.kind).sort()).toEqual(['PHOTO', 'VIDEO']);
     expect(pr.body.lastUpdateAt).toBeTruthy();
     const det = await as(investorJar).get(`/api/v1/investor/updates/${u}`);
-    expect(det.body.proof).toMatchObject({ liveCapture: true, inside: true, radius: 300, reviewed: true, exception: false });
+    expect(det.body.proof).toMatchObject({ liveCapture: true, inside: true, radius: 2000, reviewed: true, exception: false });
     expect(JSON.stringify(det.body)).not.toMatch(/storage_key|sha256|original/);
     const link = await as(investorJar).get(`/api/v1/investor/media/${pr.body.feed[0].media[0].id}/url`);
     expect(link.status).toBe(200);
@@ -260,11 +257,66 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
     expect((await as(admin).del(`/api/v1/irm/admin/milestones/${pooja}`)).status).toBe(409);
   });
 
-  it('outside the boundary: the PM asks, Admin grants a one-time exception, the update shows a badge; reject works', async () => {
+  it('accepts any location and accuracy, from camera or gallery, and records GPS, distance and time', async () => {
+    const v = await as(admin).get(`/api/v1/irm/admin/projects/${pid}`);
+    const m = v.body.pipeline.phases[5].milestones[2].id;
+    const u = (await as(pm).post('/api/v1/irm/admin/updates', { milestoneId: m, caption: 'Gate pillars finished' })).body.id;
+    const far = { latitude: 12.9716, longitude: 77.5946, accuracyM: 1500 }; // Bengaluru centre, weak network location
+    const img = await photo();
+    const first = await upload(pm, u, 'PHOTO', img, { ...far, source: 'GALLERY' });
+    expect(first.status).toBe(200);
+    // Removed by mistake: the same gallery photo can be picked again.
+    expect((await as(pm).del(`/api/v1/irm/admin/media/${(first as any).mediaId}`)).status).toBe(200);
+    expect((await upload(pm, u, 'PHOTO', img, { ...far, source: 'GALLERY' })).status).toBe(200);
+    // A gallery video whose length the phone cannot read; the camera from outside the radius.
+    expect((await upload(pm, u, 'VIDEO', video(), { ...OUTSIDE, source: 'GALLERY', durationS: null })).status).toBe(200);
+    expect((await upload(pm, u, 'PHOTO', await photo(), OUTSIDE)).status).toBe(200);
+    // The camera always knows the length, so there it stays required.
+    expect((await upload(pm, u, 'VIDEO', video(), { durationS: null })).status).toBe(400);
+    await idle();
+    const det = (await as(admin).get(`/api/v1/irm/admin/updates/${u}`)).body;
+    expect(det.media).toHaveLength(3);
+    const g = det.media.find((x: any) => x.kind === 'PHOTO' && x.source === 'GALLERY');
+    expect(g).toMatchObject({ processing: 'DONE', stamped: true, inside: false, latitude: far.latitude, longitude: far.longitude, accuracyM: 1500 });
+    expect(g.distanceM).toBeGreaterThan(30_000);
+    expect(Math.abs(Date.now() - Date.parse(g.capturedAt))).toBeLessThan(60_000);
+    expect(det.checks).toMatchObject({ liveCapture: false, inside: false, accuracyOk: false, maxDistanceM: g.distanceM });
+    expect((await as(pm).post(`/api/v1/irm/admin/updates/${u}/submit`)).status).toBe(200);
+    expect((await as(admin).post(`/api/v1/irm/admin/updates/${u}/publish`)).status).toBe(200);
+    // Investors are told it came from the gallery and are not told it was taken at the site.
+    const item = (await as(investorJar).get(`/api/v1/investor/projects/${gid}/progress`)).body.feed.find((f: any) => f.id === u);
+    expect(item).toMatchObject({ exception: false, insideSite: false });
+    expect((await as(investorJar).get(`/api/v1/investor/updates/${u}`)).body.proof).toMatchObject({ liveCapture: false, inside: false, exception: false });
+  });
+
+  it('a gallery photo uploaded at the site is still not called "inside site" for investors; no pin is no obstacle', async () => {
+    const noPin = await kit.project(admin);
+    await pool.query('UPDATE prm.projects SET latitude = NULL, longitude = NULL WHERE id = $1', [noPin]);
+    await kit.setUp(admin, noPin, 'Villas');
+    await as(admin).post(`/api/v1/irm/admin/projects/${noPin}/managers`, { staffId: pmId });
+    const ms = (await as(admin).get(`/api/v1/irm/admin/projects/${noPin}`)).body.pipeline.phases.flatMap((p: any) => p.milestones).find((x: any) => !x.locked).id;
+    const n = (await as(pm).post('/api/v1/irm/admin/updates', { milestoneId: ms })).body.id;
+    expect((await upload(pm, n, 'PHOTO', await photo())).status).toBe(200);
+    const d = (await as(pm).get(`/api/v1/irm/admin/updates/${n}`)).body;
+    expect(d.media[0]).toMatchObject({ distanceM: null, inside: false, source: 'CAMERA' });
+    expect(d.checks.maxDistanceM).toBeNull();
+
+    const m = (await as(admin).get(`/api/v1/irm/admin/projects/${pid}`)).body.pipeline.phases[5].milestones[3]?.id
+      ?? (await as(admin).get(`/api/v1/irm/admin/projects/${pid}`)).body.pipeline.phases[5].milestones[2].id;
+    const u = (await as(pm).post('/api/v1/irm/admin/updates', { milestoneId: m, caption: 'Site office built' })).body.id;
+    await upload(pm, u, 'PHOTO', await photo(), { source: 'GALLERY' });
+    await upload(pm, u, 'VIDEO', video());
+    await idle();
+    expect((await as(pm).post(`/api/v1/irm/admin/updates/${u}/submit`)).status).toBe(200);
+    expect((await as(admin).post(`/api/v1/irm/admin/updates/${u}/publish`)).status).toBe(200);
+    const item = (await as(investorJar).get(`/api/v1/investor/projects/${gid}/progress`)).body.feed.find((f: any) => f.id === u);
+    expect(item.insideSite).toBe(false);
+  });
+
+  it('an Admin exception (from before any location was accepted) still shows its badge; reject works', async () => {
     const v = await as(admin).get(`/api/v1/irm/admin/projects/${pid}`);
     const survey = v.body.pipeline.phases[5].milestones[0].id; // Compound wall and entrance arch (not gated)
     const u = (await as(pm).post('/api/v1/irm/admin/updates', { milestoneId: survey, caption: 'Precast compound wall panels at the yard' })).body.id;
-    expect((await upload(pm, u, 'PHOTO', await photo(), OUTSIDE)).status).toBe(400);
     expect((await as(pm).post(`/api/v1/irm/admin/updates/${u}/exception-request`, { reason: 'Panels are cast at the precast yard', distanceM: 5900 })).status).toBe(200);
     const q = await as(admin).get('/api/v1/irm/admin/updates');
     expect(q.body.items.find((i: any) => i.id === u).exceptionAsked).toMatchObject({ reason: 'Panels are cast at the precast yard', distanceM: 5900 });
@@ -285,7 +337,6 @@ describe('IRM Phase 3 — Project Manager and site proof', () => {
 
     // Reject: nothing reaches investors.
     const r = (await as(pm).post('/api/v1/irm/admin/updates', { milestoneId: survey, caption: 'Wrong site photographed' })).body.id;
-    await upload(pm, r, 'PHOTO', await photo(), OUTSIDE).then((x) => expect(x.status).toBe(400)); // the exception was for one update only
     await upload(pm, r, 'PHOTO', await photo());
     await upload(pm, r, 'VIDEO', video());
     await idle();
