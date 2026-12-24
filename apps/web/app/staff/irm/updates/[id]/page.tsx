@@ -104,6 +104,8 @@ function UpdateScreen() {
       {u.status === 'REJECTED' && <div className="inv-callout bad"><b>Rejected</b><span>{u.reviewNote}</span></div>}
       {err && <div className="banner banner-error" role="alert">{err}</div>}
 
+      <div className="inv-split has-aside">
+      <div className="inv-body">
       <div className="inv-card">
         <div className="inv-row"><b>Photos and videos <em aria-hidden="true">*</em></b><small className="caption">at least 1 photo and 1 video</small></div>
         <div className="pm-media">
@@ -127,7 +129,9 @@ function UpdateScreen() {
         {fields.media && <span className="error" role="alert">{fields.media}</span>}
         {local.some((i) => i.status === 'WAITING') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void runQueue()}>Retry upload now</button>}
       </div>
+      </div>
 
+      <div className="inv-aside">
       <div className="inv-card">
         <Field id="caption" label="What was done" error={fields.caption}>
           <textarea id="caption" className="input" rows={4} maxLength={1000} disabled={!editable} placeholder="For example: Roads 1–3 base layer done, 1.2 km." value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={saveDraft} />
@@ -138,9 +142,11 @@ function UpdateScreen() {
       {editable && (
         <>
           <button type="button" className="btn btn-primary" disabled={busy} onClick={send}>Send for review</button>
-          <small className="caption" style={{ textAlign: 'center' }}>{site.project.autoPublish ? 'This project publishes updates without review.' : 'Admin reviews before investors see it.'}</small>
+          <small className="caption center">{site.project.autoPublish ? 'This project publishes updates without review.' : 'Admin reviews before investors see it.'}</small>
         </>
       )}
+      </div>
+      </div>
 
       {adding === 'CHOOSE' && (
         <ProofSource room={{ photos: Math.max(0, site.rules.maxPhotos - photos), videos: Math.max(0, site.rules.maxVideos - videos) }} maxVideoSeconds={site.rules.maxVideoSeconds}

@@ -22,7 +22,8 @@ function Payments({ p }: { p: ProjectView }) {
   const d = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
   const reminders = r ? ` Reminders: ${d(r.beforeDueDays)} before, on the due date, ${d(r.beforeEndDays)} before the last date.` : '';
   return (
-    <>
+    <div className="inv-split has-aside">
+      <div className="inv-aside">
       <div className="inv-card">
         <div className="inv-row"><span className="caption">You have paid</span><span className="caption">Your part: {p.sharePercent}%{p.dealTotal ? ` of ${inr(p.dealTotal)}` : ''}</span></div>
         <div><span className="inv-big dark">{inr(t.paid)}</span> <span className="caption">of {inr(t.committed)}</span></div>
@@ -35,6 +36,8 @@ function Payments({ p }: { p: ProjectView }) {
         </div>
       )}
       {!due && reminders && <p className="caption">{reminders.trim()}</p>}
+      </div>
+      <div className="inv-body">
       <div className="inv-card inv-list">
         {p.stages.map((s) => (
           <div key={s.stageNo} className="inv-stage">
@@ -59,7 +62,8 @@ function Payments({ p }: { p: ProjectView }) {
         {p.stages.length === 0 && <p className="inv-text">SGK has not set the payment phases yet.</p>}
       </div>
       <p className="caption">Overdue shows from the day after the last date. SGK does not charge a late fee.</p>
-    </>
+      </div>
+    </div>
   );
 }
 
@@ -67,7 +71,8 @@ function Returns({ p }: { p: ProjectView }) {
   const overdue = p.returns.find((r) => r.status === 'OVERDUE');
   const received = p.returns.reduce((a, r) => a + r.payouts.reduce((b, x) => b + x.net, 0), 0);
   return (
-    <>
+    <div className="inv-split has-aside">
+      <div className="inv-aside">
       <div className="inv-tiles light">
         <div><span>Received</span><b>{inr(received)}</b><small>net after TDS</small></div>
         <div>
@@ -81,6 +86,8 @@ function Returns({ p }: { p: ProjectView }) {
           <span>SGK Accounts has been alerted and will contact you. You don&apos;t need to do anything.</span>
         </div>
       )}
+      </div>
+      <div className="inv-body">
       <div className="inv-card inv-list">
         {p.returns.map((r) => (
           <div key={r.id} className="inv-li col">
@@ -100,7 +107,8 @@ function Returns({ p }: { p: ProjectView }) {
       <p className="caption">
         Returns are paid to your verified bank account{p.payoutBank ? ` (${p.payoutBank.bankName ? `${p.payoutBank.bankName} ` : ''}••••${p.payoutBank.last4})` : ''}. TDS is deducted as per the Income-tax Act.
       </p>
-    </>
+      </div>
+    </div>
   );
 }
 
@@ -109,8 +117,8 @@ function Documents({ p }: { p: ProjectView }) {
   const letters = p.approvalLetters ?? [];
   const empty = !p.documents.length && !p.acceptance && !receipts.length && !letters.length;
   return (
-    <>
-    <div className="inv-card inv-list">
+    <div className="inv-split has-aside even">
+    <div className="inv-body"><div className="inv-card inv-list">
       {p.documents.map((d) => (
         <button key={d.id} type="button" className="inv-li" onClick={() => openFile(`/investor/files/${d.id}/url`)}>
           <span><b>{DOC_LABEL[d.kind] ?? 'Document'}</b><small>{d.name} · {day(d.at.slice(0, 10), true)}</small></span>
@@ -141,9 +149,9 @@ function Documents({ p }: { p: ProjectView }) {
         </button>
       ))}
       {empty && <p className="inv-text">Your agreement and project documents show here once SGK adds them.</p>}
+    </div></div>
+    <div className="inv-aside"><Statements /></div>
     </div>
-    <Statements />
-    </>
   );
 }
 
@@ -151,7 +159,7 @@ function Contacts({ p, desk }: { p: ProjectView; desk: { phone: string | null; h
   const q = p.latestQuestion;
   const back = `dealId=${p.dealId}`;
   return (
-    <>
+    <div className="inv-grid">
     <div className="inv-card inv-list">
       <h2 className="inv-h3">Your contacts</h2>
       <div className="inv-li">
@@ -180,7 +188,7 @@ function Contacts({ p, desk }: { p: ProjectView; desk: { phone: string | null; h
       <Link className="inv-li" href={`/investor/requests/new?kind=TRANSFER&dealId=${p.dealId}`}><span><b>Transfer my share</b><small>To a family member or someone else</small></span><span aria-hidden="true">›</span></Link>
       <p className="caption">SGK reviews each request. Nothing changes until SGK confirms.</p>
     </div>
-    </>
+    </div>
   );
 }
 

@@ -19,7 +19,8 @@ const ICON: Record<string, ReactNode> = {
 const TABS: Array<[string, string, string]> = [['/investor', 'Home', 'home'], ['/investor/projects', 'Projects', 'projects'], ['/investor/money', 'Money', 'money'], ['/investor/profile', 'Profile', 'profile']];
 
 /**
- * The investor panel (phone first): header with the bell, and the bottom tab bar Home · Projects · Money · Profile.
+ * The investor panel: header with the bell, and the menu Home · Projects · Money · Profile (bottom bar on a phone, icon
+ * rail on a tablet, side menu on a desktop; see globals.css).
  * Only investor sessions get in; a partner or staff session sees the "wrong door" card, a signed-out visitor goes to
  * the investor sign-in and comes back here afterwards.
  */
@@ -54,7 +55,6 @@ export function InvestorShell({ children }: { children: (me: InvestorMe) => Reac
         <div className="inv-bar-who"><b>Investor Portal</b><span>{me.fullName}</span></div>
         <NotificationBell allHref="/investor/notifications" panel={false} active={path.startsWith('/investor/notifications')} />
       </header>
-      <main className="inv-main">{children(me)}</main>
       <nav className="inv-tabs" aria-label="Main">
         {TABS.map(([href, label, icon]) => (
           <Link key={href} href={href} className={on(href) ? 'on' : ''} aria-current={on(href) ? 'page' : undefined}>
@@ -63,6 +63,7 @@ export function InvestorShell({ children }: { children: (me: InvestorMe) => Reac
           </Link>
         ))}
       </nav>
+      <main className="inv-main">{children(me)}</main>
     </div>
   );
 }

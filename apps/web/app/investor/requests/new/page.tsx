@@ -48,7 +48,7 @@ function NewRequest() {
     <>
       <BackLink fallback={from ? `/investor/requests?dealId=${from}` : '/investor/requests'}>Back</BackLink>
       <h1 className="inv-h2">Ask SGK</h1>
-      <form className="form inv-card" onSubmit={submit} noValidate>
+      <form className="form inv-card inv-narrow" onSubmit={submit} noValidate>
         <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
           <legend className="label">What is it about?</legend>
           {KINDS.map(([k, l, hint]) => (

@@ -31,14 +31,15 @@ function HomeView() {
       .then(([h, p]) => { setHome(h); setCards(p.items); })
       .catch(() => setError(true));
   }, []);
-  if (error) return <div className="banner banner-error">Could not load your home screen. Pull down to try again.</div>;
+  if (error) return <div className="banner banner-error">Could not load your home screen. Try again.</div>;
   if (!home) return <PageLoading />;
   const t = home.totals;
   const pct = t.invested > 0 ? Math.min(100, Math.round((t.paid / t.invested) * 100)) : 0;
+  const side = home.attention.length > 0 || !!home.nextPayment || !!home.nextReturn;
   return (
-    <>
+    <div className={`inv-home${side ? ' has-side' : ''}`}>
       <section className="inv-hero-card">
-        <span className="inv-greet">{greeting()}, {home.name?.split(' ')[0]}</span>
+        <h1 className="inv-greet">{greeting()}, {home.name?.split(' ')[0]}</h1>
         <span className="inv-k">Total invested</span>
         <span className="inv-big">{inr(t.paid)}</span>
         <span className="inv-sub">of {inr(t.invested)} committed · {home.projects} {home.projects === 1 ? 'project' : 'projects'}</span>
@@ -66,10 +67,10 @@ function HomeView() {
         </section>
       )}
 
-      <section className="inv-section">
+      <section className="inv-section projects">
         <h2 className="inv-h3">My projects</h2>
         {cards.length === 0 && <p className="inv-text">Your projects show here once SGK records your first payment.</p>}
-        {cards.map((c) => <ProjectCard key={c.dealId} c={c} />)}
+        <div className="inv-project-list">{cards.map((c) => <ProjectCard key={c.dealId} c={c} />)}</div>
       </section>
 
       {(home.nextPayment || home.nextReturn) && (
@@ -94,7 +95,7 @@ function HomeView() {
       {(home.desk.phone || home.desk.hours) && (
         <p className="caption center">SGK Investor Desk{home.desk.phone ? <> · <a className="link" href={`tel:${home.desk.phone}`}>{home.desk.phone}</a></> : null}{home.desk.hours ? ` · ${home.desk.hours}` : ''}</p>
       )}
-    </>
+    </div>
   );
 }
 

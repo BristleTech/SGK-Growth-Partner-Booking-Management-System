@@ -21,10 +21,12 @@ function Money() {
   return (
     <>
       <h1 className="inv-h2">Money</h1>
-      <div className="inv-tiles light">
+      <div className="inv-split has-aside">
+      <div className="inv-aside"><div className="inv-tiles light">
         <div><span>You paid SGK</span><b>{inr(data.totals.paidIn)}</b></div>
         <div><span>SGK paid you</span><b>{inr(data.totals.paidOut)}</b><small>net after TDS</small></div>
-      </div>
+      </div></div>
+      <div className="inv-body">
       <div className="inv-pills" role="tablist">
         {([['ALL', 'All'], ['PAID_IN', 'Paid in'], ['PAID_OUT', 'Paid out']] as Array<[Filter, string]>).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
@@ -47,6 +49,8 @@ function Money() {
           </div>
         ))}
         {items.length === 0 && <p className="inv-text">Nothing here yet.</p>}
+      </div>
+      </div>
       </div>
     </>
   );

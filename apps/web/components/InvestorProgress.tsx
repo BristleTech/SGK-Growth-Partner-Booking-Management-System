@@ -109,7 +109,9 @@ export function ProgressTab({ dealId, feed, gp }: { dealId: string; feed?: (p: I
           <small className="caption" style={{ display: 'block' }}>{p.done} of {p.milestones} milestones done{p.delayed ? ` · ${p.delayed} delayed` : ''}</small>
         </div>
       </div>
-      {feed ? feed(p) : <Feed dealId={dealId} first={p.feed ?? []} next={p.nextCursor ?? null} gp={gp} />}
+      <div className="inv-split has-aside even">
+      <div className="inv-body">{feed ? feed(p) : <Feed dealId={dealId} first={p.feed ?? []} next={p.nextCursor ?? null} gp={gp} />}</div>
+      <div className="inv-aside">
       <div className="inv-card">
         {p.phases.map((ph, i) => {
           const on = open[ph.id] ?? i === cur;
@@ -124,6 +126,8 @@ export function ProgressTab({ dealId, feed, gp }: { dealId: string; feed?: (p: I
         })}
       </div>
       <p className="caption">Progress counts finished milestones fully and those in progress as half. Delayed means past the planned date.</p>
+      </div>
+      </div>
     </>
   );
 }
@@ -138,7 +142,7 @@ export function ApprovalsTab({ dealId }: { dealId: string }) {
         <div className="inv-row"><span>Approvals in place</span><b>{data.inPlace} of {data.total}</b></div>
         <small className="caption">Site work that needs an approval cannot start until it is approved.</small>
       </div>
-      <div className="inv-card inv-list">
+      <div className="inv-card inv-list two">
         {data.approvals.map((a) => (
           <div key={a.id} className="inv-li col">
             <div className="inv-row"><b>{a.name}</b><span className={approvalBadge(a.status)}>{a.statusLabel}</span></div>
@@ -177,7 +181,8 @@ export function MaterialsTab({ dealId }: { dealId: string }) {
           ))}
         </div>
       )}
-      <div className="inv-card">
+      <div className={`inv-split${data.quality.length ? ' has-aside' : ''}`}>
+      <div className="inv-body"><div className="inv-card">
         <b className="inv-h3">Materials at the site</b>
         {!data.arrivals.length && <p className="inv-text">No material arrivals shown yet. Each arrival appears here with a photo taken at the site.</p>}
         {data.arrivals.map((a) => (
@@ -192,8 +197,9 @@ export function MaterialsTab({ dealId }: { dealId: string }) {
           </div>
         ))}
       </div>
+      </div>
       {data.quality.length > 0 && (
-        <div className="inv-card inv-list">
+        <div className="inv-aside"><div className="inv-card inv-list">
           <b className="inv-h3">Quality tests</b>
           {data.quality.map((q) => (
             <div key={q.id} className="inv-li col">
@@ -202,8 +208,9 @@ export function MaterialsTab({ dealId }: { dealId: string }) {
               {q.hasReport && <button type="button" className="link" style={{ justifySelf: 'start' }} onClick={() => openBlob(`/investor/quality-records/${q.id}/report`)}>View report</button>}
             </div>
           ))}
-        </div>
+        </div></div>
       )}
+      </div>
       <p className="caption">Supplier names and prices are not shown. Every photo is taken live at the site with GPS and time stamped on it.</p>
     </>
   );

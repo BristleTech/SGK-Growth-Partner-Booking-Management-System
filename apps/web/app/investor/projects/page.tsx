@@ -17,7 +17,7 @@ function Projects() {
     <>
       <h1 className="inv-h2">My projects</h1>
       {items.length === 0 && <p className="inv-text">Your projects show here once SGK records your first payment.</p>}
-      {items.map((c) => <ProjectCard key={c.dealId} c={c} />)}
+      <div className="inv-grid">{items.map((c) => <ProjectCard key={c.dealId} c={c} />)}</div>
     </>
   );
 }

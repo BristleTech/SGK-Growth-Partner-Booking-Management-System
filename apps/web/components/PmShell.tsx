@@ -17,8 +17,8 @@ const ICON: Record<string, ReactNode> = {
 };
 
 /**
- * The Project Manager's phone app (/staff/irm, M01–M06): header with the bell, bottom bar My sites · Upload queue ·
- * Account. Staff with "Post updates" get in (a PM, or Admin trying the flow); the upload queue runs on every screen.
+ * The Project Manager's app (/staff/irm, M01–M06): header with the bell, menu My sites · Upload queue · Log out (bottom
+ * bar on a phone, icon rail on a tablet, side menu on a desktop). Staff with "Post updates" get in (a PM, or Admin trying the flow); the upload queue runs on every screen.
  */
 export function PmShell({ children }: { children: (me: PmMe) => ReactNode }) {
   const router = useRouter();
@@ -61,7 +61,6 @@ export function PmShell({ children }: { children: (me: PmMe) => ReactNode }) {
         <div className="inv-bar-who"><b>{me.fullName}</b><span>{me.role === 'PROJECT_MANAGER' ? 'Project Manager' : 'SGK staff'}</span></div>
         <NotificationBell allHref="/staff/irm/notifications" panel={false} active={path.startsWith('/staff/irm/notifications')} />
       </header>
-      <main className="inv-main">{children(me)}</main>
       <nav className="inv-tabs pm-tabs" aria-label="Main">
         {tabs.map(([href, label, icon, on]) => (
           <Link key={href} href={href} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined}>
@@ -74,6 +73,7 @@ export function PmShell({ children }: { children: (me: PmMe) => ReactNode }) {
           <span>Log out</span>
         </button>
       </nav>
+      <main className="inv-main">{children(me)}</main>
     </div>
   );
 }
