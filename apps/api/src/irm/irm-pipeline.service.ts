@@ -264,7 +264,10 @@ export class IrmPipelineService {
     return inTx(this.pool, async (c) => {
       await this.setUpOrThrow(c, projectId);
       const next = Number((await c.query('SELECT coalesce(max(sort_order), 0) + 1 AS n FROM irm.phases WHERE project_id = $1', [projectId])).rows[0].n);
-      const id = (await c.query('INSERT INTO irm.phases (project_id, name, sort_order) VALUES ($1, $2, $3) RETURNING id', [projectId, name, next])).rows[0].id;
+      // In a project linked to payments, a new phase joins the development phase of the last one (Admin can regroup).
+      const id = (await c.query(
+        `INSERT INTO irm.phases (project_id, name, sort_order, stage_no)
+         VALUES ($1, $2, $3, (SELECT max(stage_no) FROM irm.development_phases WHERE project_id = $1)) RETURNING id`, [projectId, name, next])).rows[0].id;
       await this.record(actor, meta, 'IRM_PHASE_ADDED', projectId, { after: { phaseId: id, name } }, c);
       return { id };
     });

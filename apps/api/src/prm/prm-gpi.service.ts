@@ -16,13 +16,15 @@ import { cleanEmail, clearStaleAcceptance } from './prm-consent.service';
 import { Upload, addEvent, inTx } from './prm-gpl.service';
 import { PRM_PERMISSION } from './prm-permissions';
 import { PrmSettingsService } from './prm-settings.service';
-import { LIVE_STAGE_PAYMENT, stageReceivedByDeal } from '../irm/irm-book';
+import { LIVE_STAGE_PAYMENT, movedStageDates, stageReceivedByDeal } from '../irm/irm-book';
 import { createInvestorAccounts } from '../irm/irm-accounts';
 import { dayText, splitByShare } from '../irm/irm-status';
 
 /** Investments that count against a project's value (over-investment is blocked). */
 const COUNTED = `d.status NOT IN ('DRAFT', 'REJECTED', 'WITHDRAWN')`;
 /** Until the go-ahead, SGK may still adjust an investment's stage dates and returns. */
+/** The first two payment phases start the project, so every investment commits to them (24 Dec 2026). */
+const ALWAYS_COMMITTED = [1, 2];
 const SCHEDULE_OPEN: DealStatus[] = ['SUBMITTED', 'RESUBMITTED', 'INTERNAL_REVIEW', 'CHANGES_REQUESTED', 'AWAITING_FINAL_APPROVAL'];
 const CO_KINDS: Record<string, string> = { PHOTO: 'CO_INVESTOR_PHOTO', AADHAAR: 'CO_INVESTOR_AADHAAR', PAN: 'CO_INVESTOR_PAN' };
 /** The nominee's KYC, kept on the investor's row (one nominee per investor, 18 Dec 2026). */
@@ -391,7 +393,8 @@ export class PrmGpiService {
   /** Copies the project's stages and returns into the investment (keeping which stages were ticked). */
   private async copySchedule(c: PoolClient, dealId: string, projectId: string, amount: number | null) {
     const sch = await this.schedule(c, projectId);
-    const ticked = new Set((await c.query('SELECT stage_no FROM prm.investment_stages WHERE deal_id = $1 AND committed', [dealId])).rows.map((r) => r.stage_no));
+    const old = (await c.query('SELECT stage_no, committed FROM prm.investment_stages WHERE deal_id = $1', [dealId])).rows;
+    const ticked = new Set(old.length ? old.filter((r) => r.committed).map((r) => r.stage_no) : ALWAYS_COMMITTED);
     await c.query('DELETE FROM prm.investment_stages WHERE deal_id = $1', [dealId]);
     await c.query('DELETE FROM prm.investment_returns WHERE deal_id = $1', [dealId]);
     for (const s of sch.stages) {
@@ -445,7 +448,12 @@ export class PrmGpiService {
         const list = Array.isArray(body.committedStages) ? body.committedStages.map(Number) : [];
         const count = Number((await c.query('SELECT count(*) AS n FROM prm.investment_stages WHERE deal_id = $1', [dealId])).rows[0].n);
         if (list.some((n) => !Number.isInteger(n) || n < 1 || n > count)) fields.committedStages = `Phases are 1 to ${count}`;
-        else await c.query('UPDATE prm.investment_stages SET committed = stage_no = ANY($2::smallint[]) WHERE deal_id = $1', [dealId, list]);
+        else {
+          // Phases 1 and 2 are always committed. Adding one an investor did not read about needs their acceptance again.
+          const added = await c.query('SELECT 1 FROM prm.investment_stages WHERE deal_id = $1 AND stage_no = ANY($2::smallint[]) AND NOT committed', [dealId, ALWAYS_COMMITTED]);
+          await c.query('UPDATE prm.investment_stages SET committed = stage_no = ANY($2::smallint[]) WHERE deal_id = $1', [dealId, [...new Set([...list, ...ALWAYS_COMMITTED])]]);
+          if (added.rowCount) await c.query('UPDATE prm.co_investors SET accepted_at = NULL, accepted_amount = NULL, accepted_share = NULL, accepted_email = NULL WHERE deal_id = $1 AND accepted_at IS NOT NULL', [dealId]);
+        }
       }
       if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
       await c.query('UPDATE prm.deals SET updated_at = now() WHERE id = $1', [dealId]);
@@ -534,8 +542,8 @@ export class PrmGpiService {
       const open = Number(p.project_value) - (await this.invested(c, d.project_id, dealId));
       if (!amount) fields.amount = 'Enter the amount';
       else if (amount > open) fields.amount = `Up to ₹${open.toLocaleString('en-IN')} is still open on this project`;
-      const committed = Number((await c.query('SELECT count(*) AS n FROM prm.investment_stages WHERE deal_id = $1 AND committed', [dealId])).rows[0].n);
-      if (!committed) fields.committedStages = 'Tick at least one payment stage';
+      const missing = await c.query('SELECT 1 FROM prm.investment_stages WHERE deal_id = $1 AND stage_no = ANY($2::smallint[]) AND NOT committed', [dealId, ALWAYS_COMMITTED]);
+      if (missing.rowCount) fields.committedStages = 'Payment stages 1 and 2 are always included: open the amount step and save it again';
       const people = (await c.query('SELECT * FROM prm.co_investors WHERE deal_id = $1 ORDER BY sort_order', [dealId])).rows;
       if (!people.length) fields.coInvestors = 'Add at least one investor (add yourself as a row if you invest)';
       const total = people.reduce((a, x) => a + Number(x.share_percent), 0);
@@ -846,6 +854,7 @@ export class PrmGpiService {
     const perms = staff ? (viewer as { actor: StaffContext }).actor.permissions : [];
     const draft = g.status === 'DRAFT';
     const today = todayIst();
+    const moved = (await movedStageDates(this.pool, [dealId], today)).get(dealId);
     const amount = num(g.amount);
     const s = await this.settings.view();
     const rate = amount ? slabRate(s.slabs, 'GPI', amount) : null;
@@ -855,12 +864,13 @@ export class PrmGpiService {
       stages: stages.rows.map((x) => {
         const m = moneyState(paid.rows.filter((r) => r.kind === 'STAGE_PAYMENT' && r.stage_no === x.stage_no), Number(x.amount));
         const row = m.badOpen ?? m.lastOk;
+        const at = moved?.get(x.stage_no) ?? { dueDate: day(x.due_date)!, endDate: day(x.end_date)! }; // after Admin's date changes
         return {
-          stageNo: x.stage_no, percent: num(x.percent), amount: num(x.amount), dueDate: day(x.due_date), endDate: day(x.end_date), committed: x.committed,
+          stageNo: x.stage_no, percent: num(x.percent), amount: num(x.amount), dueDate: at.dueDate, endDate: at.endDate, committed: x.committed,
           paidAmount: m.got > 0 ? m.got : null, paidOn: m.lastOk ? day(m.lastOk.paid_on) : null,
           payment: row ? { status: row.status, amount: num(row.amount), on: day(row.paid_on), note: row.note, proofFileId: row.receipt_file_id } : null,
           state: m.full ? 'PAID' : m.badOpen ? m.badOpen.status : m.got > 0 ? 'PART_PAID'
-            : !x.committed ? 'NOT_COMMITTED' : day(x.end_date)! < today ? 'OVERDUE' : day(x.due_date)! <= today ? 'DUE' : 'UPCOMING',
+            : !x.committed ? 'NOT_COMMITTED' : at.endDate < today ? 'OVERDUE' : at.dueDate <= today ? 'DUE' : 'UPCOMING',
         };
       }),
       returns: returns.rows.map((r) => {

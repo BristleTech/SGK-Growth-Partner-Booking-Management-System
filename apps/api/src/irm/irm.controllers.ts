@@ -10,6 +10,7 @@ import { IrmApprovalsService } from './irm-approvals.service';
 import { IrmBankService } from './irm-bank.service';
 import { Upload } from './irm-files.service';
 import { IrmInvestorsService } from './irm-investors.service';
+import { IrmLinkService } from './irm-link.service';
 import { IrmMaterialsService } from './irm-materials.service';
 import { IrmMeService } from './irm-me.service';
 import { IrmPartnerService } from './irm-partner.service';
@@ -249,6 +250,14 @@ export class IrmStaffController {
     return this.money.extendStage(a, holdingId, Number(stageNo), body ?? {}, meta);
   }
 
+  /** Moves one payment phase for every unpaid investor of a project. */
+  @Post('projects/:projectId/stages/:stageNo/dates')
+  @HttpCode(200)
+  @RequirePermissions(IRM_PERMISSION.datesChange)
+  moveStage(@Auth() a: StaffContext, @Param('projectId') projectId: string, @Param('stageNo') stageNo: string, @Body() body: Record<string, unknown>, @Meta() meta: RequestMeta) {
+    return this.money.moveProjectStage(a, projectId, Number(stageNo), body ?? {}, meta);
+  }
+
   @Post('holdings/:holdingId/stages/:stageNo/default')
   @HttpCode(200)
   @RequirePermissions(IRM_PERMISSION.datesChange)
@@ -376,7 +385,7 @@ export class IrmStaffController {
 @UseGuards(AuthGuard)
 @RequireActor('STAFF')
 export class IrmPipelineController {
-  constructor(private readonly pipeline: IrmPipelineService, private readonly approvals: IrmApprovalsService) {}
+  constructor(private readonly pipeline: IrmPipelineService, private readonly approvals: IrmApprovalsService, private readonly link: IrmLinkService) {}
 
   // ---------- A01 Projects board ----------
   @Get('projects')
@@ -426,6 +435,19 @@ export class IrmPipelineController {
   @RequirePermissions(IRM_PERMISSION.projectSetup)
   saveSettings(@Auth() a: StaffContext, @Param('projectId') projectId: string, @Body() body: Record<string, unknown>, @Meta() meta: RequestMeta) {
     return this.pipeline.saveSettings(a, projectId, body ?? {}, meta);
+  }
+
+  // ---------- development phases linked to payment phases ----------
+  @Get('projects/:projectId/payment-link')
+  @RequirePermissions(IRM_PERMISSION.view)
+  paymentLink(@Auth() a: StaffContext, @Param('projectId') projectId: string) {
+    return this.link.view(a, projectId);
+  }
+
+  @Put('projects/:projectId/payment-link')
+  @RequirePermissions(IRM_PERMISSION.projectSetup)
+  savePaymentLink(@Auth() a: StaffContext, @Param('projectId') projectId: string, @Body() body: Record<string, unknown>, @Meta() meta: RequestMeta) {
+    return this.link.save(a, projectId, body ?? {}, meta);
   }
 
   @Post('projects/:projectId/save-template')

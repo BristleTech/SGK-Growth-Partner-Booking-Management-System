@@ -11,7 +11,7 @@ export type ReturnStatus = 'UPCOMING' | 'DUE_SOON' | 'DUE' | 'PART_SETTLED' | 'S
 
 export interface Stage {
   stageNo: number; percent: number; stageAmount: number; part: number; received: number; balance: number;
-  dueDate: string; endDate: string; originalEndDate: string; extended: boolean; defaulted: boolean; status: StageStatus; statusLabel: string; daysOverdue: number;
+  dueDate: string; endDate: string; originalEndDate: string; extended: boolean; dueMoved: boolean; originalDueDate: string; defaulted: boolean; status: StageStatus; statusLabel: string; daysOverdue: number;
   payments: Array<{ id: string; amount: number; paidOn: string; mode: string; reference: string | null; receiptFileId: string | null }>;
 }
 export interface Ret {
@@ -118,6 +118,17 @@ export interface StaffPipeline {
   projectId: string; phases: Array<{ id: string; name: string; sortOrder: number; milestones: StaffMilestone[]; done: number; total: number }>;
   progress: number; milestones: number; done: number; inProgress: number; delayed: number;
   current: { phaseIndex: number; phaseName: string; milestoneName: string | null } | null; lastUpdateAt: string | null;
+  /** Development phases when the work is linked to the payment phases. */
+  development: Array<{ stageNo: number; percent: number; targetDate: string; progress: number; phases: Array<{ id: string; name: string }> }> | null;
+}
+/** Development and payment phases side by side (A02). `payment` is null for a Project Manager. */
+export interface PaymentLink {
+  linked: boolean; needsReview: boolean; progress: number;
+  stages: Array<{
+    stageNo: number; percent: number; targetDate: string | null; progress: number; phaseIds: string[]; remindAt: number | null; neededAt: number;
+    payment: { dueDate: string | null; lastDueDate: string | null; endDate: string | null; investors: number; paidInvestors: number; unpaid: number; suggestedDue: string | null; warning: 'UNPAID' | 'LATE' | null } | null;
+  }>;
+  suggestion: { stages: Array<{ stageNo: number; percent: number; targetDate: string | null }>; phases: Array<{ id: string; name: string; stageNo: number }> };
 }
 export interface StaffProject {
   project: {

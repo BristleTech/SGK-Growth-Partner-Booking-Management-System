@@ -29,10 +29,13 @@ export function isDelayed(m: { status: string; plannedEnd: string | null }, toda
  * by its stored status (Not started or In progress). No milestones → 0.
  */
 export function progressPercent(ms: Array<{ weight: number; status: string }>): number {
+  return Math.floor(doneShare(ms) * 100 + 1e-9);
+}
+/** 0 to 1: Done weights and half the In progress weights, over all weights. */
+function doneShare(ms: Array<{ weight: number; status: string }>): number {
   const total = ms.reduce((a, m) => a + m.weight, 0);
   if (total <= 0) return 0;
-  const got = ms.reduce((a, m) => a + (m.status === 'DONE' ? m.weight : m.status === 'IN_PROGRESS' ? m.weight / 2 : 0), 0);
-  return Math.floor((got / total) * 100 + 1e-9);
+  return ms.reduce((a, m) => a + (m.status === 'DONE' ? m.weight : m.status === 'IN_PROGRESS' ? m.weight / 2 : 0), 0) / total;
 }
 
 export interface PipelineMilestone {
@@ -47,23 +50,49 @@ export interface PipelineMilestone {
   openDateRequest: { id: string; proposedStart: string | null; proposedEnd: string; reason: string; requestedAt: string; requestedBy: string } | null;
   publishedUpdates: number;
 }
-export interface PipelinePhase { id: string; name: string; sortOrder: number; milestones: PipelineMilestone[]; done: number; total: number }
+export interface PipelinePhase { id: string; name: string; sortOrder: number; milestones: PipelineMilestone[]; done: number; total: number; stageNo: number | null }
 export interface Pipeline {
   projectId: string; phases: PipelinePhase[]; progress: number; milestones: number; done: number; inProgress: number; delayed: number;
   /** phaseIndex counts from 1 ("phase 2 of 7"). */
   current: { phaseIndex: number; phaseName: string; milestoneName: string | null } | null;
   lastUpdateAt: string | null;
+  /** Development phases when Admin has linked the work to the payment phases (progress then follows their %); else null. */
+  development: DevelopmentPhase[] | null;
+  /** Progress before rounding down, to compare with the payment reminder points. */
+  exactProgress: number;
 }
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null);
 const day = (v: unknown): string | null => (v ? ymd(v) : null);
 
+// ---------------------------------------------------------------- development phases (linked to the payment phases)
+/** One development phase: the pipeline phases grouped under payment phase `stageNo`, with its share of the project. */
+export interface DevelopmentPhase { stageNo: number; percent: number; targetDate: string; progress: number; phases: Array<{ id: string; name: string }> }
+
+/** Exact project progress when work is linked to payments: each development phase counts for its payment phase's %. */
+export function linkedProgress(dev: Array<{ percent: number; milestones: Array<{ weight: number; status: string }> }>): number {
+  return dev.reduce((a, d) => a + d.percent * doneShare(d.milestones), 0);
+}
+
+/**
+ * The project progress (%) at which payment phase `stageNo` is reminded: the end of the development phase two before it,
+ * so the money is asked for about one phase before it is needed. Phases 1 and 2 are paid by date only (null).
+ */
+export function remindAtPercent(percents: number[], stageNo: number): number | null {
+  return stageNo < 3 ? null : upTo(percents, stageNo - 2);
+}
+/** The project progress (%) at which the work of development phase `stageNo` starts: its payment should be in by then. */
+export const neededAtPercent = (percents: number[], stageNo: number): number => upTo(percents, stageNo - 1);
+const upTo = (percents: number[], n: number): number => Math.round(percents.slice(0, n).reduce((a, p) => a + p, 0) * 100) / 100;
+/** Whether progress has reached a point (tolerant of decimals). */
+export const reached = (progress: number, point: number): boolean => progress >= point - 1e-9;
+
 /** Phases, milestones (with Delayed, locks and open date requests) and the progress % of one or more projects. */
 export async function loadPipelines(db: Db, projectIds: string[], today: string): Promise<Map<string, Pipeline>> {
   const out = new Map<string, Pipeline>();
   if (!projectIds.length) return out;
-  const [phases, milestones, links, requests, updates] = await Promise.all([
-    db.query('SELECT id, project_id, name, sort_order FROM irm.phases WHERE project_id = ANY($1::uuid[]) ORDER BY sort_order, created_at', [projectIds]),
+  const [phases, milestones, links, requests, updates, dev] = await Promise.all([
+    db.query('SELECT id, project_id, name, sort_order, stage_no FROM irm.phases WHERE project_id = ANY($1::uuid[]) ORDER BY sort_order, created_at', [projectIds]),
     db.query(
       `SELECT m.* FROM irm.milestones m JOIN irm.phases p ON p.id = m.phase_id WHERE p.project_id = ANY($1::uuid[]) ORDER BY m.sort_order, m.created_at`, [projectIds]),
     db.query(
@@ -75,6 +104,7 @@ export async function loadPipelines(db: Db, projectIds: string[], today: string)
          JOIN irm.milestones m ON m.id = r.milestone_id JOIN irm.phases p ON p.id = m.phase_id
         WHERE r.decision IS NULL AND p.project_id = ANY($1::uuid[])`, [projectIds]),
     publishedUpdateCounts(db, projectIds),
+    db.query('SELECT project_id, stage_no, percent, target_date FROM irm.development_phases WHERE project_id = ANY($1::uuid[]) ORDER BY stage_no', [projectIds]),
   ]);
   const linkMap = new Map<string, PipelineMilestone['approvals']>();
   for (const l of links.rows) {
@@ -110,14 +140,20 @@ export async function loadPipelines(db: Db, projectIds: string[], today: string)
   for (const pid of projectIds) {
     const ph: PipelinePhase[] = phases.rows.filter((p) => p.project_id === pid).map((p) => {
       const ms = byPhase.get(p.id) ?? [];
-      return { id: p.id, name: p.name, sortOrder: p.sort_order, milestones: ms, done: ms.filter((m) => m.status === 'DONE').length, total: ms.length };
+      return { id: p.id, name: p.name, sortOrder: p.sort_order, milestones: ms, done: ms.filter((m) => m.status === 'DONE').length, total: ms.length, stageNo: p.stage_no === null ? null : Number(p.stage_no) };
     });
     const all = ph.flatMap((p) => p.milestones);
+    const groups = dev.rows.filter((d) => d.project_id === pid).map((d) => {
+      const mine = ph.filter((p) => p.stageNo === Number(d.stage_no));
+      return { stageNo: Number(d.stage_no), percent: Number(d.percent), targetDate: ymd(d.target_date), phases: mine, milestones: mine.flatMap((p) => p.milestones) };
+    });
+    const exactProgress = groups.length ? linkedProgress(groups) : progressPercent(all);
     const ci = ph.findIndex((p) => p.milestones.some((m) => m.status !== 'DONE'));
     const cur = ci >= 0 ? ph[ci] : null;
     const working = cur?.milestones.find((m) => m.status === 'IN_PROGRESS') ?? cur?.milestones.find((m) => m.status !== 'DONE') ?? null;
     out.set(pid, {
-      projectId: pid, phases: ph, progress: progressPercent(all), milestones: all.length,
+      projectId: pid, phases: ph, progress: Math.floor(exactProgress + 1e-9), exactProgress,
+      development: groups.length ? groups.map((g) => ({ stageNo: g.stageNo, percent: g.percent, targetDate: g.targetDate, progress: progressPercent(g.milestones), phases: g.phases.map((p) => ({ id: p.id, name: p.name })) })) : null, milestones: all.length,
       done: all.filter((m) => m.status === 'DONE').length, inProgress: all.filter((m) => m.status === 'IN_PROGRESS').length,
       delayed: all.filter((m) => m.shown === 'DELAYED').length,
       current: cur ? { phaseIndex: ci + 1, phaseName: cur.name, milestoneName: working?.name ?? null } : null,

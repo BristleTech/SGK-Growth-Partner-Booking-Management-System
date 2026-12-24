@@ -44,6 +44,7 @@ function Payments({ p }: { p: ProjectView }) {
               <div className="inv-row"><span>{inr(s.part)}</span>
                 <small>{s.status === 'PAID' ? `Paid ${day(s.payments[s.payments.length - 1]?.paidOn, true)}` : `Due ${day(s.dueDate, true)} · last date ${day(s.endDate, true)}`}</small>
               </div>
+              {s.dueMoved && s.status !== 'PAID' && <small className="caption">Due date moved from {day(s.originalDueDate, true)}</small>}
               {s.extended && s.status !== 'PAID' && <small className="caption">Last date moved from {day(s.originalEndDate, true)}</small>}
               {s.status === 'PART_PAID' && <small className="caption">{inr(s.received)} received · {inr(s.balance)} to go</small>}
               {s.payments.map((m) => (

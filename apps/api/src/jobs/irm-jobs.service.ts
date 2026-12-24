@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import { CLOCK, Clock } from '../availability/clock';
 import { PG_POOL } from '../database/database.module';
 import { Book, irmSettings, loadBooks } from '../irm/irm-book';
+import { loadPipelines, neededAtPercent, reached, remindAtPercent } from '../irm/irm-pipeline';
 import { IRM_PERMISSION } from '../irm/irm-permissions';
 import { approvalExpiring, approvalLate } from '../irm/irm-approvals.service';
 import { addDays, bankHoldApplies, dayText, daysBetween, inr, todayIst, ymd } from '../irm/irm-status';
@@ -12,13 +13,15 @@ import { IrmNotice } from '../notifications/notification.service';
 /** BR-PAY-04 reminder keys (stored in irm.reminders_sent) and BR-RET-06. */
 export const STAGE_KEYS = ['STAGE_BEFORE_DUE', 'STAGE_DUE', 'STAGE_BEFORE_END', 'STAGE_OVERDUE', 'STAGE_OVERDUE_AGAIN'] as const;
 
-interface Schedule { beforeDue: number; beforeEnd: number; repeat: number; returnBeforeDue: number; chunkHours: number }
+interface Schedule { beforeDue: number; beforeEnd: number; repeat: number; returnBeforeDue: number; chunkHours: number; workLate: number }
 
 /**
  * IRM jobs (Architecture §6), one BullMQ job `irm-jobs` every 15 minutes that does each part once on its day (IST):
  *   00:30 nightly — holdings Completed when every row is settled; "bank account needed" notice for returns held for bank
  *   09:00 reminders — stage reminders (BR-PAY-04) to the investor with a copy to the Growth Partner; return reminders
  *         (BR-RET-06); a daily Overdue list to Accounts; approval late / expiring-in-60-days alerts to Admin
+ *         work linked to payments: when work reaches the point, the reminder for the next payment phase; Admin is warned
+ *         about phases still unpaid when their work starts, and about work running late before a due date
  *   Monday 09:00 — returns due in the next 30 days, to Accounts
  *   03:00 cleanup — abandoned chunk uploads older than 48 h
  * Safe to run twice: each investor reminder is a row in irm.reminders_sent (unique per holding, row, key and day) and
@@ -47,6 +50,10 @@ export class IrmJobsService {
         out.reminders = await this.reminders(today);
         await this.tx((c) => this.mark(c, 'reminders', today));
       }
+      if (!(await this.marked('work-payments', today))) {
+        out.workPayments = await this.workPayments(today);
+        await this.tx((c) => this.mark(c, 'work-payments', today));
+      }
       out.approvals = await this.approvalAlerts(today);
       if (ist.getUTCDay() === 1 && !(await this.marked('accounts-weekly', today))) out.weekly = await this.weekly(today);
     }
@@ -60,7 +67,7 @@ export class IrmJobsService {
     const v = Object.fromEntries(rows.map((r) => [r.key, Number(r.value)]));
     return {
       beforeDue: v.irm_stage_remind_before_due_days || 7, beforeEnd: v.irm_stage_remind_before_end_days || 3, repeat: v.irm_overdue_repeat_days || 7,
-      returnBeforeDue: v.irm_return_remind_before_due_days || 7, chunkHours: v.irm_chunk_keep_hours || 48,
+      returnBeforeDue: v.irm_return_remind_before_due_days || 7, chunkHours: v.irm_chunk_keep_hours || 48, workLate: v.irm_work_late_alert_days || 30,
     };
   }
 
@@ -182,6 +189,84 @@ export class IrmJobsService {
       if (sent) n++;
     }
     return n;
+  }
+
+  // ---------------------------------------------------------------- 09:00 work linked to payments
+  /**
+   * For projects whose work is linked to the payment phases (irm.development_phases):
+   *  - the investor's next payment is reminded once when work reaches its point (phase 3 at the end of development phase 1,
+   *    phase 4 at the end of phase 2, …), with a Growth Partner copy without the amount. The due date stays as it is;
+   *  - Admin is warned once per phase when its work starts and investors still owe it. The work is never stopped;
+   *  - Admin is warned once per due date when it is near and the work has not reached the point, to consider moving it.
+   * Projects on hold or cancelled are skipped.
+   */
+  async workPayments(today: string): Promise<number> {
+    const linked = (await this.pool.query(
+      `SELECT p.id, p.name FROM prm.projects p JOIN irm.project_settings s ON s.project_id = p.id
+        WHERE s.status IN ('ACTIVE', 'COMPLETED') AND EXISTS (SELECT 1 FROM irm.development_phases d WHERE d.project_id = p.id) ORDER BY p.name`)).rows as Array<{ id: string; name: string }>;
+    if (!linked.length) return 0;
+    const sch = await this.schedule();
+    const pipelines = await loadPipelines(this.pool, linked.map((p) => p.id), today);
+    const books = (await this.books(today)).filter((b) => b.holdingStatus === 'ACTIVE');
+    let n = 0;
+    for (const p of linked) {
+      const pl = pipelines.get(p.id)!;
+      const percents = pl.development!.map((d) => d.percent);
+      for (const { stageNo } of pl.development!) {
+        const owing = books.filter((b) => b.projectId === p.id)
+          .flatMap((b) => b.stages.filter((s) => s.stageNo === stageNo && s.part > 0 && s.status !== 'PAID' && s.status !== 'DEFAULTED').map((s) => ({ b, s })));
+        if (!owing.length) continue;
+        const remindAt = remindAtPercent(percents, stageNo);
+        if (remindAt !== null && reached(pl.exactProgress, remindAt)) {
+          for (const { b, s } of owing) {
+            // From a week before the due date the date reminders take over.
+            if (today >= addDays(s.dueDate, -sch.beforeDue)) continue;
+            const sent = await this.tx(async (c) => {
+              if ((await c.query(`SELECT 1 FROM irm.reminders_sent WHERE holding_id = $1 AND row_ref = $2 AND reminder_key = 'STAGE_WORK'`, [b.holdingId, `stage:${stageNo}`])).rowCount) return false;
+              if (!(await this.remind(c, b.holdingId, `stage:${stageNo}`, 'STAGE_WORK', today))) return false;
+              await this.tell(c, b, 'IRM_STAGE_REMINDER', 'STAGE_WORK', {
+                headline: `Work is ${pl.progress}% done: phase ${stageNo} payment is next`,
+                message: `${b.investorName.split(' ')[0]}, work on ${b.projectName} has reached ${pl.progress}%. Your phase ${stageNo} payment of ${inr(s.balance)} is next, due on ${dayText(s.dueDate)}. Last date ${dayText(s.endDate)}.`,
+              }, `Work on ${b.projectName} has reached ${pl.progress}%. ${b.investorName}'s phase ${stageNo} payment is next, due on ${dayText(s.dueDate)}.`);
+              return true;
+            });
+            if (sent) n++;
+          }
+        }
+        const total = inr(Math.round(owing.reduce((a, x) => a + x.s.balance, 0) * 100) / 100);
+        const who = `${owing.length} investor${owing.length === 1 ? '' : 's'}`;
+        const neededAt = neededAtPercent(percents, stageNo);
+        if (pl.exactProgress > 0 && reached(pl.exactProgress, neededAt)) {
+          const names = owing.slice(0, 15).map(({ b, s }) => `${b.investorName} · ${inr(s.balance)} · due ${dayText(s.dueDate)}`).join('\n');
+          if (await this.warnOnce(`work-unpaid:${stageNo}:${p.id}`, null, today, 'IRM_WORK_UNPAID_ALERT', p.id, {
+            headline: `Phase ${stageNo} unpaid while work goes on`.slice(0, 150),
+            message: `Work on ${p.name} is ${pl.progress}% done, and ${who} still owe ${total} for payment phase ${stageNo}. The work is not stopped.\n${names}${owing.length > 15 ? `\n… and ${owing.length - 15} more` : ''}`,
+            staffPerm: IRM_PERMISSION.projectSetup, staffHref: `/admin/irm/projects/${p.id}`, staffEmail: true,
+          })) n++;
+        }
+        if (remindAt !== null && !reached(pl.exactProgress, remindAt)) {
+          for (const due of [...new Set(owing.map((x) => x.s.dueDate))]) {
+            if (today > due || today < addDays(due, -sch.workLate)) continue;
+            if (await this.warnOnce(`work-late:${stageNo}:${p.id}`, due, today, 'IRM_WORK_LATE_ALERT', p.id, {
+              headline: `Work is behind the phase ${stageNo} payment`,
+              message: `Phase ${stageNo} of ${p.name} is due on ${dayText(due)}, but the work is ${pl.progress}% done (the reminder point is ${remindAt}%). Move the payment date if investors should wait. If you do nothing, the date stays.`,
+              staffPerm: IRM_PERMISSION.datesChange, staffHref: `/admin/irm/projects/${p.id}`, staffEmail: true,
+            })) n++;
+          }
+        }
+      }
+    }
+    return n;
+  }
+
+  /** One staff warning per key (and per `on` date when given), ever. */
+  private warnOnce(key: string, on: string | null, today: string, action: string, projectId: string, notice: IrmNotice): Promise<boolean> {
+    return this.tx(async (c) => {
+      if (!on && (await c.query('SELECT 1 FROM irm.job_marks WHERE job_key = $1', [key])).rowCount) return false;
+      if (!(await this.mark(c, key, on ?? today))) return false;
+      await this.job(c, action, 'irm_project', projectId, { key }, { irmNotice: notice });
+      return true;
+    });
   }
 
   // ---------------------------------------------------------------- Monday 09:00 Accounts list

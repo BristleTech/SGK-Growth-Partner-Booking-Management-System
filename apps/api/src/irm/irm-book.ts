@@ -45,7 +45,7 @@ export async function irmSettings(db: Db): Promise<IrmSettings> {
 
 export interface BookStage {
   stageNo: number; percent: number; stageAmount: number; part: number; received: number; balance: number;
-  dueDate: string; endDate: string; originalEndDate: string; extended: boolean; defaulted: boolean; status: StageStatus; daysOverdue: number;
+  dueDate: string; endDate: string; originalDueDate: string; originalEndDate: string; extended: boolean; dueMoved: boolean; defaulted: boolean; status: StageStatus; daysOverdue: number;
   payments: Array<{ id: string; amount: number; paidOn: string; mode: string; reference: string | null; legacy: boolean; receiptFileId: string | null }>;
 }
 /** Why a return waits when the only reason is the bank account (an admin hold gives its own reason). */
@@ -98,7 +98,7 @@ export async function loadBooks(db: Db, filter: { investorId?: string; dealIds?:
                WHERE m.deal_id = ANY($1::uuid[]) AND m.status = 'SUCCESS' AND m.kind IN ('STAGE_PAYMENT', 'RETURN_PAYOUT')
                  AND NOT EXISTS (SELECT 1 FROM prm.money_events rv WHERE rv.reverses_id = m.id)
                ORDER BY m.paid_on, m.created_at`, [dealIds]),
-    db.query(`SELECT DISTINCT ON (holding_id, stage_no) holding_id, stage_no, new_end_date, defaulted FROM irm.stage_overrides
+    db.query(`SELECT DISTINCT ON (holding_id, stage_no) holding_id, stage_no, new_due_date, new_end_date, defaulted FROM irm.stage_overrides
                WHERE holding_id = ANY($1::uuid[]) ORDER BY holding_id, stage_no, decided_at DESC`, [holdingIds]),
     db.query(`SELECT id, deal_id, year_no, row_type, due_date, amount FROM prm.investment_returns WHERE deal_id = ANY($1::uuid[]) ORDER BY due_date, (row_type <> 'RETURN'), year_no`, [dealIds]),
     db.query(`SELECT p.id, p.holding_id, p.return_id, p.gross, p.tds_amount, p.net, p.paid_on, p.utr FROM irm.payouts p
@@ -123,10 +123,11 @@ export async function loadBooks(db: Db, filter: { investorId?: string; dealIds?:
       const part = partOf(n(x.amount));
       const received = round2(pays.reduce((a, p) => a + p.amount, 0));
       const endDate = ov?.new_end_date ? day(ov.new_end_date) : day(x.end_date);
-      const status = stageStatus({ part, received, dueDate: day(x.due_date), endDate, defaulted: !!ov?.defaulted, today });
+      const dueDate = ov?.new_due_date ? day(ov.new_due_date) : day(x.due_date);
+      const status = stageStatus({ part, received, dueDate, endDate, defaulted: !!ov?.defaulted, today });
       return {
         stageNo, percent: n(x.percent), stageAmount: n(x.amount), part, received, balance: round2(Math.max(0, part - received)),
-        dueDate: day(x.due_date), endDate, originalEndDate: day(x.end_date), extended: !!ov?.new_end_date, defaulted: !!ov?.defaulted, status,
+        dueDate, endDate, originalDueDate: day(x.due_date), originalEndDate: day(x.end_date), extended: endDate !== day(x.end_date), dueMoved: dueDate !== day(x.due_date), defaulted: !!ov?.defaulted, status,
         daysOverdue: status === 'OVERDUE' ? stageDaysOverdue(endDate, today) : 0, payments: pays,
       };
     });
@@ -166,4 +167,27 @@ export async function loadBooks(db: Db, filter: { investorId?: string; dealIds?:
       },
     };
   });
+}
+
+/**
+ * The dates of each phase not fully paid yet, after Admin's changes: the earliest among the investors who still owe.
+ * PRM works per investment, so it asks this before calling a phase overdue. An investment with an investor who has no
+ * IRM account is left out (its own schedule applies).
+ */
+export async function movedStageDates(db: Db, dealIds: string[], today: string): Promise<Map<string, Map<number, { dueDate: string; endDate: string }>>> {
+  const out = new Map<string, Map<number, { dueDate: string; endDate: string }>>();
+  if (!dealIds.length) return out;
+  const books = await loadBooks(db, { dealIds }, today);
+  const people = new Map((await db.query('SELECT deal_id, count(*)::int AS n FROM prm.co_investors WHERE deal_id = ANY($1::uuid[]) GROUP BY deal_id', [dealIds])).rows.map((r) => [r.deal_id as string, r.n as number]));
+  for (const id of dealIds) {
+    const mine = books.filter((b) => b.dealId === id);
+    if (!mine.length || mine.length < (people.get(id) ?? 0)) continue;
+    const dates = new Map<number, { dueDate: string; endDate: string }>();
+    for (const s of mine.flatMap((b) => b.stages.filter((x) => x.part > 0 && x.status !== 'PAID'))) {
+      const d = dates.get(s.stageNo);
+      dates.set(s.stageNo, { dueDate: d && d.dueDate < s.dueDate ? d.dueDate : s.dueDate, endDate: d && d.endDate < s.endDate ? d.endDate : s.endDate });
+    }
+    out.set(id, dates);
+  }
+  return out;
 }

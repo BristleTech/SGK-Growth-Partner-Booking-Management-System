@@ -56,7 +56,7 @@ export class IrmMoneyService {
       .map((r) => [`${r.holding_id}:${r.row_ref}`, ymd(r.last)]));
     const rows = books.flatMap((b) => b.stages.map((s) => ({
       holdingId: b.holdingId, investorId: b.investorId, investorName: b.investorName, dealId: b.dealId, dealCode: b.dealCode, projectId: b.projectId, projectName: b.projectName,
-      gpName: b.gpName, stageNo: s.stageNo, part: s.part, received: s.received, balance: s.balance, dueDate: s.dueDate, endDate: s.endDate, extended: s.extended,
+      gpName: b.gpName, stageNo: s.stageNo, part: s.part, received: s.received, balance: s.balance, dueDate: s.dueDate, endDate: s.endDate, extended: s.extended, dueMoved: s.dueMoved,
       status: s.status, statusLabel: STAGE_LABEL[s.status], daysOverdue: s.daysOverdue, payments: s.payments,
       lastRemindedOn: reminded.get(`${b.holdingId}:stage:${s.stageNo}`) ?? null,
     })));
@@ -149,22 +149,100 @@ export class IrmMoneyService {
     });
   }
 
-  /** Admin moves one investor's last date for a phase (irm.dates.change). The new date shows to the investor. */
-  async extendStage(actor: StaffContext, holdingId: string, stageNo: number, body: Record<string, unknown>, meta: RequestMeta) {
+  /** The dates typed by Admin; without newDueDate the due date stays as it is. */
+  private dates(body: Record<string, unknown>) {
     const reason = reasonOf(body.reason);
     const fields: Record<string, string> = {};
+    if (body.newDueDate !== undefined && !isDay(body.newDueDate)) fields.newDueDate = 'Choose the new due date';
     if (!isDay(body.newEndDate)) fields.newEndDate = 'Choose the new last date';
     if (!reason) fields.reason = 'Write why the date is moved';
     if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
-    return this.decide(actor, holdingId, stageNo, meta, async (c, h, s) => {
+    return { due: body.newDueDate as string | undefined, end: body.newEndDate as string, reason };
+  }
+
+  /** Moves the dates of one investor's phase and tells the investor. Returns the new due date, or null if nothing changed. */
+  private async moveStage(c: PoolClient, actor: StaffContext, meta: RequestMeta, b: Book, s: Book['stages'][number], to: { due?: string; end: string; reason: string }) {
+    const due = to.due ?? s.dueDate;
+    if (to.end < due) throw new ApiError('VALIDATION_FAILED', { fields: { newEndDate: 'The last date cannot be before the due date' } });
+    if (due === s.dueDate && to.end === s.endDate && !s.defaulted) return null;
+    if (due !== s.dueDate) {
+      const before = b.stages.find((x) => x.stageNo === s.stageNo - 1);
+      const after = b.stages.find((x) => x.stageNo === s.stageNo + 1);
+      if (before && due < before.dueDate) throw new ApiError('VALIDATION_FAILED', { fields: { newDueDate: `Phase ${before.stageNo} is due on ${dayText(before.dueDate)}. Phase ${s.stageNo} cannot be due before it.` } });
+      if (after && due > after.dueDate) throw new ApiError('VALIDATION_FAILED', { fields: { newDueDate: `Phase ${after.stageNo} is due on ${dayText(after.dueDate)}. Move phase ${after.stageNo} first.` } });
+    }
+    await c.query('INSERT INTO irm.stage_overrides (holding_id, stage_no, new_due_date, new_end_date, defaulted, reason, decided_by) VALUES ($1, $2, $3, $4, false, $5, $6)',
+      [b.holdingId, s.stageNo, due === s.originalDueDate ? null : due, to.end, to.reason, actor.staffId]);
+    // The investment's overdue alert (PRM) may go out again for the new date.
+    await c.query('UPDATE prm.investment_stages SET overdue_notified_at = NULL WHERE deal_id = $1 AND stage_no = $2', [b.dealId, s.stageNo]);
+    const message = due === s.dueDate ? `The last date for your phase ${s.stageNo} payment is now ${dayText(to.end)}.`
+      : `Your phase ${s.stageNo} payment for ${b.projectName} is now due on ${dayText(due)} (it was ${dayText(s.dueDate)}). The last date is ${dayText(to.end)}.`;
+    await this.staffAudit(c, actor, meta, 'IRM_STAGE_EXTENDED', 'irm_investor', b.investorId, {
+      before: { dueDate: s.dueDate, endDate: s.endDate, status: s.status }, after: { holdingId: b.holdingId, stageNo: s.stageNo, newDueDate: due, newEndDate: to.end, reason: to.reason },
+      metadata: { dealId: b.dealId, investorNotice: { headline: 'Payment date moved', message } },
+    });
+    return due;
+  }
+
+  /** Admin moves one investor's due date and last date for a phase, also before it is due (irm.dates.change). Investor and Growth Partner are told. */
+  async extendStage(actor: StaffContext, holdingId: string, stageNo: number, body: Record<string, unknown>, meta: RequestMeta) {
+    const to = this.dates(body);
+    return this.decide(actor, holdingId, stageNo, meta, async (c, h, s, b) => {
       if (s.status === 'PAID') throw new ApiError('INVALID_STATE_TRANSITION', {}, 'This phase is already paid.');
-      if ((body.newEndDate as string) < s.dueDate) throw new ApiError('VALIDATION_FAILED', { fields: { newEndDate: 'The last date cannot be before the due date' } });
-      await c.query('INSERT INTO irm.stage_overrides (holding_id, stage_no, new_end_date, defaulted, reason, decided_by) VALUES ($1, $2, $3, false, $4, $5)',
-        [h.id, stageNo, body.newEndDate, reason, actor.staffId]);
-      await this.staffAudit(c, actor, meta, 'IRM_STAGE_EXTENDED', 'irm_investor', h.investor_id, {
-        before: { endDate: s.endDate, status: s.status }, after: { holdingId: h.id, stageNo, newEndDate: body.newEndDate, reason },
-        metadata: { dealId: h.deal_id, investorNotice: { headline: 'Payment date moved', message: `The last date for your phase ${stageNo} payment is now ${dayText(String(body.newEndDate))}.` } },
+      const due = await this.moveStage(c, actor, meta, b, s, to);
+      if (!due) throw new ApiError('VALIDATION_FAILED', { fields: { newEndDate: 'These are the current dates' } });
+      await this.staffAudit(c, actor, meta, 'IRM_STAGE_EXTENDED_GP', 'irm_holding', h.id, {
+        after: { stageNo, newDueDate: due, newEndDate: to.end },
+        metadata: { irmNotice: { headline: 'Payment date moved', message: `${b.investorName}'s phase ${stageNo} payment for ${b.projectName} is now due on ${dayText(due)}. The last date is ${dayText(to.end)}.`, partners: true, partnerDealIds: [b.dealId] } },
       });
+    });
+  }
+
+  /**
+   * Moves one payment phase of a whole project (irm.dates.change): every investor who has not fully paid it, and the
+   * project's own schedule so new investments get the same dates. Investors marked Defaulted keep their dates. All or nothing.
+   */
+  async moveProjectStage(actor: StaffContext, projectId: string, stageNo: number, body: Record<string, unknown>, meta: RequestMeta) {
+    if (!UUID_RE.test(projectId)) throw new ApiError('NOT_FOUND');
+    const to = this.dates({ ...body, newDueDate: body.newDueDate ?? '' });
+    const due = to.due as string;
+    if (to.end < due) throw new ApiError('VALIDATION_FAILED', { fields: { newEndDate: 'The last date cannot be before the due date' } });
+    return inTx(this.pool, async (c) => {
+      const project = (await c.query('SELECT id, name FROM prm.projects WHERE id = $1 FOR UPDATE', [projectId])).rows[0];
+      if (!project) throw new ApiError('NOT_FOUND');
+      const plan = (await c.query('SELECT stage_no, due_date, end_date FROM prm.project_stages WHERE project_id = $1 ORDER BY stage_no', [projectId])).rows
+        .map((r) => ({ stageNo: Number(r.stage_no), dueDate: ymd(r.due_date), endDate: ymd(r.end_date) }));
+      const mine = plan.find((x) => x.stageNo === stageNo);
+      if (!mine) throw new ApiError('NOT_FOUND');
+      const prev = plan.find((x) => x.stageNo === stageNo - 1);
+      const next = plan.find((x) => x.stageNo === stageNo + 1);
+      if (prev && due < prev.dueDate) throw new ApiError('VALIDATION_FAILED', { fields: { newDueDate: `Phase ${prev.stageNo} is due on ${dayText(prev.dueDate)}. Phase ${stageNo} cannot be due before it.` } });
+      if (next && due > next.dueDate) throw new ApiError('VALIDATION_FAILED', { fields: { newDueDate: `Phase ${next.stageNo} is due on ${dayText(next.dueDate)}. Move phase ${next.stageNo} first.` } });
+      const ids = (await c.query(
+        `SELECT h.id FROM irm.holdings h JOIN prm.gpi_details g ON g.deal_id = h.deal_id WHERE g.project_id = $1 AND h.status = 'ACTIVE' ORDER BY h.id FOR UPDATE OF h`, [projectId])).rows.map((r) => r.id as string);
+      const books = ids.length ? await loadBooks(c, { holdingIds: ids }, todayIst()) : [];
+      const moved: Book[] = [];
+      for (const b of books) {
+        const s = b.stages.find((x) => x.stageNo === stageNo);
+        if (!s || s.part <= 0 || s.status === 'PAID' || s.status === 'DEFAULTED') continue;
+        try {
+          if (await this.moveStage(c, actor, meta, b, s, to)) moved.push(b);
+        } catch (e) {
+          const f = e instanceof ApiError ? (e.details as { fields?: Record<string, string> } | undefined)?.fields : undefined;
+          if (!f) throw e;
+          throw new ApiError('VALIDATION_FAILED', { fields: Object.fromEntries(Object.entries(f).map(([k, v]) => [k, `${b.investorName}: ${v}`])) });
+        }
+      }
+      if (!moved.length && mine.dueDate === due && mine.endDate === to.end) throw new ApiError('VALIDATION_FAILED', { fields: { newDueDate: 'These are the current dates' } });
+      await c.query('UPDATE prm.project_stages SET due_date = $3, end_date = $4 WHERE project_id = $1 AND stage_no = $2', [projectId, stageNo, due, to.end]);
+      await this.staffAudit(c, actor, meta, 'IRM_PROJECT_STAGE_MOVED', 'irm_project', projectId, {
+        before: mine, after: { stageNo, dueDate: due, endDate: to.end, reason: to.reason, investors: moved.length },
+        ...(moved.length ? { metadata: { irmNotice: {
+          headline: 'Payment date moved', message: `Phase ${stageNo} payments for ${project.name} are now due on ${dayText(due)}. The last date is ${dayText(to.end)}. SGK told your investors.`,
+          partners: true, partnerDealIds: [...new Set(moved.map((b) => b.dealId))],
+        } } } : {}),
+      });
+      return { ok: true, investors: moved.length };
     });
   }
 
@@ -175,8 +253,8 @@ export class IrmMoneyService {
     return this.decide(actor, holdingId, stageNo, meta, async (c, h, s) => {
       if (s.status === 'PAID') throw new ApiError('INVALID_STATE_TRANSITION', {}, 'This phase is already paid.');
       if (s.status !== 'OVERDUE') throw new ApiError('INVALID_STATE_TRANSITION', {}, 'Only an overdue phase can be marked defaulted.');
-      await c.query('INSERT INTO irm.stage_overrides (holding_id, stage_no, new_end_date, defaulted, reason, decided_by) VALUES ($1, $2, $3, true, $4, $5)',
-        [h.id, stageNo, s.extended ? s.endDate : null, reason, actor.staffId]);
+      await c.query('INSERT INTO irm.stage_overrides (holding_id, stage_no, new_due_date, new_end_date, defaulted, reason, decided_by) VALUES ($1, $2, $3, $4, true, $5, $6)',
+        [h.id, stageNo, s.dueMoved ? s.dueDate : null, s.extended ? s.endDate : null, reason, actor.staffId]);
       await this.staffAudit(c, actor, meta, 'IRM_STAGE_DEFAULTED', 'irm_investor', h.investor_id, {
         before: { status: s.status }, after: { holdingId: h.id, stageNo, reason }, metadata: { dealId: h.deal_id },
       });
@@ -184,14 +262,14 @@ export class IrmMoneyService {
   }
 
   private async decide(actor: StaffContext, holdingId: string, stageNo: number, meta: RequestMeta,
-    fn: (c: PoolClient, h: { id: string; investor_id: string; deal_id: string }, s: Book['stages'][number]) => Promise<void>) {
+    fn: (c: PoolClient, h: { id: string; investor_id: string; deal_id: string }, s: Book['stages'][number], b: Book) => Promise<void>) {
     return inTx(this.pool, async (c) => {
       const h = await this.holding(c, holdingId);
       await c.query('SELECT 1 FROM irm.holdings WHERE id = $1 FOR UPDATE', [h.id]);
       const book = (await loadBooks(c, { holdingIds: [h.id] }, todayIst()))[0];
       const s = book?.stages.find((x) => x.stageNo === stageNo);
       if (!s) throw new ApiError('NOT_FOUND');
-      await fn(c, h, s);
+      await fn(c, h, s, book);
       return { ok: true };
     });
   }

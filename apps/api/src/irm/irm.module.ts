@@ -4,6 +4,7 @@ import { IrmApprovalsService } from './irm-approvals.service';
 import { IrmBankService } from './irm-bank.service';
 import { IrmFilesService } from './irm-files.service';
 import { IrmInvestorsService } from './irm-investors.service';
+import { IrmLinkService } from './irm-link.service';
 import { IrmMaterialsService } from './irm-materials.service';
 import { IrmMeService } from './irm-me.service';
 import { IrmPartnerService } from './irm-partner.service';
@@ -29,6 +30,6 @@ import { IrmInvestorController, IrmMaterialsController, IrmPartnerController, Ir
   imports: [PrmModule],
   controllers: [IrmInvestorController, IrmStaffController, IrmPipelineController, IrmProofController, IrmMaterialsController, IrmRequestsController, IrmPartnerController],
   exports: [IrmProofService, IrmMediaProcessor],
-  providers: [IrmRequestsService, IrmPartnerService, IrmMaterialsService, IrmProofService, IrmMediaProcessor, IrmPipelineService, IrmApprovalsService, IrmFilesService, IrmBankService, IrmMoneyService, IrmPayoutsService, IrmInvestorsService, IrmMeService, IrmSettingsService],
+  providers: [IrmLinkService, IrmRequestsService, IrmPartnerService, IrmMaterialsService, IrmProofService, IrmMediaProcessor, IrmPipelineService, IrmApprovalsService, IrmFilesService, IrmBankService, IrmMoneyService, IrmPayoutsService, IrmInvestorsService, IrmMeService, IrmSettingsService],
 })
 export class IrmModule {}
