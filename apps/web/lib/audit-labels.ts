@@ -8,6 +8,8 @@ export const ACTION_LABEL: Record<string, string> = {
   RESCHEDULE_ABANDONED: 'Reschedule not completed', BOOKING_CHECKED_IN: 'Booking checked in', BOOKING_NO_SHOW: 'Marked as no-show', MEETING_COMPLETED: 'Meeting completed',
   QR_PASS_ISSUED: 'QR pass issued', QR_PASS_REVOKED: 'QR pass revoked', QR_VERIFIED: 'QR pass verified', QR_VERIFY_FAILED: 'QR pass verification failed',
   PARTNER_REGISTERED: 'Growth Partner registered', PARTNER_RESUBMITTED: 'Registration resubmitted', PARTNER_ACTIVATED: 'Growth Partner activated', PARTNER_DEACTIVATED: 'Growth Partner deactivated', PARTNER_REACTIVATED: 'Growth Partner reactivated',
+  PARTNER_MOVED_TO_BIN: 'Growth Partner deleted (recycle bin)', PARTNER_RESTORED: 'Growth Partner restored', PARTNER_ERASED: 'Growth Partner erased after 7 days',
+  GUEST_MOVED_TO_BIN: 'Guest deleted (recycle bin)', GUEST_RESTORED: 'Guest restored', GUEST_ERASED: 'Guest erased after 7 days',
   PARTNER_REJECTED: 'Registration rejected', KYC_DOCUMENT_VIEWED: 'KYC document viewed', CABIN_BLOCKED: 'Cabin slot blocked', CABIN_UNBLOCKED: 'Cabin slot unblocked',
   SETTINGS_CHANGED: 'Settings changed', HOLIDAY_ADDED: 'Holiday added', HOLIDAY_REMOVED: 'Holiday removed', LOGIN_SUCCEEDED: 'Signed in', LOGIN_FAILED: 'Sign-in failed',
   LOGOUT: 'Signed out', ACCOUNT_LOCKED: 'Account locked', RATE_LIMITED: 'Request limit reached', UPLOAD_MALWARE_BLOCKED: 'Upload blocked by malware scan', STAFF_CREATED: 'Staff account created', STAFF_UPDATED: 'Staff account changed',

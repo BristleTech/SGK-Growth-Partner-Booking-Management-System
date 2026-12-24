@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Pool, PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { AuditService } from '../audit/audit.service';
 import { RequestMeta, StaffContext } from '../auth/auth-context';
 import { UUID_RE } from '../common/crypto';
@@ -8,13 +8,10 @@ import { ApiError } from '../errors/api-error';
 import { FileLinkService } from '../files/file-links';
 import { SettingsService } from '../settings/settings.service';
 import { IDENTITY_DOC_SQL } from './partner-input';
+import { partnerOpenWork } from './partner-open-work';
 import { profileImageUrl } from './partner-profile.service';
 
 const STATUSES = ['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED', 'DEACTIVATED'];
-/** Cabin bookings that are still open (not finished or ended). */
-const OPEN_BOOKING = `('UNDER_REVIEW', 'AWAITING_LEADERSHIP', 'NEW_SLOT_SUGGESTED', 'AWAITING_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN')`;
-/** PRM deals that are finished or never started (a DRAFT was never sent). */
-const PRM_DONE = `('DRAFT', 'COMMISSION_PAID', 'REJECTED', 'WITHDRAWN')`;
 
 /** Admin review of Growth Partners (PRD §08, V0.5 whole-application decision — P3-2 = A). */
 @Injectable()
@@ -27,7 +24,7 @@ export class AdminPartnersService {
   ) {}
 
   async list(q: Record<string, unknown>) {
-    const where: string[] = [];
+    const where = ['p.deleted_at IS NULL']; // deleted partners are in the recycle bin (0073)
     const args: unknown[] = [];
     if (typeof q.status === 'string' && STATUSES.includes(q.status)) {
       args.push(q.status);
@@ -51,7 +48,7 @@ export class AdminPartnersService {
     }
     const pageSize = Math.min(100, Math.max(1, Number(q.pageSize) || 25));
     const page = Math.max(1, Number(q.page) || 1);
-    const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const w = `WHERE ${where.join(' AND ')}`;
     const total = Number((await this.pool.query(`SELECT count(*) FROM partner.growth_partners p ${w}`, args)).rows[0].count);
     const { rows } = await this.pool.query(
       `SELECT p.id, p.gp_id, p.full_name, p.mobile_e164, p.category_id, c.label AS category_label, p.category_other, p.status, p.kyc_status, p.registered_at,
@@ -60,7 +57,7 @@ export class AdminPartnersService {
         ORDER BY p.registered_at DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
       args,
     );
-    const counts = (await this.pool.query(`SELECT status, count(*)::int AS n FROM partner.growth_partners GROUP BY status`)).rows;
+    const counts = (await this.pool.query(`SELECT status, count(*)::int AS n FROM partner.growth_partners WHERE deleted_at IS NULL GROUP BY status`)).rows;
     return {
       items: rows.map((r) => ({
         id: r.id, gpId: r.gp_id, fullName: r.full_name, mobile: r.mobile_e164, categoryId: r.category_id, categoryLabel: r.category_label,
@@ -74,7 +71,7 @@ export class AdminPartnersService {
   private async load(id: string) {
     if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
     const { rows } = await this.pool.query(
-      `SELECT p.*, c.label AS category_label FROM partner.growth_partners p JOIN master.categories c ON c.id = p.category_id WHERE p.id = $1`, [id]);
+      `SELECT p.*, c.label AS category_label FROM partner.growth_partners p JOIN master.categories c ON c.id = p.category_id WHERE p.id = $1 AND p.deleted_at IS NULL`, [id]);
     if (!rows[0]) throw new ApiError('NOT_FOUND');
     return rows[0];
   }
@@ -99,7 +96,7 @@ export class AdminPartnersService {
       nextGpNumber: p.status === 'PENDING_ACTIVATION' ? await this.nextFreeGpNumber() : null,
       activatedAt: p.activated_at ? p.activated_at.toISOString() : null,
       deactivatedAt: p.deactivated_at ? p.deactivated_at.toISOString() : null, deactivationReason: p.deactivation_reason,
-      openWork: p.status === 'ACTIVE' ? await this.openWork(this.pool, id) : [],
+      openWork: p.status === 'ACTIVE' ? await partnerOpenWork(this.pool, id) : [],
       rejectionReason: p.rejection_reason, resubmissionCount: p.resubmission_count,
       consentGivenAt: p.consent_given_at ? p.consent_given_at.toISOString() : null,
       profileImageUrl: profileImageUrl(this.links, p.profile_image_key),
@@ -126,7 +123,8 @@ export class AdminPartnersService {
   async kycLink(partnerId: string, docId: string, actor: StaffContext, meta: RequestMeta) {
     if (!UUID_RE.test(partnerId) || !UUID_RE.test(docId)) throw new ApiError('NOT_FOUND');
     const { rows } = await this.pool.query(
-      `SELECT id, document_type, storage_key, mime_type FROM partner.kyc_documents WHERE id = $1 AND growth_partner_id = $2 AND is_current`,
+      `SELECT id, document_type, storage_key, mime_type FROM partner.kyc_documents WHERE id = $1 AND growth_partner_id = $2 AND is_current
+          AND EXISTS (SELECT 1 FROM partner.growth_partners p WHERE p.id = $2 AND p.deleted_at IS NULL)`,
       [docId, partnerId],
     );
     const d = rows[0];
@@ -157,7 +155,7 @@ export class AdminPartnersService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const p = (await client.query('SELECT id, status FROM partner.growth_partners WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const p = (await client.query('SELECT id, status FROM partner.growth_partners WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!p) throw new ApiError('NOT_FOUND');
       if (p.status !== 'PENDING_ACTIVATION') throw new ApiError('INVALID_STATE_TRANSITION');
       const types = Number((await client.query(
@@ -210,31 +208,6 @@ export class AdminPartnersService {
     }
   }
 
-  /**
-   * What still stops a partner from being deactivated: open cabin bookings, PRM deals still running, commission due,
-   * investment returns not yet paid. Deactivation is allowed only when this list is empty.
-   */
-  async openWork(db: Pool | PoolClient, id: string): Promise<string[]> {
-    const r = (await db.query(
-      `SELECT (SELECT count(*) FROM booking.bookings b WHERE b.growth_partner_id = $1 AND b.status IN ${OPEN_BOOKING})::int AS bookings,
-              (SELECT count(*) FROM prm.deals d WHERE d.growth_partner_id = $1 AND d.status NOT IN ${PRM_DONE})::int AS deals,
-              (SELECT coalesce(sum(c.net), 0) FROM prm.commissions c JOIN prm.deals d ON d.id = c.deal_id
-                WHERE d.growth_partner_id = $1 AND c.status = 'DUE')::numeric AS commission_due,
-              (SELECT count(*) FROM prm.investment_returns r JOIN prm.deals d ON d.id = r.deal_id
-                WHERE d.growth_partner_id = $1 AND d.status NOT IN ('DRAFT', 'REJECTED', 'WITHDRAWN')
-                  AND NOT EXISTS (SELECT 1 FROM prm.money_events m WHERE m.return_id = r.id AND m.status = 'SUCCESS')
-                  AND NOT coalesce((SELECT sum(ip.gross) FROM irm.payouts ip WHERE ip.return_id = r.id AND ip.kind = 'PAYOUT' AND NOT EXISTS (SELECT 1 FROM irm.payouts ir WHERE ir.reverses_id = ip.id)), 0) >= r.amount - 0.005)::int AS returns`,
-      [id],
-    )).rows[0];
-    const out: string[] = [];
-    const s = (n: number) => (n === 1 ? '' : 's');
-    if (r.bookings) out.push(`${r.bookings} cabin booking${s(r.bookings)} still open`);
-    if (r.deals) out.push(`${r.deals} PRM project${s(r.deals)} still running (not yet closed with commission paid)`);
-    if (Number(r.commission_due) > 0) out.push(`Commission of ₹${Number(r.commission_due).toLocaleString('en-IN')} still to be paid`);
-    if (r.returns) out.push(`${r.returns} investment return${s(r.returns)} still to be paid to the investors`);
-    return out;
-  }
-
   /** Deactivate (partner.activate): only an ACTIVE partner with nothing open; signs them out everywhere. */
   async deactivate(id: string, body: Record<string, unknown>, actor: StaffContext, meta: RequestMeta) {
     if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
@@ -244,10 +217,10 @@ export class AdminPartnersService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const p = (await client.query('SELECT status FROM partner.growth_partners WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const p = (await client.query('SELECT status FROM partner.growth_partners WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!p) throw new ApiError('NOT_FOUND');
       if (p.status !== 'ACTIVE') throw new ApiError('INVALID_STATE_TRANSITION');
-      const open = await this.openWork(client, id);
+      const open = await partnerOpenWork(client, id);
       if (open.length) throw new ApiError('PARTNER_HAS_OPEN_WORK', { openWork: open }, `Not yet: ${open.join('; ')}.`);
       await client.query(
         `UPDATE partner.growth_partners SET status = 'DEACTIVATED', deactivated_at = now(), deactivated_by = $2, deactivation_reason = $3, updated_at = now()
@@ -277,7 +250,7 @@ export class AdminPartnersService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const p = (await client.query('SELECT status FROM partner.growth_partners WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const p = (await client.query('SELECT status FROM partner.growth_partners WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!p) throw new ApiError('NOT_FOUND');
       if (p.status !== 'DEACTIVATED') throw new ApiError('INVALID_STATE_TRANSITION');
       await client.query(
@@ -311,7 +284,7 @@ export class AdminPartnersService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const p = (await client.query('SELECT status FROM partner.growth_partners WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const p = (await client.query('SELECT status FROM partner.growth_partners WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!p) throw new ApiError('NOT_FOUND');
       if (p.status !== 'PENDING_ACTIVATION') throw new ApiError('INVALID_STATE_TRANSITION');
       await client.query(

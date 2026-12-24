@@ -55,6 +55,8 @@ export function AdminShell({ children, need }: { children: (me: Staff) => ReactN
           {me.permissions.includes('checkin.create') && <Link href="/scan" className={path?.startsWith('/scan') ? 'on' : ''}>Scan QR pass</Link>}
           {me.permissions.includes('partner.view') && <Link href="/admin/partners" className={path?.startsWith('/admin/partners') ? 'on' : ''}>Growth Partners</Link>}
           {me.permissions.includes('guest.view.all') && <Link href="/admin/guests" className={path?.startsWith('/admin/guests') ? 'on' : ''}>Guests</Link>}
+          {/* Only the Admin role deletes, so only Admin sees the bin (0073). */}
+          {me.permissions.includes('records.delete') && <Link href="/admin/recycle-bin" className={path?.startsWith('/admin/recycle-bin') ? 'on' : ''}>Recycle bin</Link>}
           {/* GP PRM (Layer 2): Admin, Sub Admin, the PRM teams, and MD/CEO/BDM read-only. */}
           {me.permissions.includes('prm.view') && <Link href="/admin/prm" className={path?.startsWith('/admin/prm') ? 'on' : ''}>Projects (PRM)</Link>}
           {/* IRM (Layer 3): Admin, Sub Admin, Accounts (ticked), and MD/CEO/BDM read-only. */}

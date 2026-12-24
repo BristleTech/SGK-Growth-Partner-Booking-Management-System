@@ -640,6 +640,7 @@ label.btn { position: relative; }
 @media (max-width: 640px) { .prm-bar-row { grid-template-columns: 1fr; gap: 4px; } .prm-tip { left: 6px; } }
 
 /* Deactivate: why the button is not available yet */
+.row-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 .deact-wait { display: grid; gap: 6px; }
 .deact-wait ul { margin: 4px 0 0; padding-left: 18px; }
 

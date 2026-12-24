@@ -5,13 +5,14 @@ import { IrmJobsService } from './irm-jobs.service';
 import { NotificationDispatcher } from '../notifications/notification-dispatcher';
 import { JOBS, QUEUE_NAME, redisConnection } from './queue';
 import { Pool } from 'pg';
+import { RecycleBinService } from '../recycle-bin/recycle-bin.service';
 import { reconcile, recordRun } from './job-runs';
 
 /** Schedules the repeating jobs and processes them. Used by the worker process (src/worker.ts) and tests. */
 /**
  * Phase 11: with `pool`, every run is recorded in platform.job_runs (System health); the jobs themselves are unchanged.
  */
-export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts: { schedule?: boolean } = {}, notifications?: NotificationDispatcher, pool?: Pool, irm?: IrmJobsService) {
+export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts: { schedule?: boolean } = {}, notifications?: NotificationDispatcher, pool?: Pool, irm?: IrmJobsService, bin?: RecycleBinService) {
   const connection = redisConnection(redisUrl);
   const queue = new Queue(QUEUE_NAME, { connection });
   const logger = new Logger('Worker');
@@ -31,6 +32,7 @@ export async function startJobsRunner(jobs: JobsService, redisUrl: string, opts:
         if (job.name === JOBS.reconciliation.name) return pool ? reconcile(pool, new Date()) : { rows: 0, findings: [] };
         if (job.name === JOBS.prmReminders.name) return jobs.prmReminders();
         if (job.name === JOBS.irmJobs.name) return irm ? irm.run() : {};
+        if (job.name === JOBS.recycleBinPurge.name) return bin ? bin.purgeDue() : 0;
         throw new Error(`Unknown job ${job.name}`);
       };
       if (!pool) return run();

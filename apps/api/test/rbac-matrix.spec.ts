@@ -57,6 +57,10 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['POST', '/api/v1/growth-partners/me/resubmit', '/api/v1/growth-partners/me/resubmit', GP],
   ['GET', '/api/v1/admin/growth-partners', '/api/v1/admin/growth-partners', ADMIN],
   ['GET', '/api/v1/admin/growth-partners/:id', `/api/v1/admin/growth-partners/${U}`, ADMIN],
+  ['DELETE', '/api/v1/admin/growth-partners/:id', `/api/v1/admin/growth-partners/${U}`, ADMIN],
+  ['DELETE', '/api/v1/admin/guests/:id', `/api/v1/admin/guests/${U}`, ADMIN],
+  ['GET', '/api/v1/admin/recycle-bin', '/api/v1/admin/recycle-bin', ADMIN],
+  ['POST', '/api/v1/admin/recycle-bin/:kind/:id/restore', `/api/v1/admin/recycle-bin/partner/${U}/restore`, ADMIN],
   ['GET', '/api/v1/admin/growth-partners/:id/kyc/:docId/url', `/api/v1/admin/growth-partners/${U}/kyc/${U}/url`, ADMIN],
   ['POST', '/api/v1/admin/growth-partners/:id/activate', `/api/v1/admin/growth-partners/${U}/activate`, ADMIN],
   ['POST', '/api/v1/admin/growth-partners/:id/reject', `/api/v1/admin/growth-partners/${U}/reject`, ADMIN],
@@ -333,11 +337,13 @@ const BASE: Array<[string, string, string, Role[]]> = [
  * Sub Admin (0046–0047): every Admin address EXCEPT staff management, settings/holidays/notification templates, and the
  * audit log / notification log / system health. An MD with Sub Admin access gets the MD addresses plus those.
  */
-const ADMIN_ONLY = /^\/api\/v1\/(admin\/(staff|settings|holidays|notifications|notification-templates|audit|system)|prm\/settings)(\/|$)/; // PRM settings: Admin only
+const ADMIN_ONLY = /^\/api\/v1\/(admin\/(staff|settings|holidays|notifications|notification-templates|audit|system|recycle-bin)|prm\/settings)(\/|$)/; // PRM settings: Admin only
 /** IRM actions Sub Admin does not get (0064): IRM settings and moving / defaulting an investor's payment date. */
+/** Deleting a Growth Partner or guest (0073): the Admin role only. */
+const DELETE_ONLY_ADMIN = new Set(['DELETE /api/v1/admin/growth-partners/:id', 'DELETE /api/v1/admin/guests/:id']);
 const IRM_NOT_SUB = new Set(['PUT /api/v1/irm/admin/settings', 'POST /api/v1/irm/admin/templates', 'PUT /api/v1/irm/admin/templates/:id', 'POST /api/v1/irm/admin/projects/:projectId/save-template', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/extend', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/default', 'POST /api/v1/irm/admin/projects/:projectId/stages/:stageNo/dates']);
 const MATRIX: Array<[string, string, string, Role[]]> = BASE.map(([m, p, u, allowed]) => {
-  const sub = allowed.includes('ADMIN') && !ADMIN_ONLY.test(p) && !IRM_NOT_SUB.has(`${m} ${p}`);
+  const sub = allowed.includes('ADMIN') && !ADMIN_ONLY.test(p) && !DELETE_ONLY_ADMIN.has(`${m} ${p}`) && !IRM_NOT_SUB.has(`${m} ${p}`);
   const roles = new Set<Role>(allowed.filter((r) => r !== 'SUB_ADMIN' && r !== 'MD_SUB'));
   if (sub) roles.add('SUB_ADMIN');
   if (sub || allowed.includes('MD')) roles.add('MD_SUB');
@@ -378,7 +384,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(290); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout + 34 IRM Phase 1 + 27 IRM Phase 2 + 23 IRM Phase 3 + 18 IRM Phase 4 + 13 IRM Phase 5 + 3 work linked to payments
+    expect(routes).toHaveLength(294); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout + 34 IRM Phase 1 + 27 IRM Phase 2 + 23 IRM Phase 3 + 18 IRM Phase 4 + 13 IRM Phase 5 + 3 work linked to payments + 4 recycle bin
   });
 
   const results: string[] = [];
