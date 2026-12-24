@@ -15,6 +15,8 @@ import { inr } from '../../../../lib/prm';
 import { PartnerDealFull, rupeesInWords } from '../../../../lib/prm-gpl';
 import { CO_KYC_FILE, CoInvestor, NOMINEE_KYC_FILE, errorText, fmtDay } from '../../../../lib/prm-closing';
 
+/** Payment stages every investment commits to (they start the project). */
+const ALWAYS = 2;
 const STEPS = ['Amount', 'Investors', 'Review'];
 
 /** A small picture of an uploaded photo, so the partner can see at a glance what they added. */
@@ -84,7 +86,7 @@ function GpiForm() {
       setD(r);
       if (reset) {
         setAmount(r.investment?.amount ? String(r.investment.amount) : '');
-        setTicked(r.investment?.stages.filter((s) => s.committed).map((s) => s.stageNo) ?? []);
+        setTicked(r.investment?.stages.filter((s) => s.committed || s.stageNo <= ALWAYS).map((s) => s.stageNo) ?? []);
         setPeople(r.investment?.coInvestors.length ? r.investment.coInvestors.map(toPerson) : [blank()]);
         setPeopleDirty(false);
       }
@@ -301,11 +303,11 @@ function GpiForm() {
             {amt > 0 && <span className="help">{inr(amt)} · {rupeesInWords(amt)}</span>}
           </label>
           <h2 className="section-title">Payment stages<span className="req" aria-hidden="true"> *</span></h2>
-          <p className="help">Tick the stages you commit to now (at least one; tick them all to pay 100%). Each stage has a due date and an end date set by SGK.</p>
+          <p className="help">Stages 1 and 2 are always included, because they start the project. Tick more if you want to commit to them now. The other stages are also due once SGK approves the investment, and investors are reminded before each one. Each stage has a due date and an end date set by SGK.</p>
           <ul className="prm-stage-ticks">
             {inv.stages.map((s) => (
               <li key={s.stageNo}>
-                <label className="check"><input type="checkbox" checked={ticked.includes(s.stageNo)} onChange={(e) => { setTicked(e.target.checked ? [...ticked, s.stageNo] : ticked.filter((n) => n !== s.stageNo)); setAErr((x) => ({ ...x, stages: undefined })); }} />
+                <label className="check"><input type="checkbox" checked={ticked.includes(s.stageNo)} disabled={s.stageNo <= ALWAYS} onChange={(e) => { setTicked(e.target.checked ? [...ticked, s.stageNo] : ticked.filter((n) => n !== s.stageNo)); setAErr((x) => ({ ...x, stages: undefined })); }} />
                   <span><b>Stage {s.stageNo} · {s.percent}%</b> {amt > 0 && <>· {inr((amt * s.percent) / 100)}</>}</span></label>
                 <span className="help">Due {fmtDay(s.dueDate)} · end date {fmtDay(s.endDate)}</span>
               </li>

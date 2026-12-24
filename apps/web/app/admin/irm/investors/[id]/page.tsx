@@ -32,7 +32,7 @@ const ACTION: Record<string, string> = {
   IRM_BANK_ADDED: 'Bank account added', IRM_BANK_CHANGED: 'Bank account changed', IRM_BANK_VERIFIED: 'Bank verified', IRM_BANK_REJECTED: 'Bank rejected',
   IRM_BANK_ACCOUNT_VIEWED: 'Full account number viewed', IRM_BANK_NEEDED: 'Reminder: add a bank account',
   IRM_PAYMENT_RECEIVED: 'Payment recorded', IRM_PAYMENT_REVERSED: 'Payment reversed',
-  IRM_STAGE_EXTENDED: 'Last date extended', IRM_STAGE_DEFAULTED: 'Phase marked defaulted',
+  IRM_STAGE_EXTENDED: 'Payment dates moved', IRM_STAGE_DEFAULTED: 'Phase marked defaulted',
   IRM_STAGE_REMINDER: 'Phase payment reminder sent', IRM_STAGE_REMINDER_GP: 'Phase reminder copy to Growth Partner', IRM_STAGE_OVERDUE_ADMIN: 'Overdue phase flagged to Admin',
   IRM_PAYOUT_RECORDED: 'Payout recorded', IRM_PAYOUT_REVERSED: 'Payout reversed', IRM_RETURN_HELD: 'Return put on hold', IRM_RETURN_RELEASED: 'Hold released',
   IRM_RETURN_REMINDER: 'Return reminder sent', IRM_RETURNS_OVERDUE_LIST: 'Overdue returns list to Accounts', IRM_ACCOUNTS_WEEKLY: 'Weekly returns list to Accounts',
@@ -173,7 +173,7 @@ function Investor360({ permissions }: { permissions: string[] }) {
                 {h.stages.map((s) => (
                   <tr key={s.stageNo}>
                     <td>Phase {s.stageNo} · {s.percent}%</td><td>{inr(s.part)}</td><td>{inr(s.received)}</td>
-                    <td>{day(s.dueDate, true)} / {day(s.endDate, true)}{s.extended ? ' (extended)' : ''}</td>
+                    <td>{day(s.dueDate, true)} / {day(s.endDate, true)}{s.extended || s.dueMoved ? ' (moved)' : ''}</td>
                     <td><span className={stageBadge(s.status)}>{s.statusLabel}</span></td>
                     <td>{s.payments.map((p) => <div key={p.id}><small>{inr(p.amount)} · {day(p.paidOn, true)}{p.reference ? ` · ${p.reference}` : ''}</small></div>)}</td>
                   </tr>

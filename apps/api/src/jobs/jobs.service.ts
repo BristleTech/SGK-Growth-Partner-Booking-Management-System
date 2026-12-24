@@ -5,7 +5,7 @@ import { CLOCK, Clock } from '../availability/clock';
 import { PG_POOL } from '../database/database.module';
 import { EXPIRES_AT_SLOT_START } from '../bookings/booking-rules';
 import { lockBookingRow, restoreOriginalIfReschedule } from '../workflow/workflow-common';
-import { LIVE_STAGE_PAYMENT } from '../irm/irm-book';
+import { LIVE_STAGE_PAYMENT, movedStageDates } from '../irm/irm-book';
 
 /**
  * Background jobs (TS §30, Schema V1.2 §26). Safe to run repeatedly: each run only touches rows that still
@@ -155,7 +155,11 @@ export class JobsService {
       [today],
     )).rows;
     let overdue = 0;
+    // Admin may have moved the dates for the investors who still owe (IRM): then it is not late yet.
+    const moved = await movedStageDates(this.pool, [...new Set(late.map((s) => s.deal_id))], today);
     for (const s of late) {
+      const end = moved.get(s.deal_id)?.get(s.stage_no)?.endDate ?? s.end_date;
+      if (end >= today) continue;
       await this.inTx(async (c) => {
         const upd = await c.query(
           'UPDATE prm.investment_stages SET overdue_notified_at = $3 WHERE deal_id = $1 AND stage_no = $2 AND overdue_notified_at IS NULL RETURNING deal_id',
@@ -164,8 +168,8 @@ export class JobsService {
         if (!upd.rowCount) return;
         await this.audit.record({
           category: 'BUSINESS', actorType: 'SYSTEM_JOB', action: 'PRM_STAGE_OVERDUE', entityType: 'prm_deal', entityId: s.deal_id,
-          after: { stageNo: s.stage_no, endDate: s.end_date, amount: Number(s.amount) },
-          metadata: { notice: `Stage ${s.stage_no} payment (₹${Number(s.amount).toLocaleString('en-IN')}) was due by ${s.end_date} and is not marked received.` },
+          after: { stageNo: s.stage_no, endDate: end, amount: Number(s.amount) },
+          metadata: { notice: `Stage ${s.stage_no} payment (₹${Number(s.amount).toLocaleString('en-IN')}) was due by ${end} and is not marked received.` },
         }, c);
         overdue++;
       });

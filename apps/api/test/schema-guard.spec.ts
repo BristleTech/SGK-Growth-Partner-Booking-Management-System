@@ -49,6 +49,7 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'identity.staff_users',
       'irm.approvals', // IRM Layer 3 investor portal (2026-12)
       'irm.contact_changes',
+      'irm.development_phases',
       'irm.files',
       'irm.holding_transfers',
       'irm.holdings',

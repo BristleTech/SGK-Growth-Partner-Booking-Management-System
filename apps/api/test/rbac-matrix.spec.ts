@@ -254,6 +254,9 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['GET', '/api/v1/irm/admin/projects/:projectId', `/api/v1/irm/admin/projects/${U}`, IRM_VIEW],
   ['PUT', '/api/v1/irm/admin/projects/:projectId/settings', `/api/v1/irm/admin/projects/${U}/settings`, ADMIN],
   ['POST', '/api/v1/irm/admin/projects/:projectId/save-template', `/api/v1/irm/admin/projects/${U}/save-template`, ADMIN],
+  ['GET', '/api/v1/irm/admin/projects/:projectId/payment-link', `/api/v1/irm/admin/projects/${U}/payment-link`, IRM_VIEW], // work linked to payments
+  ['PUT', '/api/v1/irm/admin/projects/:projectId/payment-link', `/api/v1/irm/admin/projects/${U}/payment-link`, ADMIN],
+  ['POST', '/api/v1/irm/admin/projects/:projectId/stages/:stageNo/dates', `/api/v1/irm/admin/projects/${U}/stages/3/dates`, ADMIN],
   ['POST', '/api/v1/irm/admin/projects/:projectId/phases', `/api/v1/irm/admin/projects/${U}/phases`, ADMIN],
   ['PATCH', '/api/v1/irm/admin/phases/:id', `/api/v1/irm/admin/phases/${U}`, ADMIN],
   ['DELETE', '/api/v1/irm/admin/phases/:id', `/api/v1/irm/admin/phases/${U}`, ADMIN],
@@ -332,7 +335,7 @@ const BASE: Array<[string, string, string, Role[]]> = [
  */
 const ADMIN_ONLY = /^\/api\/v1\/(admin\/(staff|settings|holidays|notifications|notification-templates|audit|system)|prm\/settings)(\/|$)/; // PRM settings: Admin only
 /** IRM actions Sub Admin does not get (0064): IRM settings and moving / defaulting an investor's payment date. */
-const IRM_NOT_SUB = new Set(['PUT /api/v1/irm/admin/settings', 'POST /api/v1/irm/admin/templates', 'PUT /api/v1/irm/admin/templates/:id', 'POST /api/v1/irm/admin/projects/:projectId/save-template', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/extend', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/default']);
+const IRM_NOT_SUB = new Set(['PUT /api/v1/irm/admin/settings', 'POST /api/v1/irm/admin/templates', 'PUT /api/v1/irm/admin/templates/:id', 'POST /api/v1/irm/admin/projects/:projectId/save-template', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/extend', 'POST /api/v1/irm/admin/holdings/:holdingId/stages/:stageNo/default', 'POST /api/v1/irm/admin/projects/:projectId/stages/:stageNo/dates']);
 const MATRIX: Array<[string, string, string, Role[]]> = BASE.map(([m, p, u, allowed]) => {
   const sub = allowed.includes('ADMIN') && !ADMIN_ONLY.test(p) && !IRM_NOT_SUB.has(`${m} ${p}`);
   const roles = new Set<Role>(allowed.filter((r) => r !== 'SUB_ADMIN' && r !== 'MD_SUB'));
@@ -375,7 +378,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(287); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout + 34 IRM Phase 1 + 27 IRM Phase 2 + 23 IRM Phase 3 + 18 IRM Phase 4 + 13 IRM Phase 5
+    expect(routes).toHaveLength(290); // 99 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout + 34 IRM Phase 1 + 27 IRM Phase 2 + 23 IRM Phase 3 + 18 IRM Phase 4 + 13 IRM Phase 5 + 3 work linked to payments
   });
 
   const results: string[] = [];

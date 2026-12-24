@@ -11,7 +11,7 @@ import { exportDocument, exportedAt } from '../../../../lib/report-export';
 
 interface Row {
   holdingId: string; investorId: string; investorName: string; dealId: string; dealCode: string | null; projectId: string; projectName: string; gpName: string;
-  stageNo: number; part: number; received: number; balance: number; dueDate: string; endDate: string; extended: boolean;
+  stageNo: number; part: number; received: number; balance: number; dueDate: string; endDate: string; extended: boolean; dueMoved: boolean;
   status: StageStatus; statusLabel: string; daysOverdue: number; lastRemindedOn: string | null;
   payments: Array<{ id: string; amount: number; paidOn: string; mode: string; reference: string | null }>;
 }
@@ -34,6 +34,7 @@ function RowDialog({ d, onClose, onDone }: { d: NonNullable<Dialog>; onClose: ()
   const [reference, setReference] = useState('');
   const [receipt, setReceipt] = useState<File | null>(null);
   const [eventId, setEventId] = useState(r.payments[r.payments.length - 1]?.id ?? '');
+  const [newDueDate, setNewDueDate] = useState(r.dueDate);
   const [newEndDate, setNewEndDate] = useState(r.endDate);
   const [reason, setReason] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -80,10 +81,12 @@ function RowDialog({ d, onClose, onDone }: { d: NonNullable<Dialog>; onClose: ()
   }
   if (d.kind === 'EXTEND') {
     return (
-      <FormModal title="Extend the last date" line={line} error={error} busy={busy} submitLabel="Save new date" onCancel={onClose}
-        onSubmit={() => run(() => api(`/irm/admin/holdings/${r.holdingId}/stages/${r.stageNo}/extend`, { method: 'POST', body: { newEndDate, reason } }))}>
-        <Field id="newEndDate" label="New last date" error={fields.newEndDate}><input id="newEndDate" type="date" className="input" min={r.dueDate} value={newEndDate} onChange={(e) => setNewEndDate(e.target.value)} /></Field>
+      <FormModal title="Move the payment dates" line={line} error={error} busy={busy} submitLabel="Save new dates" onCancel={onClose}
+        onSubmit={() => run(() => api(`/irm/admin/holdings/${r.holdingId}/stages/${r.stageNo}/extend`, { method: 'POST', body: { newDueDate, newEndDate, reason } }))}>
+        <Field id="newDueDate" label="New due date" error={fields.newDueDate}><input id="newDueDate" type="date" className="input" value={newDueDate} onChange={(e) => setNewDueDate(e.target.value)} /></Field>
+        <Field id="newEndDate" label="New last date" error={fields.newEndDate}><input id="newEndDate" type="date" className="input" min={newDueDate} value={newEndDate} onChange={(e) => setNewEndDate(e.target.value)} /></Field>
         <Field id="reason" label="Why?" error={fields.reason}><textarea id="reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <p className="caption">The investor and the Growth Partner are told the new dates, not the reason. To move a phase for the whole project, open the project on the Projects board.</p>
       </FormModal>
     );
   }
@@ -182,8 +185,8 @@ function Collections({ permissions, name }: { permissions: string[]; name: strin
           </div>
           {atRisk.map((r) => (
             <div key={`${r.holdingId}-${r.stageNo}`} className="banner banner-warn irm-risk">
-              <span><b>At risk:</b> {r.investorName}, {r.projectName} phase {r.stageNo}, {r.daysOverdue} days overdue ({inr(r.balance)}). Decide: extend the last date, or mark Defaulted and agree next steps.</span>
-              {canDates && <span className="irm-actions"><button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'EXTEND', row: r })}>Extend date</button><button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'DEFAULT', row: r })}>Mark Defaulted</button></span>}
+              <span><b>At risk:</b> {r.investorName}, {r.projectName} phase {r.stageNo}, {r.daysOverdue} days overdue ({inr(r.balance)}). Decide: move the dates, or mark Defaulted and agree next steps.</span>
+              {canDates && <span className="irm-actions"><button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'EXTEND', row: r })}>Move dates</button><button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'DEFAULT', row: r })}>Mark Defaulted</button></span>}
             </div>
           ))}
           <section className="panel">
@@ -204,14 +207,14 @@ function Collections({ permissions, name }: { permissions: string[]; name: strin
                       <td>{r.projectName} · Phase {r.stageNo}<br /><small className="caption">{r.dealCode}</small></td>
                       <td>{inr(r.part)}</td>
                       <td>{inr(r.received)}</td>
-                      <td>{day(r.endDate, true)}{r.extended ? <><br /><small className="caption">extended</small></> : null}</td>
+                      <td>{day(r.endDate, true)}{r.extended ? <><br /><small className="caption">moved</small></> : null}</td>
                       <td><span className={stageBadge(r.status)}>{r.statusLabel}{r.status === 'OVERDUE' ? ` ${r.daysOverdue} days` : ''}</span>{r.status === 'OVERDUE' && r.received > 0 && <> <span className={stageBadge('PART_PAID')}>Part paid</span></>}{r.lastRemindedOn && <><br /><small className="caption">reminded {day(r.lastRemindedOn, true)}</small></>}</td>
                       <td>{r.gpName}</td>
                       <td className="irm-actions">
                         {canPay && r.status !== 'PAID' && <button className="btn btn-primary btn-sm" onClick={() => setDialog({ kind: 'PAY', row: r })}>Record payment</button>}
                         {canPay && ['DUE', 'PART_PAID', 'OVERDUE'].includes(r.status) && <button className="btn btn-outline btn-sm" disabled={r.lastRemindedOn === d?.today} title={r.lastRemindedOn === d?.today ? 'Already reminded today' : undefined} onClick={() => remind(r)}>Remind now</button>}
                         {canPay && r.payments.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setDialog({ kind: 'REVERSE', row: r })}>Reverse</button>}
-                        {canDates && ['DUE', 'PART_PAID', 'OVERDUE'].includes(r.status) && <button className="btn btn-ghost btn-sm" onClick={() => setDialog({ kind: 'EXTEND', row: r })}>Extend</button>}
+                        {canDates && r.status !== 'PAID' && <button className="btn btn-ghost btn-sm" onClick={() => setDialog({ kind: 'EXTEND', row: r })}>Move dates</button>}
                       </td>
                     </tr>
                   ))}

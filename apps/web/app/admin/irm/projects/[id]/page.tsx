@@ -5,8 +5,9 @@ import { useParams } from 'next/navigation';
 import { AdminShell } from '../../../../../components/AdminShell';
 import { Field, FormModal, IrmTabs, IrmViewOnly, errFields, errText } from '../../../../../components/IrmStaff';
 import { MaterialForm, QualityForm, RemoveMaterialDialog, StaffMaterialsList } from '../../../../../components/IrmMaterials';
+import { PaymentLinkPanel } from '../../../../../components/IrmPaymentLink';
 import { api } from '../../../../../lib/api';
-import { StaffMaterial, StaffMaterials, StaffMilestone, StaffProject, approvalBadge, day, milestoneBadge } from '../../../../../lib/irm';
+import { PaymentLink, StaffMaterial, StaffMaterials, StaffMilestone, StaffProject, approvalBadge, day, milestoneBadge } from '../../../../../lib/irm';
 import { BackLink } from '../../../../../components/BackLink';
 
 type Phase = StaffProject['pipeline']['phases'][number];
@@ -222,9 +223,11 @@ function ProjectSetup({ permissions }: { permissions: string[] }) {
   const canSetUp = permissions.includes('irm.project.setup');
   const canPost = permissions.includes('irm.update.post');
   const canTemplate = permissions.includes('irm.settings');
+  const [link, setLink] = useState<PaymentLink | null>(null);
   const [mats, setMats] = useState<StaffMaterials | null>(null);
   const load = useCallback(() => {
     api<StaffProject>(`/irm/admin/projects/${id}`).then(setV).catch((e) => setErr(errText(e)));
+    api<PaymentLink>(`/irm/admin/projects/${id}/payment-link`).then(setLink).catch(() => setLink(null));
     api<StaffMaterials>(`/irm/admin/projects/${id}/materials`).then(setMats).catch(() => setMats(null));
   }, [id]);
   useEffect(load, [load]);
@@ -269,6 +272,7 @@ function ProjectSetup({ permissions }: { permissions: string[] }) {
           <button className="btn btn-outline btn-sm" onClick={() => setDialog({ kind: 'DECIDE', m })}>Decide</button>
         </div>
       ))}
+      {link && <PaymentLinkPanel projectId={v.project.id} link={link} canSetUp={canSetUp} canDates={permissions.includes('irm.dates.change')} onSaved={(m) => { setMsg(m); load(); }} />}
       <section className="panel">
         <div className="irm-risk">
           <h2 className="section-title">Phases and milestones</h2>

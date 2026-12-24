@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ApprovalDialog } from '../../../../../components/IrmApprovalDialog';
 import { Field, FormModal, errFields, errText } from '../../../../../components/IrmStaff';
+import { DevelopmentTargets } from '../../../../../components/IrmPaymentLink';
 import { PageLoading } from '../../../../../components/PageLoading';
 import { PmShell } from '../../../../../components/PmShell';
 import { api } from '../../../../../lib/api';
@@ -72,6 +73,7 @@ function Site() {
         <Link href={`/staff/irm/projects/${id}/materials`} role="tab" aria-selected={false}>Materials</Link>
         <button type="button" role="tab" aria-selected={tab === 'approvals'} className={tab === 'approvals' ? 'on' : ''} onClick={() => setTab('approvals')}>Approvals</button>
       </div>
+      {tab === 'milestones' && pl.development && <DevelopmentTargets development={pl.development} />}
       {tab === 'milestones' && pl.phases.map((ph, i) => (
         <details key={ph.id} className="inv-card" open={i === cur}>
           <summary className="inv-row"><b>{i + 1}. {ph.name}</b><small className="caption">{ph.done}/{ph.total}</small></summary>
