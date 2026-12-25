@@ -18,11 +18,11 @@ const EXPECTED: Record<string, string[]> = {
     'prm.appointment.book', 'prm.close', 'prm.commission.payout', 'prm.coordinate', 'prm.final_approve', 'prm.kyc.verify', 'prm.legal.checklist',
     'prm.projects.publish', 'prm.record.payments', 'prm.record.registration', 'prm.reports', 'prm.review.internal', 'prm.schedule.manage',
     'prm.settings', 'prm.view',
-    'reports.view', 'settings.manage', 'staff.manage', // + booking.no_show, meeting.complete: R2 (Phase 10)
+    'records.delete', 'reports.view', 'settings.manage', 'staff.manage', // + booking.no_show, meeting.complete: R2 (Phase 10)
   ],
   // Project Manager (0066–0067): sees IRM and posts site updates only.
   PROJECT_MANAGER: ['irm.update.post', 'irm.view'],
-  // Sub Admin (0046–0047): Admin minus staff.manage, settings.manage and audit.view.
+  // Sub Admin (0046–0047): Admin minus staff.manage, settings.manage, audit.view and records.delete (0073).
   SUB_ADMIN: [
     'booking.cancel', 'booking.confirm', 'booking.create', 'booking.modify', 'booking.no_show', 'booking.reject', 'booking.route',
     'booking.view.all', 'cabin.block', 'checkin.create', 'guest.view.all',

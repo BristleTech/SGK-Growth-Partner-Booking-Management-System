@@ -7,6 +7,7 @@ export const JOB_INTERVALS: Record<string, { label: string; everyMs: number }> =
   'alternative-slot-hold-expiry': { label: 'Suggested-slot expiry', everyMs: 60_000 },
   'notification-dispatch': { label: 'Notification dispatch / retry', everyMs: 15_000 },
   'stale-resource-reconciliation': { label: 'Stale-resource reconciliation (detect-only)', everyMs: 3_600_000 },
+  'recycle-bin-purge': { label: 'Recycle bin: erase after 7 days', everyMs: 3_600_000 },
 };
 
 /**

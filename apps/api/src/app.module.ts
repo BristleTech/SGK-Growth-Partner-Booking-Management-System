@@ -19,10 +19,11 @@ import { PartnersModule } from './partners/partners.module';
 import { StaffModule } from './staff/staff.module';
 import { SecurityModule } from './security/rate-limit';
 import { PrmModule } from './prm/prm.module';
+import { RecycleBinModule } from './recycle-bin/recycle-bin.module';
 import { IrmModule } from './irm/irm.module';
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, PlatformModule, SecurityModule, FilesModule, MasterDataModule, AuthModule, StaffModule, PartnersModule, AvailabilityModule, BookingsModule, WorkflowModule, OperationsModule, QrModule, NotificationsModule, ReceptionModule, ReportingModule, PrmModule, IrmModule],
+  imports: [ConfigModule, DatabaseModule, PlatformModule, SecurityModule, FilesModule, MasterDataModule, AuthModule, StaffModule, PartnersModule, AvailabilityModule, BookingsModule, WorkflowModule, OperationsModule, QrModule, NotificationsModule, ReceptionModule, ReportingModule, PrmModule, IrmModule, RecycleBinModule],
   controllers: [HealthController],
   providers: [HealthService],
 })

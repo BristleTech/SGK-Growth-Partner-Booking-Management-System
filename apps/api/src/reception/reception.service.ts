@@ -5,6 +5,7 @@ import { RequestMeta, StaffContext } from '../auth/auth-context';
 import { istInstant, istToday, isValidDate } from '../availability/business-time';
 import { CLOCK, Clock } from '../availability/clock';
 import { UUID_RE } from '../common/crypto';
+import { shownMobile } from '../common/mobile';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
@@ -16,7 +17,7 @@ export const RECEPTION_STATUSES = ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NO_S
 const LEADER_TITLE: Record<string, string> = { MD: 'Managing Director', CEO: 'Chief Executive Officer', BDM: 'Business Development Manager', NONE: 'No specific person' };
 
 /** "+91 98765 ••345" — Reception lists never show a full mobile (R8). */
-export const maskMobile = (m: string | null) => (m ? `${m.slice(0, 3)} ${m.slice(3, 8)} ••${m.slice(-3)}` : null);
+export const maskMobile = (m: string | null) => (m?.startsWith('+') ? `${m.slice(0, 3)} ${m.slice(3, 8)} ••${m.slice(-3)}` : null);
 
 /** Masks a submitted search for the security audit record (R20): references / GP IDs kept, digits to the last 3, words to initial + length. */
 export function maskQuery(q: string): string {
@@ -171,7 +172,7 @@ export class ReceptionService {
       cabin: { code: b.cabin_code, name: b.cabin_name, capacityTotal: b.capacity_total }, slot: { code: b.slot_code, start: b.start, end: b.end },
       decisionMaker: LEADER_TITLE[b.dm] ?? b.dm, purpose: extra.purpose_other_text ? `Other · ${extra.purpose_other_text}` : extra.purpose,
       guestCount: b.guest_count,
-      guests: guests.map((x) => ({ name: x.name, mobile: opts.fullGuestMobiles ? x.mobile : maskMobile(x.mobile) })),
+      guests: guests.map((x) => ({ name: x.name, mobile: opts.fullGuestMobiles ? shownMobile(x.mobile) : maskMobile(x.mobile) })),
       toPrepare: prepare, specialInstructions: extra.special_instructions,
       checkIn: ci ? { at: ci.checked_in_at.toISOString(), by: ci.by_name, byRole: ci.by_role, guestsPresent: ci.guests_present, method: ci.verification_method } : null,
       graceMinutes: grace, noShowFrom: new Date(istInstant(b.date, b.start).getTime() + grace * 60_000).toISOString(),
