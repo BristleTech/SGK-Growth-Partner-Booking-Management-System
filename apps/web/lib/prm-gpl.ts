@@ -90,7 +90,7 @@ export const EVENT_LABEL: Record<string, string> = {
   GO_AHEAD_SENT: 'Final approval: go-ahead sent', PARTNER_CONFIRMED: 'Partner confirmed the go-ahead', GO_AHEAD_WITHDRAWN: 'Go-ahead withdrawn',
   APPOINTMENT_BOOKED: 'Office visit booked', APPOINTMENT_CANCELLED: 'Office visit cancelled', ADVANCE_RECORDED: 'Advance recorded',
   STAGE_PAYMENT_RECORDED: 'Payment stage received', REGISTRATION_RECORDED: 'Registration recorded', AGREEMENT_RECORDED: 'Agreement recorded',
-  CLOSED: 'Deal closed; commission due', COMMISSION_PAID: 'Commission paid', RETURN_PAID: 'Return paid', RETURN_FAILED: 'Return payment failed', RETURN_HOLD: 'Return payment on hold', STAGE_PAYMENT_FAILED: 'Payment failed', STAGE_PAYMENT_HOLD: 'Payment on hold', STEP_FAILED: 'Step failed', STEP_HOLD: 'Step on hold', STEP_RESUMED: 'Step resumed', SCHEDULE_CHANGED: 'Payment dates / returns updated',
+  CLOSED: 'Deal closed', COMMISSION_PAID: 'Commission paid (all of it)', COMMISSION_PART_PAID: 'Commission paid for a phase', RETURN_PAID: 'Return paid', RETURN_FAILED: 'Return payment failed', RETURN_HOLD: 'Return payment on hold', STAGE_PAYMENT_FAILED: 'Payment failed', STAGE_PAYMENT_HOLD: 'Payment on hold', STEP_FAILED: 'Step failed', STEP_HOLD: 'Step on hold', STEP_RESUMED: 'Step resumed', SCHEDULE_CHANGED: 'Payment dates / returns updated',
   ACCEPTED_PRICE_SET: 'Accepted price entered by SGK', PRICE_ACCEPTED: 'Landowner accepted the price', SENT_TO_TEAM: 'Sent to a team (staff only)', STAFF_NOTE: 'Staff note (staff only)',
 };
 

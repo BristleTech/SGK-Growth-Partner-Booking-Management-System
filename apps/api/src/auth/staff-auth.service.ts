@@ -148,9 +148,14 @@ export class StaffAuthService {
     return this.startSession(staff, meta, false);
   }
 
-  /** A Sub Admin (role SUB_ADMIN, or an MD / CEO / BDM with Sub Admin access) whose authenticator is already set up. */
+  /** Mobile sign-in is for Sub Admins (or MD / CEO / BDM with Sub Admin access) and Project Managers (IRM Phase 3). */
+  private static mobileRole(staff: { role: string; sub_admin_access: boolean }): boolean {
+    return staff.role === 'SUB_ADMIN' || staff.role === 'PROJECT_MANAGER' || staff.sub_admin_access;
+  }
+
+  /** A Sub Admin or Project Manager whose authenticator is already set up. */
   private static mobileOnlyAllowed(staff: { role: string; sub_admin_access: boolean; totp_confirmed_at: Date | null; is_active: boolean }): boolean {
-    return staff.is_active && (staff.role === 'SUB_ADMIN' || staff.sub_admin_access) && !!staff.totp_confirmed_at;
+    return staff.is_active && StaffAuthService.mobileRole(staff) && !!staff.totp_confirmed_at;
   }
 
   /**
@@ -165,7 +170,7 @@ export class StaffAuthService {
     if (!staff || !StaffAuthService.mobileOnlyAllowed(staff)) {
       await this.audit.record({
         ...this.sec(meta), actorType: 'PUBLIC', action: 'LOGIN_FAILED', entityType: 'staff_user', entityId: staff?.id ?? null,
-        metadata: { channel: 'STAFF', method: 'MOBILE_AUTHENTICATOR', reason: !staff ? 'UNKNOWN_ACCOUNT' : !staff.is_active ? 'INACTIVE_ACCOUNT' : !staff.totp_confirmed_at && (staff.role === 'SUB_ADMIN' || staff.sub_admin_access) ? 'AUTHENTICATOR_NOT_SET_UP' : 'NOT_SUB_ADMIN' },
+        metadata: { channel: 'STAFF', method: 'MOBILE_AUTHENTICATOR', reason: !staff ? 'UNKNOWN_ACCOUNT' : !staff.is_active ? 'INACTIVE_ACCOUNT' : !staff.totp_confirmed_at && StaffAuthService.mobileRole(staff) ? 'AUTHENTICATOR_NOT_SET_UP' : 'NOT_SUB_ADMIN' },
       });
       return { kind: 'second_factor', token: signToken({ typ: 'second_factor', mfaOnly: true, exp }, this.config.sessionSigningKey), enrolmentRequired: false };
     }

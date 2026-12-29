@@ -53,6 +53,9 @@ describe('Pre-launch — request limits (Redis-backed, spoof-resistant)', () => 
     expect(RATE_LIMIT_RULES).toEqual({
       'gp-otp-request': [{ dimension: 'ip', limit: 20, windowSeconds: 900 }, { dimension: 'mobile', limit: 8, windowSeconds: 3600 }],
       'gp-otp-verify': [{ dimension: 'ip', limit: 30, windowSeconds: 900 }],
+      // IRM investor sign-in: same limits as the partner code
+      'investor-otp-request': [{ dimension: 'ip', limit: 20, windowSeconds: 900 }, { dimension: 'mobile', limit: 8, windowSeconds: 3600 }],
+      'investor-otp-verify': [{ dimension: 'ip', limit: 30, windowSeconds: 900 }],
       'registration-otp': [{ dimension: 'ip', limit: 10, windowSeconds: 900 }, { dimension: 'mobile', limit: 5, windowSeconds: 3600 }, { dimension: 'email', limit: 5, windowSeconds: 3600 }],
       'registration-submit': [{ dimension: 'ip', limit: 10, windowSeconds: 3600 }],
       'staff-login': [{ dimension: 'ip', limit: 20, windowSeconds: 900 }, { dimension: 'email', limit: 10, windowSeconds: 900 }],

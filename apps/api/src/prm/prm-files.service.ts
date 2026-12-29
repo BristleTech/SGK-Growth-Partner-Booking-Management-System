@@ -124,6 +124,7 @@ export class PrmFilesService {
 
   /** A 5-minute view-only link. Opening any KYC file is audited; opening a full Aadhaar is always logged by name. */
   async link(fileId: string, auth: AuthContext, meta: RequestMeta): Promise<{ url: string; expiresAt: string; mimeType: string }> {
+    if (auth.actorType === 'INVESTOR') throw new ApiError('NOT_FOUND'); // investors open their files through /investor routes
     if (!UUID_RE.test(fileId)) throw new ApiError('NOT_FOUND');
     const { rows } = await this.pool.query(
       `SELECT f.id, f.kind, f.storage_key, f.mime_type, f.growth_partner_id, f.deal_id, d.growth_partner_id AS deal_partner, d.status AS deal_status, d.deal_code,

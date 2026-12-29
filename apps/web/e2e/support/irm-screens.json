@@ -1,0 +1,2428 @@
+{
+ "investor": {
+  "/auth/me": {
+   "actorType": "INVESTOR",
+   "id": "00000000-0000-4000-8000-000000000001",
+   "fullName": "Asha Venkataramanan Krishnamurthy",
+   "mobile": "+919000000099",
+   "email": "person@example.com",
+   "status": "ACTIVE"
+  },
+  "/notifications/unread-count": {
+   "unread": 9
+  },
+  "/investor/home": {
+   "name": "Asha Venkataramanan Krishnamurthy",
+   "today": "2026-12-24",
+   "totals": {
+    "invested": 11400000,
+    "paid": 2850000,
+    "balance": 8550000,
+    "returnsReceived": 0,
+    "stillToCome": 12768000,
+    "expectedReturns": 1368000,
+    "principalToCome": 11400000
+   },
+   "projects": 3,
+   "attention": [
+    {
+     "kind": "RETURN_OVERDUE",
+     "dealId": "00000000-0000-4000-8000-000000000002",
+     "pill": "13 days",
+     "text": "SGK Devanahalli Heights: return of ₹1,80,000 is 13 days overdue. SGK Accounts will contact you."
+    },
+    {
+     "kind": "STAGE_DUE",
+     "dealId": "00000000-0000-4000-8000-000000000003",
+     "pill": "Due",
+     "text": "SGK Nandi Villas: phase 2 payment is due by 2 Jan 2027."
+    }
+   ],
+   "nextPayment": {
+    "projectName": "SGK Nandi Villas",
+    "dealId": "00000000-0000-4000-8000-000000000003",
+    "stageNo": 2,
+    "amount": 1875000,
+    "dueDate": "2026-12-21",
+    "endDate": "2027-01-02",
+    "status": "DUE",
+    "statusLabel": "Due"
+   },
+   "nextReturn": {
+    "projectName": "SGK Devanahalli Heights",
+    "dealId": "00000000-0000-4000-8000-000000000002",
+    "rowType": "RETURN",
+    "rowLabel": "Return",
+    "yearNo": 1,
+    "amount": 180000,
+    "dueDate": "2026-12-04",
+    "status": "OVERDUE",
+    "statusLabel": "Overdue"
+   },
+   "unread": 9,
+   "bank": {
+    "status": "VERIFIED",
+    "accountMasked": "XXXX4821"
+   },
+   "desk": {
+    "phone": null,
+    "hours": "Mon–Sat, 10 AM – 6 PM"
+   }
+  },
+  "/investor/projects": {
+   "items": [
+    {
+     "dealId": "00000000-0000-4000-8000-000000000002",
+     "dealCode": "GPI-0002",
+     "projectId": "00000000-0000-4000-8000-000000000004",
+     "projectName": "SGK Devanahalli Heights",
+     "location": "Devanahalli",
+     "sharePercent": 60,
+     "status": "ACTIVE",
+     "totals": {
+      "committed": 1500000,
+      "paid": 375000,
+      "balance": 1125000,
+      "returnsSettled": 0,
+      "stillToCome": 1680000,
+      "returnsToCome": 180000,
+      "principalToCome": 1500000
+     },
+     "pipeline": {
+      "kindLabel": "Plotted",
+      "progress": 0,
+      "phaseIndex": 1,
+      "phases": 7,
+      "phaseName": "Land and title",
+      "milestoneName": "Land registration",
+      "milestones": 22,
+      "done": 0,
+      "delayed": 0,
+      "lastUpdateAt": null
+     },
+     "photoId": null,
+     "nextPayment": {
+      "stageNo": 2,
+      "amount": 375000,
+      "dueDate": "2027-01-23",
+      "endDate": "2027-02-07",
+      "status": "UPCOMING",
+      "statusLabel": "Upcoming"
+     },
+     "nextReturn": {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "rowType": "RETURN",
+      "rowLabel": "Return",
+      "yearNo": 1,
+      "amount": 180000,
+      "dueDate": "2026-12-04",
+      "status": "OVERDUE",
+      "statusLabel": "Overdue"
+     }
+    },
+    {
+     "dealId": "00000000-0000-4000-8000-000000000006",
+     "dealCode": "GPI-0001",
+     "projectId": "00000000-0000-4000-8000-000000000007",
+     "projectName": "SGK Mirzampet Green Valley Plotted Development",
+     "location": "Mirzampet, Yadadri Bhuvanagiri",
+     "sharePercent": 60,
+     "status": "ACTIVE",
+     "totals": {
+      "committed": 2400000,
+      "paid": 600000,
+      "balance": 1800000,
+      "returnsSettled": 0,
+      "stillToCome": 2688000,
+      "returnsToCome": 288000,
+      "principalToCome": 2400000
+     },
+     "pipeline": {
+      "kindLabel": "Plotted",
+      "progress": 37,
+      "phaseIndex": 4,
+      "phases": 7,
+      "phaseName": "Site preparation",
+      "milestoneName": "Survey and boundary demarcation",
+      "milestones": 22,
+      "done": 7,
+      "delayed": 0,
+      "lastUpdateAt": "2026-12-24T10:42:45.235Z"
+     },
+     "photoId": "00000000-0000-4000-8000-000000000008",
+     "nextPayment": {
+      "stageNo": 2,
+      "amount": 600000,
+      "dueDate": "2027-01-23",
+      "endDate": "2027-02-07",
+      "status": "UPCOMING",
+      "statusLabel": "Upcoming"
+     },
+     "nextReturn": {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "rowType": "RETURN",
+      "rowLabel": "Return",
+      "yearNo": 1,
+      "amount": 288000,
+      "dueDate": "2027-01-13",
+      "status": "DUE_SOON",
+      "statusLabel": "Due soon"
+     }
+    },
+    {
+     "dealId": "00000000-0000-4000-8000-000000000003",
+     "dealCode": "GPI-0003",
+     "projectId": "00000000-0000-4000-8000-000000000010",
+     "projectName": "SGK Nandi Villas",
+     "location": "Nandi Hills",
+     "sharePercent": 60,
+     "status": "ACTIVE",
+     "totals": {
+      "committed": 7500000,
+      "paid": 1875000,
+      "balance": 5625000,
+      "returnsSettled": 0,
+      "stillToCome": 8400000,
+      "returnsToCome": 900000,
+      "principalToCome": 7500000
+     },
+     "pipeline": {
+      "kindLabel": "Plotted",
+      "progress": 0,
+      "phaseIndex": 1,
+      "phases": 7,
+      "phaseName": "Land and title",
+      "milestoneName": "Land registration",
+      "milestones": 22,
+      "done": 0,
+      "delayed": 0,
+      "lastUpdateAt": null
+     },
+     "photoId": null,
+     "nextPayment": {
+      "stageNo": 2,
+      "amount": 1875000,
+      "dueDate": "2026-12-21",
+      "endDate": "2027-01-02",
+      "status": "DUE",
+      "statusLabel": "Due"
+     },
+     "nextReturn": {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "rowType": "RETURN",
+      "rowLabel": "Return",
+      "yearNo": 1,
+      "amount": 900000,
+      "dueDate": "2027-01-13",
+      "status": "DUE_SOON",
+      "statusLabel": "Due soon"
+     }
+    }
+   ]
+  },
+  "/investor/media/00000000-0000-4000-8000-000000000008/url": {
+   "url": "/api/v1/files/photo",
+   "expiresAt": "2026-12-24T10:56:21.000Z",
+   "mimeType": "image/jpeg"
+  },
+  "/investor/money": {
+   "items": [
+    {
+     "type": "PAID_IN",
+     "id": "00000000-0000-4000-8000-000000000012",
+     "projectName": "SGK Devanahalli Heights",
+     "dealId": "00000000-0000-4000-8000-000000000002",
+     "label": "Phase 1 payment",
+     "amount": 375000,
+     "on": "2026-12-24",
+     "reference": null,
+     "hasReceipt": true
+    },
+    {
+     "type": "PAID_IN",
+     "id": "00000000-0000-4000-8000-000000000013",
+     "projectName": "SGK Mirzampet Green Valley Plotted Development",
+     "dealId": "00000000-0000-4000-8000-000000000006",
+     "label": "Phase 1 payment",
+     "amount": 600000,
+     "on": "2026-12-24",
+     "reference": null,
+     "hasReceipt": true
+    },
+    {
+     "type": "PAID_IN",
+     "id": "00000000-0000-4000-8000-000000000014",
+     "projectName": "SGK Nandi Villas",
+     "dealId": "00000000-0000-4000-8000-000000000003",
+     "label": "Phase 1 payment",
+     "amount": 1875000,
+     "on": "2026-12-24",
+     "reference": null,
+     "hasReceipt": true
+    }
+   ],
+   "totals": {
+    "paidIn": 2850000,
+    "paidOut": 0
+   }
+  },
+  "/investor/profile": {
+   "fullName": "Asha Venkataramanan Krishnamurthy",
+   "mobile": "+919000000099",
+   "email": "person@example.com",
+   "panMasked": "ABXXXXX61Z",
+   "whatsappOptIn": false,
+   "memberSince": "2026-12-24T10:42:44.258Z",
+   "bank": {
+    "holderName": "Asha Krishnamurthy",
+    "accountMasked": "XXXX4821",
+    "accountLast4": "4821",
+    "ifsc": "HDFC0001234",
+    "bankName": "HDFC Bank",
+    "status": "VERIFIED",
+    "rejectReason": null,
+    "submittedAt": "2026-12-24T10:42:46.093Z",
+    "verifiedAt": "2026-12-24T10:42:46.093Z",
+    "proofFileId": "00000000-0000-4000-8000-000000000015"
+   },
+   "nominees": [],
+   "desk": {
+    "phone": null,
+    "hours": "Mon–Sat, 10 AM – 6 PM"
+   },
+   "bankHoldDays": 7
+  },
+  "/notifications?page=1&pageSize=20": {
+   "items": [
+    {
+     "id": "00000000-0000-4000-8000-000000000016",
+     "event": "IRM_UPDATE",
+     "title": "SGK replied: When will the water lines finish?",
+     "body": "Pipes arrive on 28 December. We expect to finish by the end of January.",
+     "at": "2026-12-24T10:42:46.115Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000017",
+     "event": "IRM_UPDATE",
+     "title": "New site update · SGK Mirzampet Green Valley Plotted Development",
+     "body": "Survey and boundary demarcation: Site clearing finished for blocks A and B. 2 photos, 1 video.",
+     "at": "2026-12-24T10:42:45.237Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000018",
+     "event": "IRM_UPDATE",
+     "title": "New site update · SGK Mirzampet Green Valley Plotted Development",
+     "body": "Bhoomi pooja is done: Bhoomi pooja completed at the main gate with all partners present; survey stones fixed on the northern boundary. 3 photos, 1 video.",
+     "at": "2026-12-24T10:42:44.984Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000019",
+     "event": "IRM_UPDATE",
+     "title": "Payment received",
+     "body": "SGK received your payment of ₹18,75,000 for phase 1 on 24 Dec 2026.",
+     "at": "2026-12-24T10:42:44.418Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000020",
+     "event": "IRM_UPDATE",
+     "title": "New investment added",
+     "body": "Investment GPI-0003 has been added to your account. Your part: ₹75,00,000.",
+     "at": "2026-12-24T10:42:44.415Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000021",
+     "event": "IRM_UPDATE",
+     "title": "Payment received",
+     "body": "SGK received your payment of ₹3,75,000 for phase 1 on 24 Dec 2026.",
+     "at": "2026-12-24T10:42:44.364Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000022",
+     "event": "IRM_UPDATE",
+     "title": "New investment added",
+     "body": "Investment GPI-0002 has been added to your account. Your part: ₹15,00,000.",
+     "at": "2026-12-24T10:42:44.360Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000023",
+     "event": "IRM_UPDATE",
+     "title": "Payment received",
+     "body": "SGK received your payment of ₹6,00,000 for phase 1 on 24 Dec 2026.",
+     "at": "2026-12-24T10:42:44.300Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000024",
+     "event": "IRM_WELCOME",
+     "title": "Welcome to SGK Investor",
+     "body": "Your SGK investor account is ready. You can see your investments, payments and returns.",
+     "at": "2026-12-24T10:42:44.294Z",
+     "read": false,
+     "referenceId": null
+    }
+   ],
+   "page": 1,
+   "pageSize": 20,
+   "total": 9,
+   "unreadCount": 9
+  },
+  "/investor/requests": {
+   "items": [
+    {
+     "id": "00000000-0000-4000-8000-000000000025",
+     "kind": "QUESTION",
+     "kindLabel": "Question",
+     "status": "ANSWERED",
+     "statusLabel": "Answered",
+     "subject": "When will the water lines finish?",
+     "body": "Asking about the water lines in block B.",
+     "outcome": null,
+     "dealId": "00000000-0000-4000-8000-000000000006",
+     "projectName": "SGK Mirzampet Green Valley Plotted Development",
+     "dealCode": "GPI-0001",
+     "createdAt": "2026-12-24T10:42:46.107Z",
+     "updatedAt": "2026-12-24T10:42:46.113Z",
+     "closedAt": null,
+     "messages": 1,
+     "lastFrom": "STAFF"
+    }
+   ]
+  },
+  "/investor/requests/00000000-0000-4000-8000-000000000025": {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "kind": "QUESTION",
+   "kindLabel": "Question",
+   "status": "ANSWERED",
+   "statusLabel": "Answered",
+   "subject": "When will the water lines finish?",
+   "body": "Asking about the water lines in block B.",
+   "outcome": null,
+   "dealId": "00000000-0000-4000-8000-000000000006",
+   "projectName": "SGK Mirzampet Green Valley Plotted Development",
+   "dealCode": "GPI-0001",
+   "createdAt": "2026-12-24T10:42:46.107Z",
+   "updatedAt": "2026-12-24T10:42:46.113Z",
+   "closedAt": null,
+   "messages": 1,
+   "lastFrom": "STAFF",
+   "thread": [
+    {
+     "id": "00000000-0000-4000-8000-000000000026",
+     "from": "STAFF",
+     "name": "SGK",
+     "body": "Pipes arrive on 28 December. We expect to finish by the end of January.",
+     "at": "2026-12-24T10:42:46.113Z"
+    }
+   ]
+  },
+  "/investor/updates/00000000-0000-4000-8000-000000000027": {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "milestoneName": "Bhoomi pooja",
+   "phaseName": "Kick-off",
+   "note": "Bhoomi pooja completed at the main gate with all partners present; survey stones fixed on the northern boundary.",
+   "publishedAt": "2026-12-24T10:42:44.981Z",
+   "marksDone": true,
+   "exception": false,
+   "postedBy": "Raghavendra Prakash Rao",
+   "postedByRole": "Project Manager",
+   "capturedAt": "2026-12-24T10:42:44.939Z",
+   "media": [
+    {
+     "id": "00000000-0000-4000-8000-000000000028",
+     "kind": "VIDEO",
+     "source": "CAMERA",
+     "capturedAt": "2026-12-24T10:42:44.939Z",
+     "durationS": 42
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000029",
+     "kind": "PHOTO",
+     "source": "CAMERA",
+     "capturedAt": "2026-12-24T10:42:44.629Z",
+     "durationS": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000030",
+     "kind": "PHOTO",
+     "source": "CAMERA",
+     "capturedAt": "2026-12-24T10:42:44.753Z",
+     "durationS": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000031",
+     "kind": "PHOTO",
+     "source": "CAMERA",
+     "capturedAt": "2026-12-24T10:42:44.855Z",
+     "durationS": null
+    }
+   ],
+   "dealId": "00000000-0000-4000-8000-000000000006",
+   "projectName": "SGK Mirzampet Green Valley Plotted Development",
+   "milestoneStatus": "DONE",
+   "proof": {
+    "liveCapture": true,
+    "inside": true,
+    "maxDistanceM": 25,
+    "radius": 2000,
+    "worstAccuracyM": 8,
+    "capturedAt": "2026-12-24T10:42:44.629Z",
+    "reviewed": true,
+    "exception": false,
+    "latitude": 13.247,
+    "longitude": 77.7123
+   }
+  },
+  "/investor/media/00000000-0000-4000-8000-000000000028/url": {
+   "url": "/api/v1/files/photo",
+   "expiresAt": "2026-12-24T10:56:18.000Z",
+   "mimeType": "video/mp4"
+  },
+  "/investor/media/00000000-0000-4000-8000-000000000029/url": {
+   "url": "/api/v1/files/photo",
+   "expiresAt": "2026-12-24T10:56:18.000Z",
+   "mimeType": "image/jpeg"
+  },
+  "/investor/media/00000000-0000-4000-8000-000000000031/url": {
+   "url": "/api/v1/files/photo",
+   "expiresAt": "2026-12-24T10:56:18.000Z",
+   "mimeType": "image/jpeg"
+  },
+  "/investor/media/00000000-0000-4000-8000-000000000030/url": {
+   "url": "/api/v1/files/photo",
+   "expiresAt": "2026-12-24T10:56:18.000Z",
+   "mimeType": "image/jpeg"
+  },
+  "/investor/projects/00000000-0000-4000-8000-000000000006": {
+   "dealId": "00000000-0000-4000-8000-000000000006",
+   "dealCode": "GPI-0001",
+   "projectId": "00000000-0000-4000-8000-000000000007",
+   "projectName": "SGK Mirzampet Green Valley Plotted Development",
+   "location": "Mirzampet, Yadadri Bhuvanagiri",
+   "sharePercent": 60,
+   "status": "ACTIVE",
+   "totals": {
+    "committed": 2400000,
+    "paid": 600000,
+    "balance": 1800000,
+    "returnsSettled": 0,
+    "stillToCome": 2688000,
+    "returnsToCome": 288000,
+    "principalToCome": 2400000
+   },
+   "pipeline": {
+    "kindLabel": "Plotted",
+    "progress": 37,
+    "phaseIndex": 4,
+    "phases": 7,
+    "phaseName": "Site preparation",
+    "milestoneName": "Survey and boundary demarcation",
+    "milestones": 22,
+    "done": 7,
+    "delayed": 0,
+    "lastUpdateAt": "2026-12-24T10:42:45.235Z"
+   },
+   "photoId": "00000000-0000-4000-8000-000000000008",
+   "nextPayment": {
+    "stageNo": 2,
+    "amount": 600000,
+    "dueDate": "2027-01-23",
+    "endDate": "2027-02-07",
+    "status": "UPCOMING",
+    "statusLabel": "Upcoming"
+   },
+   "nextReturn": {
+    "id": "00000000-0000-4000-8000-000000000009",
+    "rowType": "RETURN",
+    "rowLabel": "Return",
+    "yearNo": 1,
+    "amount": 288000,
+    "dueDate": "2027-01-13",
+    "status": "DUE_SOON",
+    "statusLabel": "Due soon"
+   },
+   "project": {
+    "name": "SGK Mirzampet Green Valley Plotted Development",
+    "location": "Mirzampet, Yadadri Bhuvanagiri",
+    "tenureMonths": 24,
+    "paymentTerms": "Pay each phase on time."
+   },
+   "gp": {
+    "name": "Test Partner",
+    "gpId": "SGP-GP-000001",
+    "mobile": "+919000000099"
+   },
+   "dealTotal": 4000000,
+   "acceptance": {
+    "amount": null,
+    "sharePercent": 60,
+    "acceptedAt": "2026-12-24T10:42:44.248Z"
+   },
+   "approvalLetters": [],
+   "latestQuestion": {
+    "id": "00000000-0000-4000-8000-000000000025",
+    "subject": "When will the water lines finish?",
+    "status": "ANSWERED",
+    "askedAt": "2026-12-24T10:42:46.107Z",
+    "answer": {
+     "body": "Pipes arrive on 28 December. We expect to finish by the end of January.",
+     "at": "2026-12-24T10:42:46.113Z"
+    }
+   },
+   "payoutBank": {
+    "bankName": "HDFC Bank",
+    "last4": "4821"
+   },
+   "reminders": {
+    "beforeDueDays": 7,
+    "beforeEndDays": 3
+   },
+   "stages": [
+    {
+     "stageNo": 1,
+     "percent": 25,
+     "stageAmount": 1000000,
+     "part": 600000,
+     "received": 600000,
+     "balance": 0,
+     "dueDate": "2026-12-14",
+     "endDate": "2026-12-29",
+     "originalDueDate": "2026-12-14",
+     "originalEndDate": "2026-12-29",
+     "extended": false,
+     "dueMoved": false,
+     "defaulted": false,
+     "status": "PAID",
+     "daysOverdue": 0,
+     "payments": [
+      {
+       "id": "00000000-0000-4000-8000-000000000013",
+       "amount": 600000,
+       "paidOn": "2026-12-24",
+       "mode": "RTGS",
+       "reference": null,
+       "receiptFileId": "00000000-0000-4000-8000-000000000032"
+      }
+     ],
+     "statusLabel": "Paid"
+    },
+    {
+     "stageNo": 2,
+     "percent": 25,
+     "stageAmount": 1000000,
+     "part": 600000,
+     "received": 0,
+     "balance": 600000,
+     "dueDate": "2027-01-23",
+     "endDate": "2027-02-07",
+     "originalDueDate": "2027-01-23",
+     "originalEndDate": "2027-02-07",
+     "extended": false,
+     "dueMoved": false,
+     "defaulted": false,
+     "status": "UPCOMING",
+     "daysOverdue": 0,
+     "payments": [],
+     "statusLabel": "Upcoming"
+    },
+    {
+     "stageNo": 3,
+     "percent": 30,
+     "stageAmount": 1200000,
+     "part": 720000,
+     "received": 0,
+     "balance": 720000,
+     "dueDate": "2027-03-24",
+     "endDate": "2027-04-08",
+     "originalDueDate": "2027-03-24",
+     "originalEndDate": "2027-04-08",
+     "extended": false,
+     "dueMoved": false,
+     "defaulted": false,
+     "status": "UPCOMING",
+     "daysOverdue": 0,
+     "payments": [],
+     "statusLabel": "Upcoming"
+    },
+    {
+     "stageNo": 4,
+     "percent": 20,
+     "stageAmount": 800000,
+     "part": 480000,
+     "received": 0,
+     "balance": 480000,
+     "dueDate": "2027-06-22",
+     "endDate": "2027-07-07",
+     "originalDueDate": "2027-06-22",
+     "originalEndDate": "2027-07-07",
+     "extended": false,
+     "dueMoved": false,
+     "defaulted": false,
+     "status": "UPCOMING",
+     "daysOverdue": 0,
+     "payments": [],
+     "statusLabel": "Upcoming"
+    }
+   ],
+   "returns": [
+    {
+     "id": "00000000-0000-4000-8000-000000000009",
+     "yearNo": 1,
+     "rowType": "RETURN",
+     "dueDate": "2027-01-13",
+     "rowAmount": 480000,
+     "part": 288000,
+     "settled": 0,
+     "balance": 288000,
+     "status": "DUE_SOON",
+     "daysOverdue": 0,
+     "holdReason": null,
+     "bankHold": false,
+     "payouts": [],
+     "rowLabel": "Return",
+     "statusLabel": "Due soon"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000033",
+     "yearNo": 2,
+     "rowType": "PRINCIPAL",
+     "dueDate": "2028-12-23",
+     "rowAmount": 4000000,
+     "part": 2400000,
+     "settled": 0,
+     "balance": 2400000,
+     "status": "UPCOMING",
+     "daysOverdue": 0,
+     "holdReason": null,
+     "bankHold": false,
+     "payouts": [],
+     "rowLabel": "Principal",
+     "statusLabel": "Upcoming"
+    }
+   ],
+   "documents": []
+  },
+  "/investor/projects/00000000-0000-4000-8000-000000000006/progress": {
+   "setUp": true,
+   "kindLabel": "Plotted",
+   "progress": 37,
+   "phaseIndex": 4,
+   "phases": [
+    {
+     "id": "00000000-0000-4000-8000-000000000034",
+     "name": "Land and title",
+     "done": 3,
+     "total": 3,
+     "milestones": [
+      {
+       "id": "00000000-0000-4000-8000-000000000035",
+       "name": "Land registration",
+       "status": "DONE",
+       "label": "Done",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": "2026-12-24T10:42:44.598Z",
+       "proofRequired": false,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000036",
+       "name": "Title and legal due diligence",
+       "status": "DONE",
+       "label": "Done",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": "2026-12-24T10:42:44.598Z",
+       "proofRequired": false,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000037",
+       "name": "DC conversion (agricultural to non-agricultural)",
+       "status": "DONE",
+       "label": "Done",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": "2026-12-24T10:42:44.598Z",
+       "proofRequired": false,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000038",
+     "name": "Approvals",
+     "done": 3,
+     "total": 3,
+     "milestones": [
+      {
+       "id": "00000000-0000-4000-8000-000000000039",
+       "name": "Layout plan approval",
+       "status": "DONE",
+       "label": "Done",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": "2026-12-24T10:42:44.598Z",
+       "proofRequired": false,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000040",
+       "name": "RERA registration",
+       "status": "DONE",
+       "label": "Done",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": "2026-12-24T10:42:44.598Z",
+       "proofRequired": false,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000041",
+       "name": "Environmental clearance (if needed)",
+       "status": "DONE",
+       "label": "Done",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": "2026-12-24T10:42:44.598Z",
+       "proofRequired": false,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000042",
+     "name": "Kick-off",
+     "done": 1,
+     "total": 1,
+     "milestones": [
+      {
+       "id": "00000000-0000-4000-8000-000000000043",
+       "name": "Bhoomi pooja",
+       "status": "DONE",
+       "label": "Done",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": "2026-12-24T10:42:44.981Z",
+       "proofRequired": true,
+       "publishedUpdates": 1,
+       "waitingFor": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000044",
+     "name": "Site preparation",
+     "done": 0,
+     "total": 2,
+     "milestones": [
+      {
+       "id": "00000000-0000-4000-8000-000000000045",
+       "name": "Survey and boundary demarcation",
+       "status": "IN_PROGRESS",
+       "label": "In progress",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 1,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000046",
+       "name": "Clearing and levelling",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000047",
+     "name": "Infrastructure",
+     "done": 0,
+     "total": 6,
+     "milestones": [
+      {
+       "id": "00000000-0000-4000-8000-000000000048",
+       "name": "Internal roads: base layer",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000049",
+       "name": "Internal roads: asphalt",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000050",
+       "name": "Storm-water drains",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000051",
+       "name": "Underground drainage",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000052",
+       "name": "Water lines and overhead tank",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000053",
+       "name": "Electrical lines, streetlights and transformer",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000054",
+     "name": "Finishing",
+     "done": 0,
+     "total": 3,
+     "milestones": [
+      {
+       "id": "00000000-0000-4000-8000-000000000055",
+       "name": "Compound wall and entrance arch",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000056",
+       "name": "Parks and plantation",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000057",
+       "name": "Plot boundary stones and numbering",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000058",
+     "name": "Release and handover",
+     "done": 0,
+     "total": 4,
+     "milestones": [
+      {
+       "id": "00000000-0000-4000-8000-000000000059",
+       "name": "Release of sites held by the authority",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": false,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000060",
+       "name": "Khata",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": false,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000061",
+       "name": "Plot registration or sale",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": false,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000062",
+       "name": "Final handover",
+       "status": "NOT_STARTED",
+       "label": "Not started",
+       "plannedStart": null,
+       "plannedEnd": null,
+       "revisedEnd": null,
+       "revisedReason": null,
+       "holdReason": null,
+       "doneAt": null,
+       "proofRequired": true,
+       "publishedUpdates": 0,
+       "waitingFor": null
+      }
+     ]
+    }
+   ],
+   "phaseName": "Site preparation",
+   "milestoneName": "Survey and boundary demarcation",
+   "milestones": 22,
+   "done": 7,
+   "delayed": 0,
+   "lastUpdateAt": "2026-12-24T10:42:45.235Z",
+   "feed": [
+    {
+     "id": "00000000-0000-4000-8000-000000000063",
+     "milestoneName": "Survey and boundary demarcation",
+     "phaseName": "Site preparation",
+     "note": "Site clearing finished for blocks A and B.",
+     "publishedAt": "2026-12-24T10:42:45.235Z",
+     "marksDone": false,
+     "exception": false,
+     "postedBy": "Raghavendra Prakash Rao",
+     "postedByRole": "Project Manager",
+     "capturedAt": "2026-12-24T10:42:45.189Z",
+     "media": [
+      {
+       "id": "00000000-0000-4000-8000-000000000064",
+       "kind": "VIDEO",
+       "source": "CAMERA",
+       "capturedAt": "2026-12-24T10:42:45.189Z",
+       "durationS": 42
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000008",
+       "kind": "PHOTO",
+       "source": "CAMERA",
+       "capturedAt": "2026-12-24T10:42:45.005Z",
+       "durationS": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000065",
+       "kind": "PHOTO",
+       "source": "CAMERA",
+       "capturedAt": "2026-12-24T10:42:45.102Z",
+       "durationS": null
+      }
+     ],
+     "insideSite": true
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000027",
+     "milestoneName": "Bhoomi pooja",
+     "phaseName": "Kick-off",
+     "note": "Bhoomi pooja completed at the main gate with all partners present; survey stones fixed on the northern boundary.",
+     "publishedAt": "2026-12-24T10:42:44.981Z",
+     "marksDone": true,
+     "exception": false,
+     "postedBy": "Raghavendra Prakash Rao",
+     "postedByRole": "Project Manager",
+     "capturedAt": "2026-12-24T10:42:44.939Z",
+     "media": [
+      {
+       "id": "00000000-0000-4000-8000-000000000028",
+       "kind": "VIDEO",
+       "source": "CAMERA",
+       "capturedAt": "2026-12-24T10:42:44.939Z",
+       "durationS": 42
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000029",
+       "kind": "PHOTO",
+       "source": "CAMERA",
+       "capturedAt": "2026-12-24T10:42:44.629Z",
+       "durationS": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000030",
+       "kind": "PHOTO",
+       "source": "CAMERA",
+       "capturedAt": "2026-12-24T10:42:44.753Z",
+       "durationS": null
+      },
+      {
+       "id": "00000000-0000-4000-8000-000000000031",
+       "kind": "PHOTO",
+       "source": "CAMERA",
+       "capturedAt": "2026-12-24T10:42:44.855Z",
+       "durationS": null
+      }
+     ],
+     "insideSite": true
+    }
+   ],
+   "nextCursor": null
+  },
+  "/investor/projects/00000000-0000-4000-8000-000000000006/approvals": {
+   "today": "2026-12-24",
+   "inPlace": 1,
+   "total": 1,
+   "approvals": [
+    {
+     "id": "00000000-0000-4000-8000-000000000066",
+     "name": "Layout plan approval",
+     "authority": null,
+     "status": "APPROVED",
+     "statusLabel": "Approved",
+     "appliedOn": null,
+     "expectedOn": null,
+     "approvedOn": "2026-12-04",
+     "number": null,
+     "validUntil": null,
+     "remark": null,
+     "canViewLetter": false
+    }
+   ]
+  },
+  "/investor/projects/00000000-0000-4000-8000-000000000006/materials": {
+   "summary": {
+    "thisMonth": 1,
+    "totals": [
+     {
+      "material": "Cement",
+      "unit": "bags",
+      "quantity": 400
+     }
+    ]
+   },
+   "arrivals": [
+    {
+     "id": "00000000-0000-4000-8000-000000000067",
+     "material": "Cement",
+     "quantity": 400,
+     "unit": "bags",
+     "arrivedOn": "2026-12-24",
+     "milestoneName": null,
+     "photos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000068",
+       "capturedAt": "2026-12-24T10:42:45.948Z"
+      }
+     ]
+    }
+   ],
+   "quality": [
+    {
+     "id": "00000000-0000-4000-8000-000000000069",
+     "kind": "CUBE_TEST",
+     "kindLabel": "Cube test",
+     "title": "M25 cube test, 28 days",
+     "result": "31.4 N/mm²",
+     "passed": true,
+     "testedOn": "2026-12-24",
+     "milestoneName": null,
+     "hasReport": true
+    }
+   ]
+  },
+  "/investor/media/00000000-0000-4000-8000-000000000068/url": {
+   "url": "/api/v1/files/photo",
+   "expiresAt": "2026-12-24T10:56:20.000Z",
+   "mimeType": "image/jpeg"
+  },
+  "/investor/statements": {
+   "years": [
+    "2026-27"
+   ]
+  }
+ },
+ "pm": {
+  "/auth/me": {
+   "actorType": "STAFF",
+   "id": "00000000-0000-4000-8000-000000000070",
+   "fullName": "Raghavendra Prakash Rao",
+   "email": "person@example.com",
+   "role": "PROJECT_MANAGER",
+   "subAdminAccess": false,
+   "permissions": [
+    "irm.update.post",
+    "irm.view"
+   ],
+   "secondFactorRequired": true,
+   "secondFactorEnrolled": true
+  },
+  "/notifications/unread-count": {
+   "unread": 6
+  },
+  "/irm/pm/sites": {
+   "name": "Raghavendra Prakash Rao",
+   "today": "2026-12-24",
+   "rules": {
+    "maxAgeHours": 24
+   },
+   "sites": [
+    {
+     "projectId": "00000000-0000-4000-8000-000000000004",
+     "name": "SGK Devanahalli Heights",
+     "location": "Devanahalli",
+     "kind": "PLOTTED",
+     "progress": 0,
+     "inProgress": 0,
+     "delayed": 0,
+     "sentBack": 0,
+     "current": "Land and title"
+    },
+    {
+     "projectId": "00000000-0000-4000-8000-000000000007",
+     "name": "SGK Mirzampet Green Valley Plotted Development",
+     "location": "Mirzampet, Yadadri Bhuvanagiri",
+     "kind": "PLOTTED",
+     "progress": 37,
+     "inProgress": 1,
+     "delayed": 0,
+     "sentBack": 1,
+     "current": "Site preparation"
+    },
+    {
+     "projectId": "00000000-0000-4000-8000-000000000010",
+     "name": "SGK Nandi Villas",
+     "location": "Nandi Hills",
+     "kind": "PLOTTED",
+     "progress": 0,
+     "inProgress": 0,
+     "delayed": 0,
+     "sentBack": 0,
+     "current": "Land and title"
+    }
+   ],
+   "updates": [
+    {
+     "id": "00000000-0000-4000-8000-000000000071",
+     "projectId": "00000000-0000-4000-8000-000000000004",
+     "projectName": "SGK Devanahalli Heights",
+     "milestoneName": "Land registration",
+     "status": "DRAFT",
+     "statusLabel": "Draft",
+     "caption": "Documents verified.",
+     "reviewNote": null,
+     "at": "2026-12-24T10:42:45.927Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000072",
+     "projectId": "00000000-0000-4000-8000-000000000007",
+     "projectName": "SGK Mirzampet Green Valley Plotted Development",
+     "milestoneName": "Clearing and levelling",
+     "status": "SENT_BACK",
+     "statusLabel": "Sent back",
+     "caption": "Compound wall footing, 120 m of 400 m.",
+     "reviewNote": "Video is too dark, please re-shoot in daylight.",
+     "at": "2026-12-24T10:42:45.480Z"
+    }
+   ]
+  },
+  "/notifications?page=1&pageSize=20": {
+   "items": [
+    {
+     "id": "00000000-0000-4000-8000-000000000073",
+     "event": "IRM_STAFF_UPDATE",
+     "title": "Update sent back",
+     "body": "SGK Mirzampet Green Valley Plotted Development · Clearing and levelling: “Video is too dark, please re-shoot in daylight.”",
+     "at": "2026-12-24T10:42:45.481Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000074",
+     "event": "IRM_STAFF_UPDATE",
+     "title": "New site update · SGK Mirzampet Green Valley Plotted Development",
+     "body": "Survey and boundary demarcation: Site clearing finished for blocks A and B. 2 photos, 1 video.",
+     "at": "2026-12-24T10:42:45.240Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000075",
+     "event": "IRM_STAFF_UPDATE",
+     "title": "New site update · SGK Mirzampet Green Valley Plotted Development",
+     "body": "Bhoomi pooja is done: Bhoomi pooja completed at the main gate with all partners present; survey stones fixed on the northern boundary. 3 photos, 1 video.",
+     "at": "2026-12-24T10:42:44.987Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000076",
+     "event": "IRM_STAFF_UPDATE",
+     "title": "New site assigned",
+     "body": "You can now post site updates for SGK Nandi Villas.",
+     "at": "2026-12-24T10:42:44.590Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000077",
+     "event": "IRM_STAFF_UPDATE",
+     "title": "New site assigned",
+     "body": "You can now post site updates for SGK Devanahalli Heights.",
+     "at": "2026-12-24T10:42:44.583Z",
+     "read": false,
+     "referenceId": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000078",
+     "event": "IRM_STAFF_UPDATE",
+     "title": "New site assigned",
+     "body": "You can now post site updates for SGK Mirzampet Green Valley Plotted Development.",
+     "at": "2026-12-24T10:42:44.576Z",
+     "read": false,
+     "referenceId": null
+    }
+   ],
+   "page": 1,
+   "pageSize": 20,
+   "total": 6,
+   "unreadCount": 6
+  },
+  "/irm/admin/approvals?projectId=00000000-0000-4000-8000-000000000007": {
+   "today": "2026-12-24",
+   "counts": {
+    "all": 1,
+    "late": 0,
+    "expiring": 0,
+    "approved": 1
+   },
+   "approvals": [
+    {
+     "id": "00000000-0000-4000-8000-000000000066",
+     "projectId": "00000000-0000-4000-8000-000000000007",
+     "projectName": "SGK Mirzampet Green Valley Plotted Development",
+     "name": "Layout plan approval",
+     "authority": null,
+     "status": "APPROVED",
+     "statusLabel": "Approved",
+     "appliedOn": null,
+     "expectedOn": null,
+     "approvedOn": "2026-12-04",
+     "number": null,
+     "validUntil": null,
+     "hasLetter": false,
+     "investorVisible": true,
+     "investorRemark": null,
+     "internalNote": null,
+     "late": false,
+     "expiring": false,
+     "daysToExpiry": null,
+     "milestones": 8
+    }
+   ]
+  },
+  "/irm/pm/projects/00000000-0000-4000-8000-000000000007": {
+   "project": {
+    "id": "00000000-0000-4000-8000-000000000007",
+    "name": "SGK Mirzampet Green Valley Plotted Development",
+    "location": "Mirzampet, Yadadri Bhuvanagiri",
+    "latitude": 13.2468,
+    "longitude": 77.7122,
+    "radius": 2000,
+    "autoPublish": false
+   },
+   "rules": {
+    "maxAccuracyM": 50,
+    "maxVideoSeconds": 90,
+    "maxPhotos": 10,
+    "maxVideos": 3,
+    "maxAgeHours": 24,
+    "chunkBytes": 5242880
+   },
+   "pipeline": {
+    "projectId": "00000000-0000-4000-8000-000000000007",
+    "phases": [
+     {
+      "id": "00000000-0000-4000-8000-000000000034",
+      "name": "Land and title",
+      "sortOrder": 1,
+      "milestones": [
+       {
+        "id": "00000000-0000-4000-8000-000000000035",
+        "phaseId": "00000000-0000-4000-8000-000000000034",
+        "name": "Land registration",
+        "weight": 1,
+        "proofRequired": false,
+        "sortOrder": 1,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "DONE",
+        "shown": "DONE",
+        "label": "Done",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": "2026-12-24T10:42:44.598Z",
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000036",
+        "phaseId": "00000000-0000-4000-8000-000000000034",
+        "name": "Title and legal due diligence",
+        "weight": 1,
+        "proofRequired": false,
+        "sortOrder": 2,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "DONE",
+        "shown": "DONE",
+        "label": "Done",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": "2026-12-24T10:42:44.598Z",
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000037",
+        "phaseId": "00000000-0000-4000-8000-000000000034",
+        "name": "DC conversion (agricultural to non-agricultural)",
+        "weight": 1,
+        "proofRequired": false,
+        "sortOrder": 3,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "DONE",
+        "shown": "DONE",
+        "label": "Done",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": "2026-12-24T10:42:44.598Z",
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       }
+      ],
+      "done": 3,
+      "total": 3,
+      "stageNo": 1
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000038",
+      "name": "Approvals",
+      "sortOrder": 2,
+      "milestones": [
+       {
+        "id": "00000000-0000-4000-8000-000000000039",
+        "phaseId": "00000000-0000-4000-8000-000000000038",
+        "name": "Layout plan approval",
+        "weight": 1,
+        "proofRequired": false,
+        "sortOrder": 1,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "DONE",
+        "shown": "DONE",
+        "label": "Done",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": "2026-12-24T10:42:44.598Z",
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000040",
+        "phaseId": "00000000-0000-4000-8000-000000000038",
+        "name": "RERA registration",
+        "weight": 1,
+        "proofRequired": false,
+        "sortOrder": 2,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "DONE",
+        "shown": "DONE",
+        "label": "Done",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": "2026-12-24T10:42:44.598Z",
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000041",
+        "phaseId": "00000000-0000-4000-8000-000000000038",
+        "name": "Environmental clearance (if needed)",
+        "weight": 1,
+        "proofRequired": false,
+        "sortOrder": 3,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "DONE",
+        "shown": "DONE",
+        "label": "Done",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": "2026-12-24T10:42:44.598Z",
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       }
+      ],
+      "done": 3,
+      "total": 3,
+      "stageNo": 1
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000042",
+      "name": "Kick-off",
+      "sortOrder": 3,
+      "milestones": [
+       {
+        "id": "00000000-0000-4000-8000-000000000043",
+        "phaseId": "00000000-0000-4000-8000-000000000042",
+        "name": "Bhoomi pooja",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 1,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "DONE",
+        "shown": "DONE",
+        "label": "Done",
+        "holdReason": null,
+        "startedAt": "2026-12-24T10:42:44.981Z",
+        "doneAt": "2026-12-24T10:42:44.981Z",
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 1
+       }
+      ],
+      "done": 1,
+      "total": 1,
+      "stageNo": 2
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000044",
+      "name": "Site preparation",
+      "sortOrder": 4,
+      "milestones": [
+       {
+        "id": "00000000-0000-4000-8000-000000000045",
+        "phaseId": "00000000-0000-4000-8000-000000000044",
+        "name": "Survey and boundary demarcation",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 1,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "IN_PROGRESS",
+        "shown": "IN_PROGRESS",
+        "label": "In progress",
+        "holdReason": null,
+        "startedAt": "2026-12-24T10:42:45.235Z",
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [
+         {
+          "id": "00000000-0000-4000-8000-000000000066",
+          "name": "Layout plan approval",
+          "status": "APPROVED",
+          "label": "Approved"
+         }
+        ],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 1
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000046",
+        "phaseId": "00000000-0000-4000-8000-000000000044",
+        "name": "Clearing and levelling",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 2,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [
+         {
+          "id": "00000000-0000-4000-8000-000000000066",
+          "name": "Layout plan approval",
+          "status": "APPROVED",
+          "label": "Approved"
+         }
+        ],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       }
+      ],
+      "done": 0,
+      "total": 2,
+      "stageNo": 2
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000047",
+      "name": "Infrastructure",
+      "sortOrder": 5,
+      "milestones": [
+       {
+        "id": "00000000-0000-4000-8000-000000000048",
+        "phaseId": "00000000-0000-4000-8000-000000000047",
+        "name": "Internal roads: base layer",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 1,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [
+         {
+          "id": "00000000-0000-4000-8000-000000000066",
+          "name": "Layout plan approval",
+          "status": "APPROVED",
+          "label": "Approved"
+         }
+        ],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000049",
+        "phaseId": "00000000-0000-4000-8000-000000000047",
+        "name": "Internal roads: asphalt",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 2,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [
+         {
+          "id": "00000000-0000-4000-8000-000000000066",
+          "name": "Layout plan approval",
+          "status": "APPROVED",
+          "label": "Approved"
+         }
+        ],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000050",
+        "phaseId": "00000000-0000-4000-8000-000000000047",
+        "name": "Storm-water drains",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 3,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [
+         {
+          "id": "00000000-0000-4000-8000-000000000066",
+          "name": "Layout plan approval",
+          "status": "APPROVED",
+          "label": "Approved"
+         }
+        ],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000051",
+        "phaseId": "00000000-0000-4000-8000-000000000047",
+        "name": "Underground drainage",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 4,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [
+         {
+          "id": "00000000-0000-4000-8000-000000000066",
+          "name": "Layout plan approval",
+          "status": "APPROVED",
+          "label": "Approved"
+         }
+        ],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000052",
+        "phaseId": "00000000-0000-4000-8000-000000000047",
+        "name": "Water lines and overhead tank",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 5,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [
+         {
+          "id": "00000000-0000-4000-8000-000000000066",
+          "name": "Layout plan approval",
+          "status": "APPROVED",
+          "label": "Approved"
+         }
+        ],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000053",
+        "phaseId": "00000000-0000-4000-8000-000000000047",
+        "name": "Electrical lines, streetlights and transformer",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 6,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [
+         {
+          "id": "00000000-0000-4000-8000-000000000066",
+          "name": "Layout plan approval",
+          "status": "APPROVED",
+          "label": "Approved"
+         }
+        ],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       }
+      ],
+      "done": 0,
+      "total": 6,
+      "stageNo": 3
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000054",
+      "name": "Finishing",
+      "sortOrder": 6,
+      "milestones": [
+       {
+        "id": "00000000-0000-4000-8000-000000000055",
+        "phaseId": "00000000-0000-4000-8000-000000000054",
+        "name": "Compound wall and entrance arch",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 1,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000056",
+        "phaseId": "00000000-0000-4000-8000-000000000054",
+        "name": "Parks and plantation",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 2,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000057",
+        "phaseId": "00000000-0000-4000-8000-000000000054",
+        "name": "Plot boundary stones and numbering",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 3,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       }
+      ],
+      "done": 0,
+      "total": 3,
+      "stageNo": 3
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000058",
+      "name": "Release and handover",
+      "sortOrder": 7,
+      "milestones": [
+       {
+        "id": "00000000-0000-4000-8000-000000000059",
+        "phaseId": "00000000-0000-4000-8000-000000000058",
+        "name": "Release of sites held by the authority",
+        "weight": 1,
+        "proofRequired": false,
+        "sortOrder": 1,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000060",
+        "phaseId": "00000000-0000-4000-8000-000000000058",
+        "name": "Khata",
+        "weight": 1,
+        "proofRequired": false,
+        "sortOrder": 2,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000061",
+        "phaseId": "00000000-0000-4000-8000-000000000058",
+        "name": "Plot registration or sale",
+        "weight": 1,
+        "proofRequired": false,
+        "sortOrder": 3,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000062",
+        "phaseId": "00000000-0000-4000-8000-000000000058",
+        "name": "Final handover",
+        "weight": 1,
+        "proofRequired": true,
+        "sortOrder": 4,
+        "plannedStart": null,
+        "plannedEnd": null,
+        "revisedStart": null,
+        "revisedEnd": null,
+        "revisedReason": null,
+        "status": "NOT_STARTED",
+        "shown": "NOT_STARTED",
+        "label": "Not started",
+        "holdReason": null,
+        "startedAt": null,
+        "doneAt": null,
+        "gateOverrideReason": null,
+        "approvals": [],
+        "locked": false,
+        "lockedBy": null,
+        "openDateRequest": null,
+        "publishedUpdates": 0
+       }
+      ],
+      "done": 0,
+      "total": 4,
+      "stageNo": 4
+     }
+    ],
+    "progress": 37,
+    "exactProgress": 37.5,
+    "development": [
+     {
+      "stageNo": 1,
+      "percent": 25,
+      "targetDate": "2027-02-02",
+      "progress": 100,
+      "phases": [
+       {
+        "id": "00000000-0000-4000-8000-000000000034",
+        "name": "Land and title"
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000038",
+        "name": "Approvals"
+       }
+      ]
+     },
+     {
+      "stageNo": 2,
+      "percent": 25,
+      "targetDate": "2027-03-24",
+      "progress": 50,
+      "phases": [
+       {
+        "id": "00000000-0000-4000-8000-000000000042",
+        "name": "Kick-off"
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000044",
+        "name": "Site preparation"
+       }
+      ]
+     },
+     {
+      "stageNo": 3,
+      "percent": 30,
+      "targetDate": "2027-06-22",
+      "progress": 0,
+      "phases": [
+       {
+        "id": "00000000-0000-4000-8000-000000000047",
+        "name": "Infrastructure"
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000000054",
+        "name": "Finishing"
+       }
+      ]
+     },
+     {
+      "stageNo": 4,
+      "percent": 20,
+      "targetDate": "2027-10-20",
+      "progress": 0,
+      "phases": [
+       {
+        "id": "00000000-0000-4000-8000-000000000058",
+        "name": "Release and handover"
+       }
+      ]
+     }
+    ],
+    "milestones": 22,
+    "done": 7,
+    "inProgress": 1,
+    "delayed": 0,
+    "current": {
+     "phaseIndex": 4,
+     "phaseName": "Site preparation",
+     "milestoneName": "Survey and boundary demarcation"
+    },
+    "lastUpdateAt": "2026-12-24T10:42:45.235Z"
+   },
+   "approvals": [
+    {
+     "id": "00000000-0000-4000-8000-000000000066",
+     "name": "Layout plan approval",
+     "authority": null,
+     "status": "APPROVED",
+     "expectedOn": null,
+     "approvedOn": "2026-12-04",
+     "number": null
+    }
+   ],
+   "updates": [
+    {
+     "id": "00000000-0000-4000-8000-000000000072",
+     "milestoneId": "00000000-0000-4000-8000-000000000046",
+     "status": "SENT_BACK",
+     "statusLabel": "Sent back",
+     "caption": "Compound wall footing, 120 m of 400 m.",
+     "reviewNote": "Video is too dark, please re-shoot in daylight.",
+     "at": "2026-12-24T10:42:45.480Z",
+     "exception": null
+    }
+   ]
+  },
+  "/irm/admin/projects/00000000-0000-4000-8000-000000000007/materials": {
+   "arrivals": [
+    {
+     "id": "00000000-0000-4000-8000-000000000067",
+     "material": "Cement",
+     "quantity": 400,
+     "unit": "bags",
+     "supplier": "Traders",
+     "hasInvoice": true,
+     "arrivedOn": "2026-12-24",
+     "note": null,
+     "milestoneId": null,
+     "milestoneName": null,
+     "loggedBy": "Test ADMIN",
+     "loggedById": "00000000-0000-4000-8000-000000000079",
+     "createdAt": "2026-12-24T10:42:45.933Z",
+     "photos": [
+      {
+       "id": "00000000-0000-4000-8000-000000000068",
+       "kind": "PHOTO",
+       "processing": "DONE",
+       "failureReason": null,
+       "capturedAt": "2026-12-24T10:42:45.948Z",
+       "receivedAt": "2026-12-24T10:42:45.959Z",
+       "timeGapS": 0,
+       "clockFlag": false,
+       "offline": false,
+       "source": "CAMERA",
+       "latitude": 13.247,
+       "longitude": 77.7123,
+       "accuracyM": 8,
+       "distanceM": 25,
+       "inside": true,
+       "durationS": null,
+       "stamped": true,
+       "url": "/api/v1/files/photo"
+      }
+     ]
+    }
+   ],
+   "quality": [
+    {
+     "id": "00000000-0000-4000-8000-000000000069",
+     "kind": "CUBE_TEST",
+     "kindLabel": "Cube test",
+     "title": "M25 cube test, 28 days",
+     "result": "31.4 N/mm²",
+     "passed": true,
+     "testedOn": "2026-12-24",
+     "milestoneName": null,
+     "hasReport": true,
+     "investorVisible": true,
+     "recordedBy": "Test ADMIN"
+    }
+   ]
+  },
+  "/irm/admin/updates/00000000-0000-4000-8000-000000000072": {
+   "id": "00000000-0000-4000-8000-000000000072",
+   "projectId": "00000000-0000-4000-8000-000000000007",
+   "projectName": "SGK Mirzampet Green Valley Plotted Development",
+   "milestoneId": "00000000-0000-4000-8000-000000000046",
+   "milestoneName": "Clearing and levelling",
+   "milestoneStatus": "NOT_STARTED",
+   "phaseName": "Site preparation",
+   "caption": "Compound wall footing, 120 m of 400 m.",
+   "marksDone": false,
+   "status": "SENT_BACK",
+   "statusLabel": "Sent back",
+   "postedBy": "Raghavendra Prakash Rao",
+   "postedById": "00000000-0000-4000-8000-000000000070",
+   "createdAt": "2026-12-24T10:42:45.243Z",
+   "submittedAt": "2026-12-24T10:42:45.474Z",
+   "reviewedAt": "2026-12-24T10:42:45.480Z",
+   "reviewNote": "Video is too dark, please re-shoot in daylight.",
+   "publishedAt": null,
+   "exception": {
+    "reason": null,
+    "requestedAt": null,
+    "distanceM": null,
+    "granted": null,
+    "grantedAt": null
+   },
+   "site": {
+    "latitude": 13.2468,
+    "longitude": 77.7122,
+    "radius": 2000
+   },
+   "autoPublish": false,
+   "media": [
+    {
+     "id": "00000000-0000-4000-8000-000000000080",
+     "kind": "PHOTO",
+     "processing": "DONE",
+     "failureReason": null,
+     "capturedAt": "2026-12-24T10:42:45.257Z",
+     "receivedAt": "2026-12-24T10:42:45.268Z",
+     "timeGapS": 0,
+     "clockFlag": false,
+     "offline": false,
+     "source": "CAMERA",
+     "latitude": 13.247,
+     "longitude": 77.7123,
+     "accuracyM": 8,
+     "distanceM": 25,
+     "inside": true,
+     "durationS": null,
+     "stamped": true,
+     "url": "/api/v1/files/photo",
+     "originalUrl": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000081",
+     "kind": "PHOTO",
+     "processing": "DONE",
+     "failureReason": null,
+     "capturedAt": "2026-12-24T10:42:45.352Z",
+     "receivedAt": "2026-12-24T10:42:45.368Z",
+     "timeGapS": 0,
+     "clockFlag": false,
+     "offline": false,
+     "source": "CAMERA",
+     "latitude": 13.247,
+     "longitude": 77.7123,
+     "accuracyM": 8,
+     "distanceM": 25,
+     "inside": true,
+     "durationS": null,
+     "stamped": true,
+     "url": "/api/v1/files/photo",
+     "originalUrl": null
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000082",
+     "kind": "VIDEO",
+     "processing": "DONE",
+     "failureReason": null,
+     "capturedAt": "2026-12-24T10:42:45.441Z",
+     "receivedAt": "2026-12-24T10:42:45.456Z",
+     "timeGapS": 0,
+     "clockFlag": false,
+     "offline": false,
+     "source": "CAMERA",
+     "latitude": 13.247,
+     "longitude": 77.7123,
+     "accuracyM": 8,
+     "distanceM": 25,
+     "inside": true,
+     "durationS": 42,
+     "stamped": false,
+     "url": "/api/v1/files/photo",
+     "originalUrl": null
+    }
+   ],
+   "checks": {
+    "liveCapture": true,
+    "inside": true,
+    "maxDistanceM": 25,
+    "radius": 2000,
+    "worstAccuracyM": 8,
+    "accuracyOk": true,
+    "maxClockGapS": 0,
+    "clockFlag": false,
+    "offline": false,
+    "duplicates": 0,
+    "scanned": true,
+    "processing": 0,
+    "failed": 0,
+    "notStamped": 1
+   }
+  }
+ },
+ "ids": {
+  "deal": "00000000-0000-4000-8000-000000000006",
+  "project": "00000000-0000-4000-8000-000000000007",
+  "update": "00000000-0000-4000-8000-000000000027",
+  "sentBack": "00000000-0000-4000-8000-000000000072",
+  "request": "00000000-0000-4000-8000-000000000025"
+ }
+}

@@ -7,6 +7,7 @@ import { STATUS_LABEL, statusClass } from '../../../lib/booking';
 import { shortDay } from '../../../lib/ops';
 import { fmtDate } from '../../../lib/labels';
 import { TableScroll } from '../../../components/TableScroll';
+import { DeleteRecordDialog, DeleteTarget } from '../../../components/DeleteRecordDialog';
 
 interface Row { id: string; name: string; mobile: string; email: string | null; lastSeenAt: string; bookings: number; partners: number; nameDiffers: boolean }
 interface Detail {
@@ -15,8 +16,11 @@ interface Detail {
   bookings: Array<{ id: string; referenceId: string; status: string; date: string; cabin: string; start: string; partnerName: string; nameAsEntered: string; nameDiffers: boolean }>;
 }
 
-/** Approved Phase 7 design: Guest directory (P7-11 = A) — Admin only, read-only. */
-function Guests() {
+/** Approved Phase 7 design: Guest directory (P7-11 = A) — read-only, except Delete for the Admin role. */
+function Guests({ canDelete }: { canDelete: boolean }) {
+  const [del, setDel] = useState<DeleteTarget | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [version, setVersion] = useState(0); // reloads the list after a delete
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [sel, setSel] = useState<string | null>(null);
@@ -24,7 +28,7 @@ function Guests() {
   useEffect(() => {
     const t = setTimeout(() => api<{ items: Row[] }>(`/admin/guests?q=${encodeURIComponent(q.trim())}`).then((r) => setRows(r.items)).catch(() => undefined), 200);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, version]);
   useEffect(() => {
     if (sel) api<Detail>(`/admin/guests/${sel}`).then(setD).catch(() => setD(null));
   }, [sel]);
@@ -32,9 +36,10 @@ function Guests() {
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div><span className="label">Admin</span><h1 className="h1">Guests</h1></div>
-        <span className="badge badge-neutral">Admin only · read-only</span>
+        <span className="badge badge-neutral">{canDelete ? 'Admin only' : 'Admin only · read-only'}</span>
       </div>
       <p className="body-sm">Guests are matched by mobile number across all bookings. Visible to SGK admin only.</p>
+      {notice && <div className="banner banner-info" role="status">{notice} <Link className="link" href="/admin/recycle-bin">Open recycle bin</Link></div>}
       <div className="guest-split">
         <section className="panel">
           <div className="field"><label className="label" htmlFor="gs">Search by name or mobile</label><input id="gs" className="input" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -46,7 +51,13 @@ function Guests() {
                   <tr key={r.id} className={sel === r.id ? 'sel' : ''}>
                     <td><b>{r.name}</b></td><td style={{ fontFamily: 'var(--font-mono)' }}>{r.mobile}</td><td>{r.bookings}</td><td>{r.partners}</td>
                     <td>{fmtDate(r.lastSeenAt)}</td><td>{r.nameDiffers && <span className="badge badge-pending">Name differs</span>}</td>
-                    <td><button type="button" className="link" onClick={() => setSel(r.id)} aria-label={`View ${r.name}`}>View</button></td>
+                    <td>
+                      <div className="row-actions">
+                        <button type="button" className="link" onClick={() => setSel(r.id)} aria-label={`View ${r.name}`}>View</button>
+                        {canDelete && <button type="button" className="link" style={{ color: '#C40D0D' }} aria-label={`Delete ${r.name}`}
+                          onClick={() => setDel({ kind: 'guest', id: r.id, name: r.name, detail: r.mobile })}>Delete</button>}
+                      </div>
+                    </td>
                   </tr>
                 ))}
                 {!rows.length && <tr><td colSpan={7} className="center" style={{ padding: 24 }}>No guests found.</td></tr>}
@@ -57,7 +68,7 @@ function Guests() {
         <section className="panel summary-top">
           {!d ? <p className="help">Choose a guest to see their details.</p> : (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}><h2 className="section-title" style={{ fontSize: 22 }}>{d.name}</h2><span className="badge badge-neutral">Read-only</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}><h2 className="section-title" style={{ fontSize: 22 }}>{d.name}</h2>{!canDelete && <span className="badge badge-neutral">Read-only</span>}</div>
               <dl className="kvs">
                 <div><dt>Mobile</dt><dd>{d.mobile}</dd></div><div><dt>Email</dt><dd>{d.email ?? '—'}</dd></div>
                 <div><dt>First seen</dt><dd>{fmtDate(d.firstSeenAt)}</dd></div><div><dt>Last seen</dt><dd>{fmtDate(d.lastSeenAt)}</dd></div>
@@ -76,10 +87,16 @@ function Guests() {
           )}
         </section>
       </div>
+      {del && <DeleteRecordDialog target={del} onClose={() => setDel(null)} onDeleted={() => {
+        setNotice(`${del.name} moved to the recycle bin.`);
+        if (sel === del.id) { setSel(null); setD(null); }
+        setDel(null);
+        setVersion((v) => v + 1);
+      }} />}
     </>
   );
 }
 
 export default function Page() {
-  return <AdminShell need="guest.view.all">{() => <Guests />}</AdminShell>;
+  return <AdminShell need="guest.view.all">{(me) => <Guests canDelete={me.permissions.includes('records.delete')} />}</AdminShell>;
 }

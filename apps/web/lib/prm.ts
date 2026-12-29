@@ -65,11 +65,20 @@ export const PRM_ACTIONS: Array<[string, string]> = [
   ['prm.reports', 'PRM reports and Excel'],
 ];
 
+/** Investors (IRM, Layer 3) actions Admin can tick for the same staff (API IRM_GRANTABLE). Any action also gives irm.view. */
+export const IRM_ACTIONS: Array<[string, string]> = [
+  ['irm.view', 'See Investors (IRM)'],
+  ['irm.payment.record', 'Record and reverse investor phase payments'],
+  ['irm.payout.record', 'Record, hold and reverse investor payouts'],
+  ['irm.bank.verify', 'Verify investor bank accounts (opens the full number)'],
+];
+
 export const PRM_ROLES = ['INTERNAL', 'LEGAL', 'ACCOUNTS'];
 
 /** Ticked in advance when Admin picks a PRM role (same as the API's PRM_SUGGESTED). */
 export const PRM_SUGGESTED: Record<string, string[]> = {
   INTERNAL: ['prm.review.internal', 'prm.kyc.verify', 'prm.appointment.book'],
   LEGAL: ['prm.legal.checklist'],
-  ACCOUNTS: ['prm.record.payments', 'prm.record.registration', 'prm.close', 'prm.commission.payout', 'prm.schedule.manage', 'prm.reports'],
+  ACCOUNTS: ['prm.record.payments', 'prm.record.registration', 'prm.close', 'prm.commission.payout', 'prm.schedule.manage', 'prm.reports',
+    'irm.view', 'irm.payment.record', 'irm.payout.record', 'irm.bank.verify'],
 };

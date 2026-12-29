@@ -55,27 +55,28 @@ export class PrmReportsService {
                 count(*) FILTER (WHERE d.deal_type = 'GPL') AS gpl, count(*) FILTER (WHERE d.deal_type = 'GPI') AS gpi,
                 count(*) FILTER (WHERE d.status IN ('CLOSED', 'COMMISSION_PAID')) AS closed,
                 count(*) FILTER (WHERE d.status = 'REJECTED') AS rejected,
-                coalesce(sum(c.net), 0) AS commission_net
-           FROM prm.deals d JOIN partner.growth_partners p ON p.id = d.growth_partner_id LEFT JOIN prm.commissions c ON c.deal_id = d.id
+                coalesce(sum((SELECT sum(c.net) FROM prm.commissions c WHERE c.deal_id = d.id)), 0) AS commission_net
+           FROM prm.deals d JOIN partner.growth_partners p ON p.id = d.growth_partner_id
           WHERE ${inRange} GROUP BY p.gp_id, p.full_name ORDER BY count(*) DESC, p.full_name`, range),
       this.pool.query(
         `SELECT pr.name, pr.status, pr.project_value, pr.tenure_months,
                 coalesce(sum(i.amount) FILTER (WHERE d.status NOT IN ('DRAFT', 'REJECTED', 'WITHDRAWN')), 0) AS committed,
                 count(d.id) FILTER (WHERE d.status NOT IN ('DRAFT', 'REJECTED', 'WITHDRAWN')) AS investments,
                 coalesce((SELECT sum(m.amount) FROM prm.money_events m JOIN prm.gpi_details gi ON gi.deal_id = m.deal_id
-                           WHERE gi.project_id = pr.id AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS' AND m.paid_on BETWEEN $1::date AND $2::date), 0) AS received
+                           WHERE gi.project_id = pr.id AND m.kind = 'STAGE_PAYMENT' AND m.status = 'SUCCESS' AND NOT EXISTS (SELECT 1 FROM prm.money_events rv WHERE rv.reverses_id = m.id) AND m.paid_on BETWEEN $1::date AND $2::date), 0) AS received
            FROM prm.projects pr LEFT JOIN prm.gpi_details i ON i.project_id = pr.id LEFT JOIN prm.deals d ON d.id = i.deal_id
           WHERE ${gpiOnly}
           GROUP BY pr.id ORDER BY pr.name`, range),
       this.pool.query(
         `SELECT d.deal_code, pr.name AS project, r.year_no, r.due_date, r.amount,
-                m.paid_on, (m.id IS NOT NULL) AS paid
+                coalesce(m.paid_on, (SELECT max(ip.paid_on) FROM irm.payouts ip WHERE ip.return_id = r.id AND ip.kind = 'PAYOUT')) AS paid_on,
+                (m.id IS NOT NULL OR coalesce((SELECT sum(ip.gross) FROM irm.payouts ip WHERE ip.return_id = r.id AND ip.kind = 'PAYOUT' AND NOT EXISTS (SELECT 1 FROM irm.payouts ir WHERE ir.reverses_id = ip.id)), 0) >= r.amount - 0.005) AS paid
            FROM prm.investment_returns r JOIN prm.deals d ON d.id = r.deal_id JOIN prm.gpi_details i ON i.deal_id = d.id
            JOIN prm.projects pr ON pr.id = i.project_id LEFT JOIN prm.money_events m ON m.return_id = r.id AND m.status = 'SUCCESS'
           WHERE ${gpiOnly} AND d.status NOT IN ('DRAFT', 'REJECTED', 'WITHDRAWN') AND r.due_date BETWEEN $1::date AND $2::date
           ORDER BY r.due_date, d.deal_code`, range),
       this.pool.query(
-        `SELECT d.deal_code, d.deal_type, p.gp_id, p.full_name, c.base_amount, c.rate_percent, c.gross, c.tds_amount, c.net, c.status, c.paid_on,
+        `SELECT d.deal_code, d.deal_type, p.gp_id, p.full_name, c.stage_no, c.base_amount, c.rate_percent, c.gross, c.tds_amount, c.net, c.status, c.paid_on,
                 c.created_at
            FROM prm.commissions c JOIN prm.deals d ON d.id = c.deal_id JOIN partner.growth_partners p ON p.id = d.growth_partner_id
           WHERE ((c.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date OR c.paid_on BETWEEN $1::date AND $2::date)
@@ -95,7 +96,7 @@ export class PrmReportsService {
     const pipelineRows = [...byStatus.entries()].sort((a, b) => order(a[0]) - order(b[0])).map(([status, x]) => ({ status, label: STAFF_STATUS_LABEL[status as DealStatus], ...x }));
     const total = pipelineRows.reduce((a, r) => a + r.gpl + r.gpi, 0);
     const comms = comm.rows.map((r) => ({
-      dealCode: r.deal_code, dealType: r.deal_type, gpId: r.gp_id, partnerName: r.full_name, base: n(r.base_amount), ratePercent: n(r.rate_percent),
+      dealCode: r.deal_code, dealType: r.deal_type, gpId: r.gp_id, partnerName: r.full_name, stageNo: r.stage_no ?? null, base: n(r.base_amount), ratePercent: n(r.rate_percent),
       gross: n(r.gross), tds: n(r.tds_amount), net: n(r.net), status: r.status, paidOn: day(r.paid_on), closedOn: day(r.created_at),
     }));
     const roiRows = roi.rows.map((r) => ({ dealCode: r.deal_code, project: r.project, yearNo: r.year_no, dueDate: day(r.due_date), amount: n(r.amount), paid: r.paid, paidOn: day(r.paid_on),

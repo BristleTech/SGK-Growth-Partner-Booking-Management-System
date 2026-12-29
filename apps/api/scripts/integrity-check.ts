@@ -17,7 +17,7 @@ export const RULES: Array<[string, string, string]> = [
     `SELECT count(*) FROM booking.bookings b WHERE b.guest_count < 1
         OR b.guest_count <> (SELECT count(*) FROM booking.booking_guests g WHERE g.booking_id = b.id)
         OR EXISTS (SELECT 1 FROM booking.booking_guests g JOIN guest.guests x ON x.id = g.guest_id
-                    WHERE g.booking_id = b.id AND (btrim(coalesce(g.name_as_entered, '')) = '' OR x.mobile_e164 !~ '^\\+91[6-9][0-9]{9}$'))`],
+                    WHERE g.booking_id = b.id AND (btrim(coalesce(g.name_as_entered, '')) = '' OR x.purged_at IS NULL AND x.mobile_e164 !~ '^\\+91[6-9][0-9]{9}$'))`],
   ['DI-04', 'invalid decision-maker routes',
     `SELECT (SELECT count(*) FROM booking.bookings WHERE requested_decision_maker = 'NONE' AND (leadership_decision <> 'NOT_REQUIRED' OR routed_at IS NOT NULL))
           + (SELECT count(*) FROM booking.booking_decisions d JOIN booking.bookings b ON b.id = d.booking_id WHERE d.requested_role <> b.requested_decision_maker)`],

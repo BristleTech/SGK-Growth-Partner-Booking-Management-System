@@ -160,7 +160,7 @@ function Commission({ slabs, tds, reload, toast }: { slabs: Slab[]; tds: number;
               {f[`slabs.${i}`] && <span className="error">{f[`slabs.${i}`]}</span>}
             </div>
           ))}
-          <button type="button" className="link" onClick={() => setRows([...rows, { dealType: t, minAmount: '', maxAmount: '', ratePercent: '' }])}>+ Add a {t} slab</button>
+          <button type="button" className="link" onClick={() => setRows([...rows, { dealType: t, minAmount: '', maxAmount: '', ratePercent: '' }])}>Add a {t} slab</button>
           {f[`slabs${t}`] && <span className="error">{f[`slabs${t}`]}</span>}
         </div>
       ))}

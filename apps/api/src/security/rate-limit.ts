@@ -36,6 +36,12 @@ export const RATE_LIMIT_RULES = {
   ],
   /** Partner login: enter a code (each code still allows 5 attempts). */
   'gp-otp-verify': [{ dimension: 'ip', limit: 30, windowSeconds: 15 * 60 }],
+  /** Investor sign-in (IRM): ask for a code, and enter it. Same limits as partners. */
+  'investor-otp-request': [
+    { dimension: 'ip', limit: 20, windowSeconds: 15 * 60 },
+    { dimension: 'mobile', limit: 8, windowSeconds: 60 * 60 },
+  ],
+  'investor-otp-verify': [{ dimension: 'ip', limit: 30, windowSeconds: 15 * 60 }],
   /** Registration: ask for a code (sent to the email address entered). */
   'registration-otp': [
     { dimension: 'ip', limit: 10, windowSeconds: 15 * 60 },

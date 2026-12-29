@@ -215,9 +215,12 @@ export default function Register() {
       router.push('/account');
     } catch (e) {
       if (e instanceof ApiCallError && e.code === 'VALIDATION_FAILED') showServerErrors((e.details?.fields as Record<string, string>) ?? {});
-      else {
-        setOtpError(e instanceof ApiCallError ? e.message : 'Something went wrong. Try again.');
+      else if (e instanceof ApiCallError) {
+        setOtpError(e.message);
         setCode('');
+      } else {
+        // No answer at all (connection dropped while the files were uploading): the code is still good, keep it.
+        setOtpError('Could not send your form. Check your connection and tap Verify again.');
       }
     } finally {
       setBusy(false);

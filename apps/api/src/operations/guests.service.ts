@@ -12,15 +12,16 @@ export class GuestsService {
   async list(q: unknown) {
     const term = typeof q === 'string' ? q.trim() : '';
     const args: unknown[] = [];
-    let where = '';
+    let where = 'WHERE g.deleted_at IS NULL'; // deleted guests are in the recycle bin (0073)
     if (term) {
       args.push(`%${term}%`);
       const digits = term.replace(/\D/g, '');
-      where = `WHERE g.full_name ILIKE $1 OR EXISTS (SELECT 1 FROM booking.booking_guests bg WHERE bg.guest_id = g.id AND bg.name_as_entered ILIKE $1)`;
+      where += ` AND (g.full_name ILIKE $1 OR EXISTS (SELECT 1 FROM booking.booking_guests bg WHERE bg.guest_id = g.id AND bg.name_as_entered ILIKE $1)`;
       if (digits.length >= 3) {
         args.push(`%${digits}%`);
         where += ` OR g.mobile_e164 LIKE $2`;
       }
+      where += ')';
     }
     const { rows } = await this.pool.query(
       `SELECT g.id, g.full_name, g.mobile_e164, g.email, g.last_seen_at, jsonb_array_length(g.name_history) > 0 AS name_differs,
@@ -33,7 +34,7 @@ export class GuestsService {
 
   async detail(id: string) {
     if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
-    const g = (await this.pool.query('SELECT * FROM guest.guests WHERE id = $1', [id])).rows[0];
+    const g = (await this.pool.query('SELECT * FROM guest.guests WHERE id = $1 AND deleted_at IS NULL', [id])).rows[0];
     if (!g) throw new ApiError('NOT_FOUND');
     const bookings = (await this.pool.query(
       `SELECT b.id, b.reference_id, b.status, b.booking_date::text AS date, c.name AS cabin, to_char(s.start_time, 'HH24:MI') AS start,

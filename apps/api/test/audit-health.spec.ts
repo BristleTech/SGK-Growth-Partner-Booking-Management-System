@@ -121,9 +121,10 @@ describe('Phase 11 — audit viewer, System health, job runs, reconciliation', (
     await ins('notification-dispatch', 10_000, 'OK');
     await pool.query(`UPDATE platform.job_runs SET details = '{"queue":{"waiting":2,"delayed":1,"failed":0}}' WHERE job = 'notification-dispatch'`);
     await ins('stale-resource-reconciliation', 600_000, 'OK');
+    await ins('recycle-bin-purge', 600_000, 'OK');
     const h = (await A(app, s.admin).get('/api/v1/admin/system/health')).body;
     const st = Object.fromEntries(h.jobs.map((j: { job: string; status: string }) => [j.job, j.status]));
-    expect(st).toEqual({ 'review-hold-expiry': 'OK', 'pending-booking-expiry': 'LATE', 'alternative-slot-hold-expiry': 'FAILING', 'notification-dispatch': 'OK', 'stale-resource-reconciliation': 'OK' });
+    expect(st).toEqual({ 'review-hold-expiry': 'OK', 'pending-booking-expiry': 'LATE', 'alternative-slot-hold-expiry': 'FAILING', 'notification-dispatch': 'OK', 'stale-resource-reconciliation': 'OK', 'recycle-bin-purge': 'OK' });
     expect(h.overall).toBe('ATTENTION');
     expect(h.latestFailure).toMatchObject({ job: 'alternative-slot-hold-expiry', message: 'Database connection lost' });
     expect(h.queue).toMatchObject({ waiting: 2, delayed: 1, failed: 0 });

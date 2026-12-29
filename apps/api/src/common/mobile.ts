@@ -11,6 +11,10 @@ export function normaliseIndianMobile(input: unknown): string | null {
   return INDIAN_MOBILE.test(e164) ? e164 : null;
 }
 
+/** The number to show; an erased partner or guest (0073) has none. */
+export const shownMobile = (e164: string): string => (e164.startsWith('+') ? e164 : '—');
+
 export function maskMobile(e164: string): string {
+  if (!e164.startsWith('+')) return '—';
   return `${e164.slice(0, 3)} ${e164.slice(3, 8)} •••${e164.slice(-2)}`;
 }

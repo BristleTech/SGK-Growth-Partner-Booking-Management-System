@@ -10,7 +10,7 @@ import { inr } from '../../../lib/prm';
 import { InvReturn, InvStage, RETURN_TONE, STAGE_TONE, errorText, fmtDay } from '../../../lib/prm-closing';
 
 interface Bank { holderName: string; accountMasked: string; ifsc: string; bankName: string | null; updatedAt: string | null }
-interface Commission { dealId: string; dealCode: string; title: string; dealType: string; base: number; ratePercent: number; gross: number; tds: number; net: number; status: 'DUE' | 'PAID'; paidOn: string | null; utr: string | null; accountLast4: string | null }
+interface Commission { dealId: string; dealCode: string; title: string; dealType: string; lineId: string; stageNo: number | null; fromDealCode: string | null; receivedOn: string | null; base: number; ratePercent: number; gross: number; tds: number; net: number; status: 'DUE' | 'PAID'; paidOn: string | null; utr: string | null; accountLast4: string | null }
 interface Inv { dealId: string; dealCode: string; title: string; status: string; amount: number | null; stages: InvStage[]; returns: InvReturn[]; coInvestors: Array<{ fullName: string; sharePercent: number }> }
 interface Data { commissions: Commission[]; bank: Bank | null; investments: Inv[] }
 interface Nominee { fullName: string; relation: string; mobile: string | null; holderName: string | null; accountMasked: string | null; ifsc: string | null; bankName: string | null; consentAt: string; locked: boolean }
@@ -104,12 +104,13 @@ function Payments() {
       <section className="panel">
         <h2 className="section-title">Commission</h2>
         <div className="kpis"><div className="kpi"><span>Due</span><b>{inr(due)}</b></div><div className="kpi"><span>Settled (net)</span><b>{inr(paid)}</b></div></div>
-        {d.commissions.length === 0 ? <p className="help">Commission for each closed project shows here: gross, TDS and the net amount paid to your bank account.</p> : (
+        {d.commissions.length === 0 ? <p className="help">Commission shows here as SGK receives each investor phase payment on your projects: gross, TDS and the net amount paid to your bank account.</p> : (
           <div className="table-wrap">
             <table className="list">
-              <thead><tr><th>Project</th><th>On</th><th>Rate</th><th>Gross</th><th>TDS</th><th>Net</th><th>Status</th></tr></thead>
+              <thead><tr><th>Project</th><th>Phase</th><th>On</th><th>Rate</th><th>Gross</th><th>TDS</th><th>Net</th><th>Status</th></tr></thead>
               <tbody>{d.commissions.map((c) => (
-                <tr key={c.dealId}><td><Link className="link" href={`/projects/deal/${c.dealId}`}>{c.dealCode}</Link> {c.title}</td><td>{inr(c.base)}</td><td>{c.ratePercent}%</td><td>{inr(c.gross)}</td><td>{inr(c.tds)}</td><td><b>{inr(c.net)}</b></td>
+                <tr key={c.lineId}><td><Link className="link" href={`/projects/deal/${c.dealId}`}>{c.dealCode}</Link> {c.title}</td>
+                  <td>{c.stageNo ? `Phase ${c.stageNo}${c.fromDealCode ? ` · ${c.fromDealCode}` : ''}` : 'Whole deal'}{c.receivedOn && <span className="help"> · received {fmtDay(c.receivedOn)}</span>}</td><td>{inr(c.base)}</td><td>{c.ratePercent}%</td><td>{inr(c.gross)}</td><td>{inr(c.tds)}</td><td><b>{inr(c.net)}</b></td>
                   <td>{c.status === 'PAID' ? <span className="badge badge-ok" title={`UTR ${c.utr}`}>Paid {fmtDay(c.paidOn)}</span> : <span className="badge badge-pending">Due</span>}</td></tr>
               ))}</tbody>
             </table>

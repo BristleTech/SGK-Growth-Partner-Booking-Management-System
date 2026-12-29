@@ -42,7 +42,9 @@ describe('Phase 9 — outbox lifecycle: rollback, dedupe, SKIPPED, retries, sche
 
   /** A QUEUED external row for the dispatcher tests (cloned from a SKIPPED one; only possible in tests). */
   async function queuedEmail(): Promise<string> {
-    const src = (await pool.query(`SELECT * FROM platform.notifications WHERE channel = 'EMAIL' AND status = 'SKIPPED' LIMIT 1`)).rows[0];
+    // A partner's row: partners may get SMS, so the copy turned into SMS below cannot break the "staff never get SMS" check
+    // in notif-matrix when the suites share one database.
+    const src = (await pool.query(`SELECT * FROM platform.notifications WHERE channel = 'EMAIL' AND status = 'SKIPPED' AND recipient_type = 'GROWTH_PARTNER' ORDER BY created_at LIMIT 1`)).rows[0];
     const { rows } = await pool.query(
       `INSERT INTO platform.notifications (recipient_type, recipient_id, booking_id, partner_id, event_type, channel, template_id, payload, rendered_title, rendered_subject, rendered_body,
          dedupe_key, status, next_attempt_at) SELECT recipient_type, recipient_id, booking_id, partner_id, event_type, channel, template_id, payload, rendered_title, rendered_subject, rendered_body,
@@ -240,7 +242,7 @@ describe('Phase 9 — outbox lifecycle: rollback, dedupe, SKIPPED, retries, sche
   it('templates: allow-listed variables only; external drafts inactive and not production-approved (the database refuses activating them); read-only API', async () => {
     const t = (await A(app, s.admin).get('/api/v1/admin/notification-templates')).body;
     const PHASE_10 = ['NO_SHOW', 'MEETING_COMPLETED', 'SLOT_ENDING_10_MIN']; // added by migration 0039 (Phase 10)
-    expect(t.filter((x: { event: string }) => !PHASE_10.includes(x.event)).length).toBe(131); // + 5 GP PRM templates (migration 0054: PRM_UPDATE ×3, PRM_STAFF_UPDATE ×2)
+    expect(t.filter((x: { event: string }) => !PHASE_10.includes(x.event)).length).toBe(139); // + 5 GP PRM templates (migration 0054: PRM_UPDATE ×3, PRM_STAFF_UPDATE ×2); + 7 IRM (0064: IRM_WELCOME ×3, IRM_UPDATE ×3, IRM_STAFF_UPDATE); + 1 IRM (0068: IRM_STAFF_UPDATE email)
     expect(t.filter((x: { event: string }) => PHASE_10.includes(x.event)).length).toBe(12);
     for (const x of t) for (const v of templateVariables(`${x.title} ${x.subject ?? ''} ${x.body}`)) expect(ALLOWED_VARS).toContain(v);
     expect(t.filter((x: { channel: string }) => x.channel !== 'IN_APP').every((x: { active: boolean; approvedForProduction: boolean }) => !x.active && !x.approvedForProduction)).toBe(true);

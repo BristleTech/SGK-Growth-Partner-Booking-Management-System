@@ -30,6 +30,7 @@ export function LeaderShell({ children }: { children: (me: Staff) => ReactNode }
           <Link href="/leader" className="on">Meeting requests</Link>
           {/* GP PRM: view only for MD, CEO and BDM (decision 4). */}
           {me.permissions.includes('prm.view') && <Link href="/admin/prm">Projects (PRM)</Link>}
+          {me.permissions.includes('irm.view') && <Link href="/admin/irm">Investors (IRM)</Link>}
           {/* An MD, CEO or BDM with Sub Admin access (migration 0046–0047) can switch to the admin screens. */}
           {me.subAdminAccess && <Link href="/admin">Sub Admin area</Link>}
         </nav>

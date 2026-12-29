@@ -5,6 +5,7 @@ import { AdminShell } from '../../../components/AdminShell';
 import { api } from '../../../lib/api';
 import { KYC_STATUS, PARTNER_STATUS, fmtDate, statusBadge } from '../../../lib/labels';
 import { TableScroll } from '../../../components/TableScroll';
+import { DeleteRecordDialog, DeleteTarget } from '../../../components/DeleteRecordDialog';
 
 interface Row {
   id: string; gpId: string | null; fullName: string; mobile: string; categoryLabel: string; categoryOther: string | null;
@@ -16,7 +17,10 @@ interface Category { id: number; label: string }
 const TABS = ['PENDING_ACTIVATION', 'ACTIVE', 'REJECTED', 'DEACTIVATED'];
 
 /** V0.5 Admin → Growth Partners: tabs by status, category filter, search by name, mobile or GP ID. */
-function PartnersList() {
+function PartnersList({ canDelete }: { canDelete: boolean }) {
+  const [del, setDel] = useState<DeleteTarget | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [version, setVersion] = useState(0); // reloads the list after a delete
   const [tab, setTab] = useState('PENDING_ACTIVATION');
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
@@ -32,11 +36,12 @@ function PartnersList() {
     if (cat) p.set('categoryId', cat);
     const t = setTimeout(() => api<ListResult>(`/admin/growth-partners?${p}`).then(setData).catch(() => undefined), 200);
     return () => clearTimeout(t);
-  }, [tab, q, cat]);
+  }, [tab, q, cat, version]);
 
   return (
     <>
       <h1 className="h1">Growth Partners</h1>
+      {notice && <div className="banner banner-info" role="status">{notice} <Link className="link" href="/admin/recycle-bin">Open recycle bin</Link></div>}
       <div className="panel">
         <div className="tabs" role="tablist">
           {TABS.map((t) => (
@@ -67,7 +72,15 @@ function PartnersList() {
                   <td>{KYC_STATUS[p.kycStatus]} · {p.kycDocumentCount}</td>
                   <td>{fmtDate(p.registeredAt)}</td>
                   <td><span className={statusBadge(p.status)}>{PARTNER_STATUS[p.status]}</span></td>
-                  <td><Link className="btn btn-outline btn-sm" href={`/admin/partners/${p.id}`}>{p.status === 'PENDING_ACTIVATION' ? 'Review' : 'View'}</Link></td>
+                  <td>
+                    <div className="row-actions">
+                      <Link className="btn btn-outline btn-sm" href={`/admin/partners/${p.id}`}>{p.status === 'PENDING_ACTIVATION' ? 'Review' : 'View'}</Link>
+                      {canDelete && (
+                        <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#C40D0D' }} aria-label={`Delete ${p.fullName}`}
+                          onClick={() => setDel({ kind: 'partner', id: p.id, name: p.fullName, detail: p.gpId ?? PARTNER_STATUS[p.status] })}>Delete</button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
               {data && data.items.length === 0 && (
@@ -77,10 +90,11 @@ function PartnersList() {
           </table>
         </TableScroll>
       </div>
+      {del && <DeleteRecordDialog target={del} onClose={() => setDel(null)} onDeleted={() => { setNotice(`${del.name} moved to the recycle bin.`); setDel(null); setVersion((v) => v + 1); }} />}
     </>
   );
 }
 
 export default function Page() {
-  return <AdminShell need="partner.view">{() => <PartnersList />}</AdminShell>;
+  return <AdminShell need="partner.view">{(me) => <PartnersList canDelete={me.permissions.includes('records.delete')} />}</AdminShell>;
 }

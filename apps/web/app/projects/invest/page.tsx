@@ -6,6 +6,7 @@ import { PrmPartnerTabs } from '../../../components/PrmTabs';
 import { BackLink } from '../../../components/BackLink';
 import { FileViewer } from '../../../components/PrmFiles';
 import { PaymentTerms } from '../../../components/PrmClosing';
+import { Roi } from '../../../components/PrmRoi';
 import { api } from '../../../lib/api';
 import { inr, inrShort } from '../../../lib/prm';
 import { LEGAL_LABEL, LegalItem } from '../../../lib/prm-gpl';
@@ -13,7 +14,7 @@ import { errorText, fmtDay } from '../../../lib/prm-closing';
 
 interface ProjectCard { id: string; name: string; location: string; tenureMonths: number; projectValue: number; open: number; percentInvested: number; legalVerified: boolean | null; roi: string | null }
 interface ProjectDetail {
-  id: string; name: string; location: string; latitude: number | null; longitude: number | null; projectValue: number; govtValue: number | null; sizeText: string | null;
+  id: string; name: string; location: string; latitude: number | null; longitude: number | null; projectValue: number; sizeText: string | null;
   description: string | null; tenureMonths: number; paymentTerms: string; open: number;
   stages: Array<{ stageNo: number; percent: number; dueDate: string; endDate: string }>;
   returns: Array<{ id: string; yearNo: number; dueDate: string; kind: 'PERCENT' | 'AMOUNT'; value: number; note: string | null }>;
@@ -28,8 +29,13 @@ function Choose() {
   const [sel, setSel] = useState<ProjectDetail | null>(null);
   const [err, setErr] = useState('');
   const [viewing, setViewing] = useState<{ id: string; name: string; label: string } | null>(null);
-  useEffect(() => { api<{ items: ProjectCard[] }>('/prm/projects').then((r) => setItems(r.items)).catch(() => setErr('Could not load projects.')); }, []);
-  const open = (id: string) => api<ProjectDetail>(`/prm/projects/${id}`).then(setSel).catch(() => setErr('This project is no longer open.'));
+  const open = (id: string) => api<ProjectDetail>(`/prm/projects/${id}`).then(setSel).catch(() => setErr('This project is no longer open for investment.'));
+  useEffect(() => {
+    api<{ items: ProjectCard[] }>('/prm/projects').then((r) => setItems(r.items)).catch(() => setErr('Could not load projects.'));
+    // A shared link (/projects/invest?project=…) opens that project straight away.
+    const shared = new URLSearchParams(window.location.search).get('project');
+    if (shared && /^[0-9a-f-]{36}$/i.test(shared)) open(shared);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   async function invest() {
     if (!sel) return;
     try {
@@ -65,15 +71,16 @@ function Choose() {
       {sel && (
         <>
           <section className="panel">
-            <div className="prm-card-top"><h2 className="section-title">{sel.name}</h2><PaymentTerms text={sel.paymentTerms} /></div>
+            <div className="prm-card-top"><h2 className="section-title">{sel.name}</h2><span className="row-actions"><ShareProject id={sel.id} name={sel.name} /><PaymentTerms text={sel.paymentTerms} /></span></div>
             <dl className="kvs">
               <div><dt>Location</dt><dd>{sel.location}</dd></div>
               <div><dt>Tenure</dt><dd>{sel.tenureMonths} months</dd></div>
               <div><dt>Project value</dt><dd>{inr(sel.projectValue)}</dd></div>
               <div><dt>Still open</dt><dd><b>{inr(sel.open)}</b></dd></div>
               {sel.sizeText && <div><dt>Size</dt><dd>{sel.sizeText}</dd></div>}
-              {sel.govtValue && <div><dt>Government value</dt><dd>{inr(sel.govtValue)}</dd></div>}
             </dl>
+            {/* The project's return on its value, from the return rows SGK set: like a share price, green ▲ profit / red ▼ loss. */}
+            <Roi projectValue={sel.projectValue} returns={sel.returns} />
             {sel.description && <p className="body-sm prm-pre">{sel.description}</p>}
           </section>
           {sel.legal && (
@@ -93,10 +100,36 @@ function Choose() {
               <ul className="kyc">{sel.documents.map((f) => <li key={f.id}><div className="name"><b>{f.name}</b><span className="file">{f.fromLandDeal ? 'Land document' : 'Project document'}</span></div><div className="actions"><button className="btn btn-outline btn-sm" onClick={() => setViewing({ id: f.id, name: f.name, label: f.fromLandDeal ? 'Land document' : 'Project document' })}>Open</button></div></li>)}</ul>
             </section>
           )}
-          <div className="prm-wizard-nav"><button className="btn btn-ghost" onClick={() => setSel(null)}>All projects</button><button className="btn btn-primary" onClick={invest}>Invest in this project</button></div>
+          <div className="prm-wizard-nav"><button className="btn btn-ghost" onClick={() => { setSel(null); window.history.replaceState(null, '', '/projects/invest'); }}>All projects</button><button className="btn btn-primary" disabled={sel.open <= 0} onClick={invest}>{sel.open > 0 ? 'Invest in this project' : 'Fully invested'}</button></div>
         </>
       )}
       {viewing && <FileViewer file={viewing} onClose={() => setViewing(null)} />}
+    </>
+  );
+}
+
+/**
+ * Share a project: sends a link to this page. Whoever opens it must log in as a Growth Partner to see the project
+ * (nothing about the project is in the link or the message, only its name).
+ */
+function ShareProject({ id, name }: { id: string; name: string }) {
+  const [done, setDone] = useState('');
+  const url = `${window.location.origin}/projects/invest?project=${id}`;
+  const text = `SGK investment project: ${name}. Log in to the SGK Growth Partner app to see it.`;
+  async function share() {
+    try {
+      if (navigator.share) { await navigator.share({ title: name, text, url }); return; }
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      setDone('Link copied');
+    } catch {
+      /* the person closed the share sheet */
+    }
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-outline btn-sm" onClick={share}>Share</button>
+      <a className="btn btn-ghost btn-sm" href={`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+      {done && <span className="help" role="status">{done}</span>}
     </>
   );
 }

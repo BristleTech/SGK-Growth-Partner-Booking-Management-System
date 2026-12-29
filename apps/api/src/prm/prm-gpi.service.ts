@@ -10,15 +10,21 @@ import { FILE_STORAGE, FileStorage } from '../files/file-storage';
 import { DealStatus } from './deal-status';
 import { LEGAL_ITEMS } from './gpl-fields';
 import { MODES, parsePayment, slabRate } from './prm-closing.service';
+import { GPI_EARNING, PrmMoneyService, staffActor } from './prm-money.service';
 import { PrmFileKind, PrmFilesService, canOpen } from './prm-files.service';
 import { cleanEmail, clearStaleAcceptance } from './prm-consent.service';
 import { Upload, addEvent, inTx } from './prm-gpl.service';
 import { PRM_PERMISSION } from './prm-permissions';
 import { PrmSettingsService } from './prm-settings.service';
+import { LIVE_STAGE_PAYMENT, movedStageDates, stageReceivedByDeal } from '../irm/irm-book';
+import { createInvestorAccounts } from '../irm/irm-accounts';
+import { dayText, splitByShare } from '../irm/irm-status';
 
 /** Investments that count against a project's value (over-investment is blocked). */
 const COUNTED = `d.status NOT IN ('DRAFT', 'REJECTED', 'WITHDRAWN')`;
 /** Until the go-ahead, SGK may still adjust an investment's stage dates and returns. */
+/** The first two payment phases start the project, so every investment commits to them (24 Dec 2026). */
+const ALWAYS_COMMITTED = [1, 2];
 const SCHEDULE_OPEN: DealStatus[] = ['SUBMITTED', 'RESUBMITTED', 'INTERNAL_REVIEW', 'CHANGES_REQUESTED', 'AWAITING_FINAL_APPROVAL'];
 const CO_KINDS: Record<string, string> = { PHOTO: 'CO_INVESTOR_PHOTO', AADHAAR: 'CO_INVESTOR_AADHAAR', PAN: 'CO_INVESTOR_PAN' };
 /** The nominee's KYC, kept on the investor's row (one nominee per investor, 18 Dec 2026). */
@@ -32,15 +38,19 @@ const todayIst = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slic
 const txt = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 
 interface StageIn { stageNo: number; percent: number; dueDate: string; endDate: string }
-interface ReturnIn { yearNo: number; dueDate: string; kind: 'PERCENT' | 'AMOUNT'; value: number; note: string | null }
+type RowType = 'RETURN' | 'PRINCIPAL' | 'REFUND';
+interface ReturnIn { yearNo: number; dueDate: string; kind: 'PERCENT' | 'AMOUNT'; value: number; note: string | null; rowType: RowType }
 
-/** Validates the 4 payment stages (% typed by Admin, total 100, end date on or after due date) and the return rows. */
+/** A project starts with 4 payment phases; Admin can add more, up to this many (19 Dec 2026). */
+export const MAX_STAGES = 20;
+
+/** Validates the payment phases (% typed by Admin, total 100, end date on or after due date) and the return rows. */
 export function parseSchedule(body: Record<string, unknown>, opts: { percentsFixed?: boolean } = {}): { stages: StageIn[]; returns: ReturnIn[]; fields: Record<string, string> } {
   const fields: Record<string, string> = {};
   const rawStages = Array.isArray(body.stages) ? body.stages : [];
   const stages: StageIn[] = [];
-  if (rawStages.length !== 4) fields.stages = 'Give all 4 payment stages';
-  rawStages.slice(0, 4).forEach((s: any, i: number) => {
+  if (!rawStages.length || rawStages.length > MAX_STAGES) fields.stages = `Give 1 to ${MAX_STAGES} payment phases`;
+  rawStages.slice(0, MAX_STAGES).forEach((s: any, i: number) => {
     const percent = Number(s?.percent);
     if (!opts.percentsFixed && (!Number.isFinite(percent) || percent <= 0 || percent > 100)) fields[`stages.${i + 1}.percent`] = 'Enter a % above 0';
     if (!isDay(s?.dueDate)) fields[`stages.${i + 1}.dueDate`] = 'Choose the due date';
@@ -48,7 +58,7 @@ export function parseSchedule(body: Record<string, unknown>, opts: { percentsFix
     else if (isDay(s?.dueDate) && s.endDate < s.dueDate) fields[`stages.${i + 1}.endDate`] = 'The end date must be on or after the due date';
     stages.push({ stageNo: i + 1, percent: round2(percent), dueDate: s?.dueDate, endDate: s?.endDate });
   });
-  if (!opts.percentsFixed && stages.length === 4 && Math.abs(stages.reduce((a, s) => a + (s.percent || 0), 0) - 100) > 0.001) fields.stages = 'The 4 stages must total 100%';
+  if (!opts.percentsFixed && stages.length && Math.abs(stages.reduce((a, s) => a + (s.percent || 0), 0) - 100) > 0.001) fields.stages = 'The payment phases must total 100%';
   for (let i = 1; i < stages.length; i++) if (stages[i].dueDate && stages[i - 1].dueDate && stages[i].dueDate < stages[i - 1].dueDate) fields[`stages.${i + 1}.dueDate`] = 'Stages must be in date order';
   const rawReturns = Array.isArray(body.returns) ? body.returns : [];
   const returns: ReturnIn[] = [];
@@ -62,7 +72,9 @@ export function parseSchedule(body: Record<string, unknown>, opts: { percentsFix
     if (!isDay(r?.dueDate)) fields[`returns.${i}.dueDate`] = 'Choose the date';
     if (!kind) fields[`returns.${i}.kind`] = 'Choose % or ₹';
     if (!Number.isFinite(value) || value <= 0 || (kind === 'PERCENT' && value > 1000) || value > 999_999_999_999) fields[`returns.${i}.value`] = 'Enter a value above 0';
-    returns.push({ yearNo, dueDate: r?.dueDate, kind: kind ?? 'PERCENT', value: round2(value), note: txt(r?.note, 300) || null });
+    // IRM: a row is a yearly return, the principal given back at the end, or a refund (default: return).
+    const rowType: RowType = r?.rowType === 'PRINCIPAL' || r?.rowType === 'REFUND' ? r.rowType : 'RETURN';
+    returns.push({ yearNo, dueDate: r?.dueDate, kind: kind ?? 'PERCENT', value: round2(value), note: txt(r?.note, 300) || null, rowType });
   });
   return { stages, returns, fields };
 }
@@ -85,6 +97,7 @@ export class PrmGpiService {
     private readonly files: PrmFilesService,
     private readonly settings: PrmSettingsService,
     private readonly audit: AuditService,
+    private readonly money: PrmMoneyService,
   ) {}
 
   private staffAudit(c: PoolClient | null, actor: StaffContext, meta: RequestMeta, action: string, entityType: string, entityId: string, extra: Record<string, unknown>) {
@@ -176,11 +189,11 @@ export class PrmGpiService {
   private async schedule(db: Pool | PoolClient, projectId: string) {
     const [st, rt] = await Promise.all([
       db.query('SELECT stage_no, percent, due_date, end_date FROM prm.project_stages WHERE project_id = $1 ORDER BY stage_no', [projectId]),
-      db.query('SELECT id, year_no, due_date, kind, value, note FROM prm.project_returns WHERE project_id = $1 ORDER BY due_date, year_no', [projectId]),
+      db.query('SELECT id, year_no, due_date, kind, value, note, row_type FROM prm.project_returns WHERE project_id = $1 ORDER BY due_date, year_no', [projectId]),
     ]);
     return {
       stages: st.rows.map((s) => ({ stageNo: s.stage_no, percent: num(s.percent), dueDate: day(s.due_date), endDate: day(s.end_date) })),
-      returns: rt.rows.map((r) => ({ id: r.id, yearNo: r.year_no, dueDate: day(r.due_date), kind: r.kind, value: num(r.value), note: r.note })),
+      returns: rt.rows.map((r) => ({ id: r.id, yearNo: r.year_no, dueDate: day(r.due_date), kind: r.kind, value: num(r.value), note: r.note, rowType: r.row_type as RowType })),
     };
   }
 
@@ -223,6 +236,7 @@ export class PrmGpiService {
       ...this.projectView(p), invested, open: Math.max(0, Number(p.project_value) - invested), ...(await this.schedule(this.pool, id)),
       legal: await this.legalFor(this.pool, p), documents: await this.projectFiles(this.pool, id),
       investments: inv.rows.map((r) => ({ dealId: r.id, dealCode: r.deal_code, status: r.status, amount: num(r.amount), partnerName: r.full_name })),
+      money: await this.money.projectMoney(id),
       can: { edit: has(PRM_PERMISSION.projectsPublish), schedule: has(PRM_PERMISSION.scheduleManage) },
     };
   }
@@ -270,7 +284,7 @@ export class PrmGpiService {
     });
   }
 
-  /** Sets the project's 4 payment stages and its return rows (prm.schedule.manage). New investments copy them. */
+  /** Sets the project's payment phases and its return rows (prm.schedule.manage). New investments copy them. */
   async setProjectSchedule(actor: StaffContext, id: string, body: Record<string, unknown>, meta: RequestMeta) {
     const s = parseSchedule(body);
     if (Object.keys(s.fields).length) throw new ApiError('VALIDATION_FAILED', { fields: s.fields });
@@ -283,7 +297,7 @@ export class PrmGpiService {
         await c.query('INSERT INTO prm.project_stages (project_id, stage_no, percent, due_date, end_date) VALUES ($1, $2, $3, $4, $5)', [id, st.stageNo, st.percent, st.dueDate, st.endDate]);
       }
       for (const r of s.returns) {
-        await c.query('INSERT INTO prm.project_returns (project_id, year_no, due_date, kind, value, note) VALUES ($1, $2, $3, $4, $5, $6)', [id, r.yearNo, r.dueDate, r.kind, r.value, r.note]);
+        await c.query('INSERT INTO prm.project_returns (project_id, year_no, due_date, kind, value, note, row_type) VALUES ($1, $2, $3, $4, $5, $6, $7)', [id, r.yearNo, r.dueDate, r.kind, r.value, r.note, r.rowType]);
       }
       await c.query('UPDATE prm.projects SET updated_at = now() WHERE id = $1', [id]);
       await this.staffAudit(c, actor, meta, 'PRM_PROJECT_SCHEDULE_CHANGED', 'prm_project', id, { before, after: { stages: s.stages, returns: s.returns } });
@@ -299,7 +313,7 @@ export class PrmGpiService {
       const p = await this.projectRow(c, id);
       if (status === 'PUBLISHED') {
         const sch = await this.schedule(c, id);
-        if (sch.stages.length !== 4 || !sch.returns.length) throw new ApiError('VALIDATION_FAILED', { fields: { status: 'Set the 4 payment stages and the return schedule first' } }, 'Set the 4 payment stages and the return schedule first.');
+        if (!sch.stages.length || !sch.returns.length) throw new ApiError('VALIDATION_FAILED', { fields: { status: 'Set the payment phases and the return schedule first' } }, 'Set the payment phases and the return schedule first.');
       }
       await c.query(`UPDATE prm.projects SET status = $2::varchar, published_at = CASE WHEN $2::varchar = 'PUBLISHED' THEN coalesce(published_at, now()) ELSE published_at END, updated_at = now() WHERE id = $1`, [id, status]);
       await this.staffAudit(c, actor, meta, status === 'PUBLISHED' ? 'PRM_PROJECT_PUBLISHED' : 'PRM_PROJECT_UNPUBLISHED', 'prm_project', id, { before: { status: p.status }, after: { status } });
@@ -357,7 +371,7 @@ export class PrmGpiService {
     const invested = await this.invested(this.pool, id);
     const s = await this.settings.view();
     return {
-      ...this.projectView(p), sourceDealId: undefined, invested, open: Math.max(0, Number(p.project_value) - invested), ...(await this.schedule(this.pool, id)),
+      ...this.projectView(p), sourceDealId: undefined, govtValue: undefined, invested, open: Math.max(0, Number(p.project_value) - invested), ...(await this.schedule(this.pool, id)), // partners do not see the government value (20 Dec 2026)
       legal: await this.legalFor(this.pool, p), documents: await this.projectFiles(this.pool, id), slabs: s.slabs.filter((x) => x.dealType === 'GPI'),
     };
   }
@@ -379,7 +393,8 @@ export class PrmGpiService {
   /** Copies the project's stages and returns into the investment (keeping which stages were ticked). */
   private async copySchedule(c: PoolClient, dealId: string, projectId: string, amount: number | null) {
     const sch = await this.schedule(c, projectId);
-    const ticked = new Set((await c.query('SELECT stage_no FROM prm.investment_stages WHERE deal_id = $1 AND committed', [dealId])).rows.map((r) => r.stage_no));
+    const old = (await c.query('SELECT stage_no, committed FROM prm.investment_stages WHERE deal_id = $1', [dealId])).rows;
+    const ticked = new Set(old.length ? old.filter((r) => r.committed).map((r) => r.stage_no) : ALWAYS_COMMITTED);
     await c.query('DELETE FROM prm.investment_stages WHERE deal_id = $1', [dealId]);
     await c.query('DELETE FROM prm.investment_returns WHERE deal_id = $1', [dealId]);
     for (const s of sch.stages) {
@@ -387,8 +402,8 @@ export class PrmGpiService {
         [dealId, s.stageNo, s.percent, round2(((amount ?? 0) * (s.percent ?? 0)) / 100), s.dueDate, s.endDate, ticked.has(s.stageNo)]);
     }
     for (const r of sch.returns) {
-      await c.query('INSERT INTO prm.investment_returns (deal_id, year_no, due_date, kind, value, amount, note) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-        [dealId, r.yearNo, r.dueDate, r.kind, r.value, r.kind === 'PERCENT' ? round2(((amount ?? 0) * (r.value ?? 0)) / 100) : r.value, r.note]);
+      await c.query('INSERT INTO prm.investment_returns (deal_id, year_no, due_date, kind, value, amount, note, row_type) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+        [dealId, r.yearNo, r.dueDate, r.kind, r.value, r.kind === 'PERCENT' ? round2(((amount ?? 0) * (r.value ?? 0)) / 100) : r.value, r.note, r.rowType ?? 'RETURN']);
     }
   }
 
@@ -431,8 +446,14 @@ export class PrmGpiService {
       }
       if (body.committedStages !== undefined) {
         const list = Array.isArray(body.committedStages) ? body.committedStages.map(Number) : [];
-        if (list.some((n) => !Number.isInteger(n) || n < 1 || n > 4)) fields.committedStages = 'Stages are 1 to 4';
-        else await c.query('UPDATE prm.investment_stages SET committed = stage_no = ANY($2::smallint[]) WHERE deal_id = $1', [dealId, list]);
+        const count = Number((await c.query('SELECT count(*) AS n FROM prm.investment_stages WHERE deal_id = $1', [dealId])).rows[0].n);
+        if (list.some((n) => !Number.isInteger(n) || n < 1 || n > count)) fields.committedStages = `Phases are 1 to ${count}`;
+        else {
+          // Phases 1 and 2 are always committed. Adding one an investor did not read about needs their acceptance again.
+          const added = await c.query('SELECT 1 FROM prm.investment_stages WHERE deal_id = $1 AND stage_no = ANY($2::smallint[]) AND NOT committed', [dealId, ALWAYS_COMMITTED]);
+          await c.query('UPDATE prm.investment_stages SET committed = stage_no = ANY($2::smallint[]) WHERE deal_id = $1', [dealId, [...new Set([...list, ...ALWAYS_COMMITTED])]]);
+          if (added.rowCount) await c.query('UPDATE prm.co_investors SET accepted_at = NULL, accepted_amount = NULL, accepted_share = NULL, accepted_email = NULL WHERE deal_id = $1 AND accepted_at IS NOT NULL', [dealId]);
+        }
       }
       if (Object.keys(fields).length) throw new ApiError('VALIDATION_FAILED', { fields });
       await c.query('UPDATE prm.deals SET updated_at = now() WHERE id = $1', [dealId]);
@@ -521,8 +542,8 @@ export class PrmGpiService {
       const open = Number(p.project_value) - (await this.invested(c, d.project_id, dealId));
       if (!amount) fields.amount = 'Enter the amount';
       else if (amount > open) fields.amount = `Up to ₹${open.toLocaleString('en-IN')} is still open on this project`;
-      const committed = Number((await c.query('SELECT count(*) AS n FROM prm.investment_stages WHERE deal_id = $1 AND committed', [dealId])).rows[0].n);
-      if (!committed) fields.committedStages = 'Tick at least one payment stage';
+      const missing = await c.query('SELECT 1 FROM prm.investment_stages WHERE deal_id = $1 AND stage_no = ANY($2::smallint[]) AND NOT committed', [dealId, ALWAYS_COMMITTED]);
+      if (missing.rowCount) fields.committedStages = 'Payment stages 1 and 2 are always included: open the amount step and save it again';
       const people = (await c.query('SELECT * FROM prm.co_investors WHERE deal_id = $1 ORDER BY sort_order', [dealId])).rows;
       if (!people.length) fields.coInvestors = 'Add at least one investor (add yourself as a row if you invest)';
       const total = people.reduce((a, x) => a + Number(x.share_percent), 0);
@@ -596,12 +617,14 @@ export class PrmGpiService {
       const d = (await c.query(`SELECT d.status, g.amount FROM prm.deals d JOIN prm.gpi_details g ON g.deal_id = d.id WHERE d.id = $1 FOR UPDATE OF d`, [dealId])).rows[0];
       if (!d) throw new ApiError('NOT_FOUND');
       if (!SCHEDULE_OPEN.includes(d.status)) throw new ApiError('INVALID_STATE_TRANSITION', { status: d.status }, 'The schedule is fixed once the investment is approved.');
+      const count = Number((await c.query('SELECT count(*) AS n FROM prm.investment_stages WHERE deal_id = $1', [dealId])).rows[0].n);
+      if (s.stages.length !== count) throw new ApiError('VALIDATION_FAILED', { fields: { stages: `Give the dates for all ${count} payment phases` } });
       const amount = Number(d.amount ?? 0);
       for (const st of s.stages) await c.query('UPDATE prm.investment_stages SET due_date = $3, end_date = $4 WHERE deal_id = $1 AND stage_no = $2', [dealId, st.stageNo, st.dueDate, st.endDate]);
       await c.query('DELETE FROM prm.investment_returns WHERE deal_id = $1', [dealId]);
       for (const r of s.returns) {
-        await c.query('INSERT INTO prm.investment_returns (deal_id, year_no, due_date, kind, value, amount, note) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-          [dealId, r.yearNo, r.dueDate, r.kind, r.value, r.kind === 'PERCENT' ? round2((amount * r.value) / 100) : r.value, r.note]);
+        await c.query('INSERT INTO prm.investment_returns (deal_id, year_no, due_date, kind, value, amount, note, row_type) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+          [dealId, r.yearNo, r.dueDate, r.kind, r.value, r.kind === 'PERCENT' ? round2((amount * r.value) / 100) : r.value, r.note, r.rowType]);
       }
       await addEvent(c, { dealId, event: 'SCHEDULE_CHANGED', partnerVisible: true, comment: 'SGK updated the payment dates or the return schedule.', actorType: 'STAFF', actorId: actor.staffId });
       await this.staffAudit(c, actor, meta, 'PRM_INVESTMENT_SCHEDULE_CHANGED', 'prm_deal', dealId, { after: { stages: s.stages, returns: s.returns } });
@@ -645,12 +668,19 @@ export class PrmGpiService {
     return null;
   }
 
-  /** "Mark received / failed / on hold" for one payment stage (prm.record.payments). After the partner's Confirm, the first Success is the Advance. */
+  /**
+   * "Mark received / failed / on hold" for one payment phase (prm.record.payments or irm.payment.record).
+   * IRM (Layer 3): money is recorded per investor (`coInvestorId`), who may pay their part in more than one go; without
+   * it the amount is split between the investors by share (one row each). A payment may not take an investor past their
+   * part. After the partner's Confirm, the first Success is the Advance, which also opens the investor accounts.
+   */
   async recordStagePayment(actor: StaffContext, dealId: string, body: Record<string, unknown>, file: Upload | undefined, meta: RequestMeta) {
     const stageNo = Number(body.stageNo);
     const p = parsePayment(body, todayIst());
-    if (!Number.isInteger(stageNo) || stageNo < 1 || stageNo > 4) p.fields.stageNo = 'Choose the stage';
+    if (!Number.isInteger(stageNo) || stageNo < 1 || stageNo > MAX_STAGES) p.fields.stageNo = 'Choose the phase';
     const status = this.parseStatus(body, file, p.fields);
+    const coInvestorId = typeof body.coInvestorId === 'string' && body.coInvestorId ? body.coInvestorId : null;
+    if (coInvestorId && !UUID_RE.test(coInvestorId)) p.fields.coInvestorId = 'Choose the investor';
     if (Object.keys(p.fields).length) throw new ApiError('VALIDATION_FAILED', { fields: p.fields });
     return inTx(this.pool, async (c) => {
       if (!UUID_RE.test(dealId)) throw new ApiError('NOT_FOUND');
@@ -658,8 +688,50 @@ export class PrmGpiService {
       if (!d || d.deal_type !== 'GPI') throw new ApiError('NOT_FOUND');
       const allowed: DealStatus[] = ['INTERNAL_REVIEW', 'AWAITING_FINAL_APPROVAL', 'GO_AHEAD_SENT', 'PARTNER_CONFIRMED', 'ADVANCE_DONE', 'AGREEMENT_DONE', 'CLOSED', 'COMMISSION_PAID'];
       if (!allowed.includes(d.status)) throw new ApiError('INVALID_STATE_TRANSITION', { status: d.status });
+      const stage = (await c.query('SELECT amount FROM prm.investment_stages WHERE deal_id = $1 AND stage_no = $2', [dealId, stageNo])).rows[0];
+      if (!stage) throw new ApiError('VALIDATION_FAILED', { fields: { stageNo: 'This investment has no such phase' } });
+      const people = (await c.query('SELECT id, full_name, share_percent FROM prm.co_investors WHERE deal_id = $1 ORDER BY sort_order, id', [dealId])).rows;
+      const who = coInvestorId ? people.find((x) => x.id === coInvestorId) : null;
+      if (coInvestorId && !who) throw new ApiError('VALIDATION_FAILED', { fields: { coInvestorId: 'This person is not an investor in this investment' } });
       const fileId = file ? (await this.files.store(c, { kind: 'RECEIPT', file, dealId, partnerId: null, uploadedBy: { type: 'STAFF', id: actor.staffId } })).id : null;
-      const was = await this.saveMoney(c, actor, dealId, { kind: 'STAGE_PAYMENT', stageNo }, p.value, status, fileId);
+      const v = p.value;
+      let was: string | null = null;
+      if (status === 'SUCCESS') {
+        // Each investor owes their share of the phase; a payment may not take anyone past their part.
+        // A payment for the whole phase is one row for the investment, counted for each investor by their share (the
+        // commission line stays one per payment); a payment from one investor is their own row.
+        const parts = splitByShare(Number(stage.amount), people.map((x) => Number(x.share_percent)));
+        const got = await this.receivedByInvestor(c, dealId, stageNo, people);
+        const checks = who ? [{ name: who.full_name, amount: v.amount, part: parts[people.indexOf(who)], got: got.get(who.id) ?? 0 }]
+          : people.length ? splitByShare(v.amount, people.map((x) => Number(x.share_percent))).map((a, i) => ({ name: people[i].full_name, amount: a, part: parts[i], got: got.get(people[i].id) ?? 0 }))
+          : [{ name: 'This investment', amount: v.amount, part: Number(stage.amount), got: (await stageReceivedByDeal(c, dealId)).get(stageNo) ?? 0 }];
+        for (const r of checks) {
+          const left = round2(r.part - r.got);
+          if (r.amount > left + 0.005) {
+            throw new ApiError('VALIDATION_FAILED', { fields: { amount: left <= 0 ? `${r.name} has already paid their part of phase ${stageNo}` : `${r.name} has ₹${left.toLocaleString('en-IN')} left to pay for phase ${stageNo}` } });
+          }
+        }
+        await c.query(
+          `INSERT INTO prm.money_events (deal_id, kind, stage_no, co_investor_id, amount, paid_on, mode, reference, receipt_file_id, note, recorded_by, status)
+           VALUES ($1, 'STAGE_PAYMENT', $2, $3, $4, $5, $6, $7, $8, $9, $10, 'SUCCESS')`,
+          [dealId, stageNo, who?.id ?? null, v.amount, v.paidOn, v.mode, v.reference, fileId, v.note, actor.staffId]);
+        // An earlier Failed / On-hold row stays as the record of what happened; it never counts as received.
+      } else {
+        // A Failed / On-hold payment is one row, updated in place until it is settled.
+        const prev = (await c.query(
+          `SELECT id, status FROM prm.money_events WHERE deal_id = $1 AND kind = 'STAGE_PAYMENT' AND stage_no = $2 AND co_investor_id IS NOT DISTINCT FROM $3 AND status <> 'SUCCESS' FOR UPDATE`,
+          [dealId, stageNo, coInvestorId])).rows[0];
+        if (prev) {
+          was = prev.status;
+          await c.query(`UPDATE prm.money_events SET amount = $2, paid_on = $3, mode = $4, reference = $5, receipt_file_id = coalesce($6, receipt_file_id), note = $7, status = $8,
+                                status_changed_at = now(), recorded_by = $9 WHERE id = $1`, [prev.id, v.amount, v.paidOn, v.mode, v.reference, fileId, v.note, status, actor.staffId]);
+        } else {
+          await c.query(
+            `INSERT INTO prm.money_events (deal_id, kind, stage_no, co_investor_id, amount, paid_on, mode, reference, receipt_file_id, note, recorded_by, status)
+             VALUES ($1, 'STAGE_PAYMENT', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+            [dealId, stageNo, coInvestorId, v.amount, v.paidOn, v.mode, v.reference, fileId, v.note, actor.staffId, status]);
+        }
+      }
       let dealStatus = d.status as DealStatus;
       if (status === 'SUCCESS') {
         // An unticked stage that is paid becomes committed.
@@ -669,16 +741,54 @@ export class PrmGpiService {
           await c.query(`UPDATE prm.deals SET status = 'ADVANCE_DONE', status_changed_at = now(), updated_at = now() WHERE id = $1`, [dealId]);
         }
       }
-      const amt = `₹${p.value.amount.toLocaleString('en-IN')}`;
-      const notice = status === 'SUCCESS' ? `Payment for stage ${stageNo} received: ${amt} on ${p.value.paidOn}.`
-        : `Payment for stage ${stageNo} (${amt}) is ${status === 'HOLD' ? 'on hold' : 'failed'}: ${p.value.note}`;
+      // Commission follows the money: this payment earns the GPI and GPL partners their part, and the landowner theirs.
+      if (status === 'SUCCESS' && GPI_EARNING.includes(dealStatus)) {
+        const projectId = await this.money.projectOf(c, dealId);
+        if (projectId) await this.money.syncProject(c, projectId, staffActor(actor), meta);
+      }
+      const amt = `₹${v.amount.toLocaleString('en-IN')}`;
+      const from = who ? ` from ${who.full_name}` : '';
+      const notice = status === 'SUCCESS' ? `Payment for stage ${stageNo}${from} received: ${amt} on ${v.paidOn}.`
+        : `Payment for stage ${stageNo}${from} (${amt}) is ${status === 'HOLD' ? 'on hold' : 'failed'}: ${v.note}`;
       await addEvent(c, { dealId, event: status === 'SUCCESS' ? 'STAGE_PAYMENT_RECORDED' : `STAGE_PAYMENT_${status}`, from: d.status, to: dealStatus, comment: notice, attachmentId: fileId, partnerVisible: true, actorType: 'STAFF', actorId: actor.staffId });
       await this.staffAudit(c, actor, meta, status === 'SUCCESS' ? 'PRM_STAGE_PAYMENT_RECORDED' : 'PRM_PAYMENT_STATUS', 'prm_deal', dealId, {
-        before: was ? { paymentStatus: was } : null, after: { stageNo, ...p.value, status, receiptFileId: fileId, dealStatus }, metadata: { notice },
+        before: was ? { paymentStatus: was } : null, after: { stageNo, coInvestorId, ...v, status, receiptFileId: fileId, dealStatus }, metadata: { notice },
       });
+      // IRM: once the Advance is in, every investor gets their account (one per PAN); and each is told what was received.
+      if (dealStatus === 'ADVANCE_DONE' && d.status !== 'ADVANCE_DONE') {
+        await createInvestorAccounts(c, this.audit, dealId, staffActor(actor), meta, { welcome: true });
+      }
+      if (status === 'SUCCESS') await this.tellInvestors(c, actor, meta, dealId, stageNo, people, who?.id ?? null, v.amount, v.paidOn);
       return { status: dealStatus, paymentStatus: status };
     });
   }
+
+  /** What each investor has paid for one phase (their own rows plus their share of any row for the whole investment). */
+  private async receivedByInvestor(c: PoolClient, dealId: string, stageNo: number, people: Array<{ id: string; share_percent: unknown }>): Promise<Map<string, number>> {
+    const rows = (await c.query(`SELECT m.co_investor_id, m.amount FROM prm.money_events m WHERE m.deal_id = $1 AND m.stage_no = $2 AND ${LIVE_STAGE_PAYMENT}`, [dealId, stageNo])).rows;
+    const out = new Map<string, number>();
+    for (const r of rows) {
+      if (r.co_investor_id) out.set(r.co_investor_id, round2((out.get(r.co_investor_id) ?? 0) + Number(r.amount)));
+      else splitByShare(Number(r.amount), people.map((x) => Number(x.share_percent))).forEach((a, i) => out.set(people[i].id, round2((out.get(people[i].id) ?? 0) + a)));
+    }
+    return out;
+  }
+
+  /** "Payment received" to each investor with an account (IRM): their own payment, or their share of a whole-phase one. */
+  private async tellInvestors(c: PoolClient, actor: StaffContext, meta: RequestMeta, dealId: string, stageNo: number,
+    people: Array<{ id: string; share_percent: unknown }>, coInvestorId: string | null, amount: number, paidOn: string) {
+    const split = coInvestorId ? null : splitByShare(amount, people.map((x) => Number(x.share_percent)));
+    const hs = (await c.query(`SELECT h.investor_id, h.co_investor_id FROM irm.holdings h WHERE h.deal_id = $1`, [dealId])).rows;
+    for (const h of hs) {
+      const mine = coInvestorId ? (h.co_investor_id === coInvestorId ? amount : 0) : split![people.findIndex((x) => x.id === h.co_investor_id)] ?? 0;
+      if (mine <= 0) continue;
+      await this.staffAudit(c, actor, meta, 'IRM_PAYMENT_RECEIVED', 'irm_investor', h.investor_id, {
+        after: { dealId, stageNo, amount: mine, paidOn },
+        metadata: { dealId, investorNotice: { headline: 'Payment received', message: `SGK received your payment of ₹${mine.toLocaleString('en-IN')} for phase ${stageNo} on ${dayText(paidOn)}.` } },
+      });
+    }
+  }
+
 
   /** A return paid to the investors (prm.record.payments), after the Agreement: Success, Failed or On hold with proof. */
   async recordReturnPaid(actor: StaffContext, dealId: string, returnId: string, body: Record<string, unknown>, file: Upload | undefined, meta: RequestMeta) {
@@ -688,6 +798,10 @@ export class PrmGpiService {
       const r = (await c.query('SELECT * FROM prm.investment_returns WHERE id = $1 AND deal_id = $2', [returnId, dealId])).rows[0];
       if (!d || !r) throw new ApiError('NOT_FOUND');
       if (!['AGREEMENT_DONE', 'CLOSED', 'COMMISSION_PAID'].includes(d.status)) throw new ApiError('INVALID_STATE_TRANSITION', { status: d.status }, 'Returns are paid after the Agreement.');
+      // IRM: once the investors have accounts, each one's payout (with TDS and their bank) is recorded in Investors → Payouts.
+      if ((await c.query('SELECT 1 FROM irm.holdings WHERE deal_id = $1 LIMIT 1', [dealId])).rowCount) {
+        throw new ApiError('INVALID_STATE_TRANSITION', { use: 'IRM_PAYOUTS' }, 'Record this return per investor in Investors → Payouts.');
+      }
       const p = parsePayment({ ...body, amount: body.amount ?? r.amount }, todayIst());
       const status = this.parseStatus(body, file, p.fields);
       if (Object.keys(p.fields).length) throw new ApiError('VALIDATION_FAILED', { fields: p.fields });
@@ -719,12 +833,28 @@ export class PrmGpiService {
       this.pool.query('SELECT * FROM prm.co_investors WHERE deal_id = $1 ORDER BY sort_order', [dealId]),
       this.pool.query(`SELECT id, kind, co_investor_id, original_filename, size_bytes, mime_type, aadhaar_last4, created_at FROM prm.files WHERE deal_id = $1 AND co_investor_id IS NOT NULL AND removed_at IS NULL`, [dealId]),
       this.pool.query(`SELECT k.subject, k.item, k.status, k.note, k.file_id, k.checked_at, s.full_name FROM prm.kyc_checks k JOIN identity.staff_users s ON s.id = k.checked_by WHERE k.deal_id = $1 AND k.subject <> 'OWNER'`, [dealId]),
-      this.pool.query(`SELECT kind, stage_no, return_id, amount, paid_on, status, note, receipt_file_id FROM prm.money_events WHERE deal_id = $1 AND kind IN ('STAGE_PAYMENT', 'RETURN_PAYOUT')`, [dealId]),
+      this.pool.query(`SELECT m.kind, m.stage_no, m.return_id, m.amount, m.paid_on, m.status, m.note, m.receipt_file_id, m.created_at, m.status_changed_at
+                         FROM prm.money_events m WHERE m.deal_id = $1 AND m.kind IN ('STAGE_PAYMENT', 'RETURN_PAYOUT')
+                          AND NOT EXISTS (SELECT 1 FROM prm.money_events rv WHERE rv.reverses_id = m.id) ORDER BY m.paid_on, m.created_at`, [dealId]),
     ]);
+    // Returns paid through IRM (one payout per investor; gross before TDS counts as paid).
+    const irmPaid = (await this.pool.query(
+      `SELECT p.return_id, sum(p.gross) AS gross, max(p.paid_on) AS paid_on FROM irm.payouts p JOIN irm.holdings h ON h.id = p.holding_id
+        WHERE h.deal_id = $1 AND p.kind = 'PAYOUT' AND NOT EXISTS (SELECT 1 FROM irm.payouts r WHERE r.reverses_id = p.id) GROUP BY p.return_id`, [dealId])).rows;
+    /** Sums the Success rows; the latest Failed / On-hold row shows only when nothing came in after it. */
+    const moneyState = (rows: Array<Record<string, any>>, due: number) => {
+      const ok = rows.filter((m) => m.status === 'SUCCESS');
+      const got = round2(ok.reduce((a, m) => a + Number(m.amount), 0));
+      const lastOk = ok.length ? ok[ok.length - 1] : null;
+      const bad = rows.filter((m) => m.status !== 'SUCCESS').sort((a, b) => +new Date(b.status_changed_at ?? b.created_at) - +new Date(a.status_changed_at ?? a.created_at))[0];
+      const badOpen = bad && (!lastOk || +new Date(bad.status_changed_at ?? bad.created_at) > +new Date(lastOk.created_at)) ? bad : null;
+      return { got, lastOk, badOpen, full: due > 0 && got >= due - 0.005 };
+    };
     const staff = viewer.kind === 'STAFF';
     const perms = staff ? (viewer as { actor: StaffContext }).actor.permissions : [];
     const draft = g.status === 'DRAFT';
     const today = todayIst();
+    const moved = (await movedStageDates(this.pool, [dealId], today)).get(dealId);
     const amount = num(g.amount);
     const s = await this.settings.view();
     const rate = amount ? slabRate(s.slabs, 'GPI', amount) : null;
@@ -732,21 +862,28 @@ export class PrmGpiService {
       project: { id: g.project_id, name: g.name, location: g.location, tenureMonths: g.tenure_months, paymentTerms: g.payment_terms, projectValue: num(g.project_value) },
       amount, commission: rate !== null && amount ? { ratePercent: rate, amount: round2((amount * rate) / 100) } : null,
       stages: stages.rows.map((x) => {
-        const row = paid.rows.find((m) => m.kind === 'STAGE_PAYMENT' && m.stage_no === x.stage_no);
-        const pay = row?.status === 'SUCCESS' ? row : null;
+        const m = moneyState(paid.rows.filter((r) => r.kind === 'STAGE_PAYMENT' && r.stage_no === x.stage_no), Number(x.amount));
+        const row = m.badOpen ?? m.lastOk;
+        const at = moved?.get(x.stage_no) ?? { dueDate: day(x.due_date)!, endDate: day(x.end_date)! }; // after Admin's date changes
         return {
-          stageNo: x.stage_no, percent: num(x.percent), amount: num(x.amount), dueDate: day(x.due_date), endDate: day(x.end_date), committed: x.committed,
-          paidAmount: pay ? num(pay.amount) : null, paidOn: pay ? day(pay.paid_on) : null,
+          stageNo: x.stage_no, percent: num(x.percent), amount: num(x.amount), dueDate: at.dueDate, endDate: at.endDate, committed: x.committed,
+          paidAmount: m.got > 0 ? m.got : null, paidOn: m.lastOk ? day(m.lastOk.paid_on) : null,
           payment: row ? { status: row.status, amount: num(row.amount), on: day(row.paid_on), note: row.note, proofFileId: row.receipt_file_id } : null,
-          state: pay ? 'PAID' : row ? row.status : !x.committed ? 'NOT_COMMITTED' : day(x.end_date)! < today ? 'OVERDUE' : day(x.due_date)! <= today ? 'DUE' : 'UPCOMING',
+          state: m.full ? 'PAID' : m.badOpen ? m.badOpen.status : m.got > 0 ? 'PART_PAID'
+            : !x.committed ? 'NOT_COMMITTED' : at.endDate < today ? 'OVERDUE' : at.dueDate <= today ? 'DUE' : 'UPCOMING',
         };
       }),
       returns: returns.rows.map((r) => {
-        const row = paid.rows.find((m) => m.return_id === r.id);
-        const pay = row?.status === 'SUCCESS' ? row : null;
+        const m = moneyState(paid.rows.filter((p) => p.kind === 'RETURN_PAYOUT' && p.return_id === r.id), Number(r.amount));
+        const viaIrm = irmPaid.find((p) => p.return_id === r.id);
+        const got = round2(m.got + Number(viaIrm?.gross ?? 0));
+        const full = Number(r.amount) > 0 && got >= Number(r.amount) - 0.005;
+        const row = m.badOpen ?? m.lastOk;
+        const lastPaid = [m.lastOk ? day(m.lastOk.paid_on) : null, viaIrm ? day(viaIrm.paid_on) : null].filter(Boolean).sort().pop() ?? null;
         return {
-          id: r.id, yearNo: r.year_no, dueDate: day(r.due_date), kind: r.kind, value: num(r.value), amount: num(r.amount), note: r.note,
-          state: pay ? 'PAID' : row ? row.status : day(r.due_date)! <= today ? 'DUE' : 'UPCOMING', paidOn: pay ? day(pay.paid_on) : null,
+          id: r.id, yearNo: r.year_no, rowType: r.row_type, dueDate: day(r.due_date), kind: r.kind, value: num(r.value), amount: num(r.amount), note: r.note,
+          state: full ? 'PAID' : m.badOpen ? m.badOpen.status : got > 0 ? 'PART_PAID' : day(r.due_date)! <= today ? 'DUE' : 'UPCOMING', paidOn: full ? lastPaid : null,
+          paidAmount: got > 0 ? got : null,
           payment: row ? { status: row.status, amount: num(row.amount), on: day(row.paid_on), note: row.note, proofFileId: row.receipt_file_id } : null,
         };
       }),

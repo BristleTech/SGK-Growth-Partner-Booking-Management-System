@@ -387,6 +387,14 @@ export class PrmStaffController {
     return this.closing.payout(auth, id, body ?? {}, meta);
   }
 
+  /** SGK paid the landowner their part of one investor phase payment (land deal screen). */
+  @Post('deals/:id/landowner-payout')
+  @HttpCode(200)
+  @RequirePermissions(PRM_PERMISSION.commissionPayout)
+  landownerPayout(@Auth() auth: StaffContext, @Param('id') id: string, @Body() body: Record<string, unknown>, @Meta() meta: RequestMeta) {
+    return this.closing.landownerPayout(auth, id, body ?? {}, meta);
+  }
+
   // ---------- investments (Phase 4) ----------
   @Put('deals/:id/schedule')
   @RequirePermissions(PRM_PERMISSION.scheduleManage)

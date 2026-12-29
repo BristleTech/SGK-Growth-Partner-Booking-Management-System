@@ -21,7 +21,9 @@ export class TestClock {
 }
 
 export async function createTestApp(clock?: TestClock): Promise<INestApplication> {
-  process.env.DATABASE_URL = testDatabaseUrl();
+  // TEST_APP_DB_ROLE: run the app (not the test's own fixtures) as the production least-privilege role.
+  const role = process.env.TEST_APP_DB_ROLE;
+  process.env.DATABASE_URL = role ? `${testDatabaseUrl()}${testDatabaseUrl().includes('?') ? '&' : '?'}options=${encodeURIComponent(`-c role=${role}`)}` : testDatabaseUrl();
   let builder = Test.createTestingModule({ imports: [AppModule] });
   if (clock) builder = builder.overrideProvider(CLOCK).useValue(clock);
   const moduleRef = await builder.compile();

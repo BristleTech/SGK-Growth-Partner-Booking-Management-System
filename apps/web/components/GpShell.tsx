@@ -2,10 +2,11 @@
 import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { api } from '../lib/api';
+import { api, ApiCallError } from '../lib/api';
 import { NotificationBell } from './Notifications';
 import { PartnerMe } from '../lib/me';
 import { meCache } from '../lib/me-cache';
+import { rememberPage } from '../lib/after-login';
 import { PageLoading } from './PageLoading';
 
 /** V0.5 Growth Partner layout (Dashboard, My bookings, Projects, Profile). Booking and Projects are for ACTIVE partners only. */
@@ -21,7 +22,11 @@ export function GpShell({ children }: { children: (me: PartnerMe) => ReactNode }
         meCache.setPartner(m);
         setMe(m);
       })
-      .catch(() => { meCache.clear(); router.replace('/login'); });
+      .catch((e) => {
+        meCache.clear();
+        if (e instanceof ApiCallError && e.status === 403) return router.replace('/account'); // signed in, but not as a partner (e.g. an investor): /account shows the right door
+        rememberPage(window.location.pathname + window.location.search); router.replace('/login'); // back here after sign-in (e.g. a shared project)
+      });
   }, [router]);
 
   async function logout() {

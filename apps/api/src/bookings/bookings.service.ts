@@ -192,7 +192,14 @@ export class BookingsService {
          ON CONFLICT (mobile_e164) DO NOTHING`,
         [g.mobile, g.name, g.email, now],
       );
-      const rec = (await client.query('SELECT id, full_name FROM guest.guests WHERE mobile_e164 = $1 FOR UPDATE', [g.mobile])).rows[0];
+      const rec = (await client.query('SELECT id, full_name, deleted_at FROM guest.guests WHERE mobile_e164 = $1 FOR UPDATE', [g.mobile])).rows[0];
+      // A guest in the recycle bin who comes on a new booking is a guest again (0073).
+      if (rec.deleted_at) {
+        await client.query('UPDATE guest.guests SET deleted_at = NULL, deleted_by = NULL WHERE id = $1', [rec.id]);
+        await this.audit.record({
+          category: 'BUSINESS', actorType: 'SYSTEM_JOB', action: 'GUEST_RESTORED', entityType: 'guest', entityId: rec.id, metadata: { reason: 'NEW_BOOKING', bookingId },
+        }, client);
+      }
       const differs = rec.full_name.trim().toLowerCase() !== g.name.toLowerCase();
       await client.query(
         `UPDATE guest.guests SET last_seen_at = $2,

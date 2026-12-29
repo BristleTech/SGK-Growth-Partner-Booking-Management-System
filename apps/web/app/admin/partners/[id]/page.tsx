@@ -41,6 +41,8 @@ const HISTORY: Record<string, string> = {
   PROFILE_UPDATED: 'Professional details updated',
   PARTNER_DEACTIVATED: 'Account deactivated',
   PARTNER_REACTIVATED: 'Account reactivated',
+  PARTNER_MOVED_TO_BIN: 'Deleted (moved to the recycle bin)',
+  PARTNER_RESTORED: 'Restored from the recycle bin',
 };
 
 function PartnerDetail({ canKyc, canActivate, canReject }: { canKyc: boolean; canActivate: boolean; canReject: boolean }) {

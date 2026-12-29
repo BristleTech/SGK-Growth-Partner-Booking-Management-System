@@ -15,7 +15,7 @@ interface Report {
   partners: Array<{ gpId: string | null; name: string; gpl: number; gpi: number; closed: number; rejected: number; commissionNet: number }>;
   investments: Array<{ project: string; status: string; projectValue: number; committed: number; investments: number; open: number; received: number; tenureMonths: number }>;
   returns: Array<{ dealCode: string; project: string; yearNo: number; dueDate: string; amount: number; paid: boolean; paidOn: string | null; overdue: boolean }>;
-  commissions: Array<{ dealCode: string; dealType: string; gpId: string | null; partnerName: string; base: number; ratePercent: number; gross: number; tds: number; net: number; status: string; paidOn: string | null; closedOn: string | null }>;
+  commissions: Array<{ dealCode: string; dealType: string; gpId: string | null; partnerName: string; stageNo: number | null; base: number; ratePercent: number; gross: number; tds: number; net: number; status: string; paidOn: string | null; closedOn: string | null }>;
 }
 
 /** The six PRM reports as tables, with PDF / Excel / Word export (same helper as the booking reports). */
@@ -26,7 +26,7 @@ function tables(r: Report): Array<{ key: string; title: string; who: string; abo
     { key: 'partners', title: 'GP performance', who: 'Management', about: 'Per partner: submitted, closed, rejected, commission', table: { head: ['GP ID', 'Partner', 'GPL', 'GPI', 'Closed', 'Rejected', 'Commission net (₹)'], rows: r.partners.map((x) => [x.gpId, x.name, x.gpl, x.gpi, x.closed, x.rejected, x.commissionNet]) } },
     { key: 'investments', title: 'Investments', who: 'Accounts', about: 'Payment stages received vs pending, per project', table: { head: ['Project', 'Status', 'Value (₹)', 'Committed (₹)', 'Open (₹)', 'Investments', 'Received in period (₹)', 'Tenure (months)'], rows: r.investments.map((x) => [x.project, x.status, x.projectValue, x.committed, x.open, x.investments, x.received, x.tenureMonths]) } },
     { key: 'returns', title: 'ROI schedule', who: 'Accounts', about: 'Returns due in the period: paid, due and overdue', table: { head: ['Investment', 'Project', 'Year', 'Due date', 'Amount (₹)', 'Status'], rows: r.returns.map((x) => [x.dealCode, x.project, x.yearNo, fmtDay(x.dueDate), x.amount, x.paid ? `Paid ${fmtDay(x.paidOn)}` : x.overdue ? 'Overdue' : 'Due']) } },
-    { key: 'commissions', title: 'Commission', who: 'Accounts', about: 'Gross, TDS and net, due and paid, per partner', table: { head: ['Deal', 'Type', 'GP ID', 'Partner', 'On (₹)', 'Rate %', 'Gross (₹)', 'TDS (₹)', 'Net (₹)', 'Status', 'Closed', 'Paid'], rows: r.commissions.map((x) => [x.dealCode, x.dealType, x.gpId, x.partnerName, x.base, x.ratePercent, x.gross, x.tds, x.net, x.status, fmtDay(x.closedOn), fmtDay(x.paidOn)]) } },
+    { key: 'commissions', title: 'Commission', who: 'Accounts', about: 'Gross, TDS and net per received phase payment, due and paid, per partner', table: { head: ['Deal', 'Type', 'GP ID', 'Partner', 'Phase', 'On (₹)', 'Rate %', 'Gross (₹)', 'TDS (₹)', 'Net (₹)', 'Status', 'Earned', 'Paid'], rows: r.commissions.map((x) => [x.dealCode, x.dealType, x.gpId, x.partnerName, x.stageNo ? `Phase ${x.stageNo}` : 'Whole deal', x.base, x.ratePercent, x.gross, x.tds, x.net, x.status, fmtDay(x.closedOn), fmtDay(x.paidOn)]) } },
   ];
 }
 

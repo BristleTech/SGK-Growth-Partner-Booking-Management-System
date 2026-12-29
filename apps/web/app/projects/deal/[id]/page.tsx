@@ -9,6 +9,7 @@ import { FileLine, FileViewer } from '../../../../components/PrmFiles';
 import { BackLink } from '../../../../components/BackLink';
 import { InvestmentPartnerPanel, PartnerClosingPanels } from '../../../../components/PrmClosing';
 import { LandownerPrice } from '../../../../components/PrmConsent';
+import { GP_IRM_STATUSES, GpDealTab, GpDealTabs, GpInvestorPaymentsTab, GpProjectProgress } from '../../../../components/GpIrm';
 import { ApiCallError, api } from '../../../../lib/api';
 import { PARTNER_STATUS_LABEL, inr, statusTone } from '../../../../lib/prm';
 import { DealFile, EVENT_LABEL, FILE_LABEL, KYC_LABEL, KycItem, LEGAL_LABEL, PartnerDealFull, mapsLink, unitLabel } from '../../../../lib/prm-gpl';
@@ -36,6 +37,7 @@ function Detail() {
   const [viewing, setViewing] = useState<{ id: string; name: string; label: string } | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
   const [reason, setReason] = useState('');
+  const [tab, setTab] = useState<GpDealTab>('details');
   const load = useCallback(() => api<PartnerDealFull>(`/prm/deals/${id}`).then(setD).catch(() => setMissing(true)), [id]);
   useEffect(() => { load(); }, [load]);
 
@@ -66,6 +68,9 @@ function Detail() {
   const editHref = `/projects/${gpi ? 'gpi' : 'gpl'}/${d.id}`;
   const ended = ['REJECTED', 'WITHDRAWN'].includes(d.status);
   const open = (f: DealFile) => setViewing({ id: f.id, name: f.name, label: FILE_LABEL[f.kind] ?? f.kind });
+  // G01: after the Advance a GPI shows page-level tabs: Details · Project progress · Investor payments.
+  const irmTabs = gpi && GP_IRM_STATUSES.includes(d.status);
+  const showDetails = !irmTabs || tab === 'details';
 
   return (
     <>
@@ -80,7 +85,11 @@ function Detail() {
         {d.editable && <Link className="btn btn-primary btn-sm" href={editHref}>{d.status === 'DRAFT' ? 'Continue draft' : 'Edit and resubmit'}</Link>}
       </div>
       {err && <div className="banner banner-error" role="alert">{err}</div>}
+      {irmTabs && <GpDealTabs tab={tab} onTab={setTab} />}
+      {irmTabs && tab === 'progress' && <GpProjectProgress dealId={d.id} />}
+      {irmTabs && tab === 'payments' && <GpInvestorPaymentsTab dealId={d.id} />}
 
+      {showDetails && <>
       {d.changeRequest && (
         <section className="panel prm-action">
           <b>SGK asked for changes</b>
@@ -96,7 +105,11 @@ function Detail() {
         <section className="panel">
           <h2 className="section-title">Progress</h2>
           <ol className="prm-progress">
-            {stages.map(([label], i) => <li key={label} className={i < stageIdx ? 'done' : i === stageIdx ? 'on' : ''}>{label}</li>)}
+            {/* The last stage (Closed) counts as done once the deal reaches it, not as "in progress". */}
+            {stages.map(([label], i) => {
+              const done = i < stageIdx || (i === stageIdx && i === stages.length - 1);
+              return <li key={label} className={done ? 'done' : i === stageIdx ? 'on' : ''}>{label}</li>;
+            })}
           </ol>
           {!gpi && stageIdx >= stages.findIndex(([l]) => l === 'Go-ahead') && (() => {
             // After the go-ahead each closing step shows as a status, not just ticked or not (bug sheet 18 Dec 2026).
@@ -161,11 +174,13 @@ function Detail() {
           </>}
         </div>
         <div className="prm-list">
-          {d.commission && !d.commissionRecord && (
+          {d.commission && !d.commissionLines.lines.length && !d.closedAt && (
             <section className="panel">
               <h2 className="section-title">Commission</h2>
               <b className="prm-money">{inr(d.commission.amount)}</b>
-              <span className="help">{gpi ? `${d.commission.ratePercent}% of your investment, before TDS ${d.tdsPercent}%. Paid after the deal closes.` : `${d.commission.ratePercent}% of the asking price, before TDS ${d.tdsPercent}%. Paid on the final agreed land price after the deal closes.`}</span>
+              <span className="help">{gpi
+                ? `${d.commission.ratePercent}% of your investment, before TDS ${d.tdsPercent}%, once all of it is paid. You are paid in parts: on each phase payment SGK receives.`
+                : `About ${d.commission.ratePercent}% of the asking price, before TDS ${d.tdsPercent}%. You are paid in parts as investors pay for the land, up to the final land price.`}</span>
             </section>
           )}
           {d.status !== 'DRAFT' && (
@@ -203,6 +218,7 @@ function Detail() {
           )}
         </div>
       </div>
+      </>}
       {viewing && <FileViewer file={viewing} onClose={() => setViewing(null)} />}
     </>
   );

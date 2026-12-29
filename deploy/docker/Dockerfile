@@ -49,6 +49,9 @@ RUN --mount=type=secret,id=npm_ca,required=false \
 # ---- 4a. API / worker / scripts image --------------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS api
 ENV NODE_ENV=production
+# IRM site proof (Phase 3): ffmpeg stamps and transcodes PM videos (H.264 720p); DejaVu is the stamp font.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+ENV IRM_STAMP_FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 WORKDIR /app
 COPY --from=prod-deps /app/node_modules node_modules
 COPY --from=prod-deps /app/apps/api/node_modules apps/api/node_modules

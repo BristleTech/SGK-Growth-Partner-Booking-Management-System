@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { maskMobile } from '../common/mobile';
+import { maskMobile, shownMobile } from '../common/mobile';
 import { ApiError } from '../errors/api-error';
 
 export type Audience = 'ADMIN' | 'LEADER' | 'PARTNER';
@@ -62,11 +62,11 @@ export async function bookingView(pool: Pool, bookingId: string, audience: Audie
     partner: audience === 'PARTNER' ? undefined : {
       id: audience === 'ADMIN' ? b.growth_partner_id : undefined,
       name: b.partner_name, gpId: b.gp_id, category: b.category_other ? `Others · ${b.category_other}` : b.category_label,
-      mobile: full ? b.partner_mobile : maskMobile(b.partner_mobile), status: b.partner_status, kycStatus: b.kyc_status,
+      mobile: full ? shownMobile(b.partner_mobile) : maskMobile(b.partner_mobile), status: b.partner_status, kycStatus: b.kyc_status,
     },
     guests: guests.map((g) => ({
       name: g.name_as_entered, email: g.email_as_entered,
-      mobile: full ? g.mobile_e164 : undefined, mobileMasked: maskMobile(g.mobile_e164),
+      mobile: full ? shownMobile(g.mobile_e164) : undefined, mobileMasked: maskMobile(g.mobile_e164),
       nameDiffersFromRecord: full ? g.name_differs : undefined,
     })),
     guestCount: b.guest_count,

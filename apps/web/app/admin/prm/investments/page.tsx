@@ -104,7 +104,7 @@ function Investments({ permissions }: { permissions: string[] }) {
           </div>
           <label className="field"><span className="label">Payment clause and terms &amp; conditions</span><textarea className="input" rows={4} maxLength={8000} value={f.paymentTerms} onChange={set('paymentTerms')} />
             <span className="help">Shown behind the &quot;Payment terms&quot; link on the partner&apos;s form.</span></label>
-          <p className="help">Next: set the returns (ROI) rows, the 4 payment stages and their dates, then publish. Unpublishing hides it from new investments only.</p>
+          <p className="help">Next: set the returns (ROI) rows, the payment phases (4 to start with) and their dates, then publish. Unpublishing hides it from new investments only.</p>
           <button className="btn btn-primary" onClick={create}>Save and set returns</button>
         </section>
       )}

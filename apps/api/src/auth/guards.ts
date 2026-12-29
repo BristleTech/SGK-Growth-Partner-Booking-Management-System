@@ -9,11 +9,14 @@ import { SessionService } from './session.service';
 
 const PERMISSIONS_KEY = 'sgk:permissions';
 const ACTOR_KEY = 'sgk:actor';
+const ALLOW_INVESTOR_KEY = 'sgk:allow-investor';
 
 /** Route needs these staff permissions (Schema V1.2 §14.2). */
 export const RequirePermissions = (...perms: string[]) => SetMetadata(PERMISSIONS_KEY, perms);
 /** Route is only for this kind of user. */
-export const RequireActor = (actor: 'STAFF' | 'GROWTH_PARTNER') => SetMetadata(ACTOR_KEY, actor);
+export const RequireActor = (actor: 'STAFF' | 'GROWTH_PARTNER' | 'INVESTOR') => SetMetadata(ACTOR_KEY, actor);
+/** A shared route an investor may also use (who-am-I). Every other route refuses an investor session (IRM: deny by default). */
+export const AllowInvestor = () => SetMetadata(ALLOW_INVESTOR_KEY, true);
 
 type AuthedRequest = Request & { auth?: AuthContext };
 
@@ -31,6 +34,10 @@ export class AuthGuard implements CanActivate {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) assertCsrf(req);
     const actor = this.reflector.getAllAndOverride<string | undefined>(ACTOR_KEY, [ctx.getHandler(), ctx.getClass()]);
     if (actor && auth.actorType !== actor) throw new ApiError('FORBIDDEN');
+    // An investor reaches only investor routes, even where a route has no actor mark (IRM Architecture v1.1 §6).
+    if (auth.actorType === 'INVESTOR' && actor !== 'INVESTOR' && !this.reflector.getAllAndOverride<boolean>(ALLOW_INVESTOR_KEY, [ctx.getHandler(), ctx.getClass()])) {
+      throw new ApiError('FORBIDDEN', { reason: 'WRONG_PANEL' });
+    }
     const perms = this.reflector.getAllAndOverride<string[] | undefined>(PERMISSIONS_KEY, [ctx.getHandler(), ctx.getClass()]) ?? [];
     if (perms.length > 0) {
       if (auth.actorType !== 'STAFF' || !perms.every((p) => auth.permissions.includes(p))) throw new ApiError('FORBIDDEN');

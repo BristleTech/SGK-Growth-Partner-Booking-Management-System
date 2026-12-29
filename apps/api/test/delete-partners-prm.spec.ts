@@ -5,7 +5,7 @@ import request from 'supertest';
 import { deletePartners } from '../scripts/delete-partners';
 import { activePartner } from './booking-helpers';
 import { JPEG, PNG } from './fixtures';
-import { Jar, cookieHeader, createTestApp } from './helpers';
+import { Jar, cookieHeader, createStaff, createTestApp } from './helpers';
 import { testDatabaseUrl, testPool } from './test-db';
 
 /**
@@ -77,5 +77,41 @@ describe('delete-partners removes the GP PRM work too', () => {
       [`SELECT 1 FROM prm.partner_preferences WHERE growth_partner_id = $1`, gp.id],
       [`SELECT 1 FROM platform.notifications WHERE prm_deal_id = $1 OR partner_id = $1`, dealId],
     ] as const) expect((await pool.query(sql, [p])).rowCount).toBe(0);
+  });
+
+  it('phase-wise money on their own deal (payment, commission, landowner payout) is deleted with them', async () => {
+    const gp = await activePartner(app, pool);
+    const dealId = await submittedGpl(gp.jar);
+    const staff = (await pool.query(`SELECT id FROM identity.staff_users LIMIT 1`)).rows[0]?.id
+      ?? (await createStaff(pool, 'ADMIN')).id;
+    const ev = (await pool.query(
+      `INSERT INTO prm.money_events (deal_id, kind, stage_no, amount, paid_on, mode, recorded_by) VALUES ($1, 'STAGE_PAYMENT', 1, 100000, current_date, 'NEFT', $2) RETURNING id`,
+      [dealId, staff])).rows[0].id;
+    await pool.query(
+      `INSERT INTO prm.commissions (deal_id, base_amount, rate_percent, gross, tds_percent, tds_amount, net, source_event_id, stage_no)
+       VALUES ($1, 100000, 2, 2000, 5, 100, 1900, $2, 1)`, [dealId, ev]);
+    await pool.query(
+      `INSERT INTO prm.landowner_payouts (gpl_deal_id, source_event_id, received, land_part, gpl_commission, gpi_commission, amount)
+       VALUES ($1, $2, 100000, 100000, 2000, 1000, 97000)`, [dealId, ev]);
+    const gpId = (await pool.query(`SELECT gp_id FROM partner.growth_partners WHERE id = $1`, [gp.id])).rows[0].gp_id as string;
+    const done = await deletePartners(testDatabaseUrl(), [gpId], { confirm: true, resetNumbering: false });
+    expect(done.counts['PRM landowner payouts']).toBe(1);
+    expect(done.counts['PRM commissions']).toBe(1);
+    expect((await pool.query(`SELECT 1 FROM prm.deals WHERE id = $1`, [dealId])).rowCount).toBe(0);
+  });
+
+  it('refuses, deleting nothing, when an investor (IRM) account holds money in the partner\'s deal', async () => {
+    const gp = await activePartner(app, pool);
+    const dealId = await submittedGpl(gp.jar);
+    const inv = (await pool.query(
+      `INSERT INTO irm.investors (pan_number, full_name, mobile_e164, email) VALUES ($1, 'Test Investor', $2, $3) RETURNING id`,
+      [`ABCDE${String(Date.now()).slice(-4)}F`, `+9198${String(Date.now()).slice(-8)}`, `inv.${Date.now()}@example.test`])).rows[0].id;
+    const co = (await pool.query(
+      `INSERT INTO prm.co_investors (deal_id, full_name, mobile_e164, relation, share_percent, is_adult, consent, sort_order)
+       VALUES ($1, 'Test Investor', '+919800000000', 'Self', 100, true, true, 0) RETURNING id`, [dealId])).rows[0].id;
+    await pool.query(`INSERT INTO irm.holdings (investor_id, deal_id, co_investor_id, share_percent, committed_amount) VALUES ($1, $2, $3, 100, 100000)`, [inv, dealId, co]);
+    const gpId = (await pool.query(`SELECT gp_id FROM partner.growth_partners WHERE id = $1`, [gp.id])).rows[0].gp_id as string;
+    await expect(deletePartners(testDatabaseUrl(), [gpId], { confirm: true, resetNumbering: false })).rejects.toThrow(/Investor \(IRM\) records/);
+    expect((await pool.query(`SELECT 1 FROM prm.deals WHERE id = $1`, [dealId])).rowCount).toBe(1);
   });
 });
