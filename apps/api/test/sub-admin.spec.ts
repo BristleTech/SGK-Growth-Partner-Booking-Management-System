@@ -147,6 +147,30 @@ describe('Sub Admin', () => {
     expect(wrong.done.body.error.code).toBe('OTP_INVALID');
   });
 
+  it('Admin resets the authenticator after a phone change: signed out, old code refused, password sign-in sets up a new one', async () => {
+    const mobile = uniqueMobile();
+    const { id } = (await newStaff({ role: 'SUB_ADMIN', mobile })).body;
+    const jar = await loginWithMobile(mobile);
+    const reset = (who: Record<string, string>, target: string) => http().post(`/api/v1/admin/staff/${target}/reset-authenticator`)
+      .set('Cookie', cookieHeader(who)).set('X-CSRF-Token', who.sgk_csrf);
+
+    expect((await reset(jar, id)).status).toBe(403); // a Sub Admin cannot
+    expect((await reset(adminJar, (await createStaff(pool, 'ADMIN')).id)).status).toBe(403); // Admin accounts: server only
+    await pool.query(`UPDATE identity.staff_users SET failed_login_count = 5, locked_until = now() + interval '10 minutes' WHERE id = $1`, [id]);
+
+    const r = await reset(adminJar, id);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ id, secondFactorRequired: true, secondFactorEnrolled: false });
+    expect((await http().get('/api/v1/auth/me').set('Cookie', cookieHeader(jar))).status).toBe(401);
+    expect((await mobileOnly(mobile, () => '123456')).done.body.error.code).toBe('OTP_INVALID'); // the password is needed again
+
+    const again = await http().post('/api/v1/auth/staff/login').send({ login: mobile, password: STRONG_PASSWORD });
+    expect(again.body).toEqual({ secondFactorRequired: true, enrolmentRequired: true });
+    expect((await me(await loginWithMobile(mobile))).role).toBe('SUB_ADMIN');
+    const audit = await pool.query(`SELECT 1 FROM platform.audit_events WHERE entity_id = $1 AND action = 'STAFF_AUTHENTICATOR_RESET'`, [id]);
+    expect(audit.rowCount).toBe(1);
+  });
+
   it('mobile-only sign-in is refused for unknown numbers and for staff without Sub Admin access', async () => {
     const unknown = await mobileOnly(uniqueMobile(), () => '123456');
     expect(unknown.res.body).toEqual({ secondFactorRequired: true, enrolmentRequired: false });
