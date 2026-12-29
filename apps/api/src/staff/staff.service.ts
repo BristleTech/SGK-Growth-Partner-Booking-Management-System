@@ -257,6 +257,43 @@ export class StaffService {
   }
 
   /**
+   * Lost or changed phone: removes the linked authenticator app, clears any sign-in lockout and signs the person out.
+   * The password is not changed: their next sign-in needs it, and then shows a new QR code. Admin accounts are recovered
+   * only on the server (scripts/reset-staff-password.ts), so nobody can weaken an Admin sign-in from this screen.
+   */
+  async resetAuthenticator(id: string, actor: StaffContext, meta: RequestMeta): Promise<StaffView> {
+    if (!UUID_RE.test(id)) throw new ApiError('NOT_FOUND');
+    const before = await this.view(id);
+    if (!before) throw new ApiError('NOT_FOUND');
+    if (before.role === 'ADMIN' || id === actor.staffId) throw new ApiError('FORBIDDEN', { reason: 'ADMIN_AUTHENTICATOR_NOT_RESETTABLE' });
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const r = await client.query(
+        `UPDATE identity.staff_users
+            SET totp_secret_encrypted = NULL, totp_confirmed_at = NULL, failed_login_count = 0, locked_until = NULL, updated_at = now()
+          WHERE id = $1 AND deleted_at IS NULL`,
+        [id],
+      );
+      if (r.rowCount !== 1) throw new ApiError('NOT_FOUND');
+      await this.sessions.revokeAllForSubject('STAFF', id, 'AUTHENTICATOR_RESET', client);
+      await this.audit.record({
+        category: 'SECURITY', actorType: 'STAFF', actorId: actor.staffId, actorRole: actor.role, action: 'STAFF_AUTHENTICATOR_RESET',
+        entityType: 'staff_user', entityId: id,
+        before: { secondFactorEnrolled: before.secondFactorEnrolled }, after: { secondFactorEnrolled: false },
+        ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId,
+      }, client);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    return (await this.view(id))!;
+  }
+
+  /**
    * Admin deletes a staff account (migration 0048). The row stays, because bookings, decisions and the audit log point
    * at it, but the person is signed out for good, their sign-in details are cleared (so the email and mobile can be
    * reused) and the account no longer appears on the Staff page. Admin accounts cannot be deleted here.

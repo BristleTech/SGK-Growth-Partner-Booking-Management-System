@@ -26,6 +26,13 @@ export class StaffController {
     return this.staff.update(id, body ?? {}, auth, meta);
   }
 
+  /** Lost or changed phone: the person sets up a new authenticator at their next sign-in with their password. */
+  @Post(':id/reset-authenticator')
+  @HttpCode(200)
+  resetAuthenticator(@Param('id') id: string, @Auth() auth: StaffContext, @Meta() meta: RequestMeta) {
+    return this.staff.resetAuthenticator(id, auth, meta);
+  }
+
   /** Admin only (staff.manage): Sub Admins never have it. Keeps history; see StaffService.remove. */
   @Delete(':id')
   @HttpCode(200)

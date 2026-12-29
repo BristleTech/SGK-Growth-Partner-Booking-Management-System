@@ -149,6 +149,21 @@ function Staff() {
     }
   }
 
+  /** Lost or changed phone: the next sign-in with the password shows a new QR code. */
+  async function resetAuthenticator(s: StaffRow) {
+    if (!window.confirm(`Reset the authenticator app for ${s.fullName}? Do this only if they asked for it, for example after changing phones. They are signed out at once, and codes from the old phone stop working. To sign in again they need their password, and then scan a new QR code.`)) return;
+    setBusy(true); setEditErr(null); setLoadError(''); setToast('');
+    try {
+      await api(`/admin/staff/${s.id}/reset-authenticator`, { method: 'POST' });
+      setToast(`Authenticator reset for ${s.fullName}. They must now log in at /staff/login with their email or mobile number AND their password (not the mobile number alone), then scan the new QR code. If they do not remember the password, they can use Forgot password first.`);
+      load();
+    } catch (e) {
+      setLoadError(errorOf(e).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const f = formErr?.fields ?? {};
   const ef = editErr?.fields ?? {};
   return (
@@ -183,6 +198,10 @@ function Staff() {
                             void save({ isActive: !s.isActive }, s.id, `${s.fullName} is now ${s.isActive ? 'inactive' : 'active'}.`);
                           }}
                           aria-label={`${s.isActive ? 'Deactivate' : 'Activate'} ${s.fullName}`}>{s.isActive ? 'Deactivate' : 'Activate'}</button>
+                        {s.secondFactorRequired && s.secondFactorEnrolled && (
+                          <button type="button" className="link" disabled={busy}
+                            onClick={() => void resetAuthenticator(s)} aria-label={`Reset authenticator for ${s.fullName}`}>Reset authenticator</button>
+                        )}
                         <button type="button" className="link" disabled={busy} style={{ color: 'var(--danger, #b42318)' }}
                           onClick={() => void remove(s)} aria-label={`Delete ${s.fullName}`}>Delete</button>
                       </div>
