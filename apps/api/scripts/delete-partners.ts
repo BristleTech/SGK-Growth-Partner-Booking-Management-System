@@ -16,12 +16,13 @@
  * approvals, photos, materials) and the investor accounts that hold nothing else. Without it such a delete is refused.
  * --erase-guests +91…,+91…: test guests to remove as well. One still on a booking of a partner who stays is erased the way
  * the recycle bin does it: the booking stays and reads "Deleted guest". Refused while the guest has an upcoming booking.
+ * --keep-guests +91…: real guests to keep in the guest list although their only bookings go with the deleted partners.
  *
  * GP IDs of deleted partners are never given out automatically again; Admin can still type one of them at activation.
  *
  * --reset-numbering: when no partner at all is left afterwards, the next activated partner gets SGP-GP-000001 again.
  *
- *   node dist/scripts/delete-partners.js --gp-ids SGP-GP-000001,SGP-GP-000002 [--with-projects] [--erase-guests +91…] [--confirm] [--reset-numbering]
+ *   node dist/scripts/delete-partners.js --gp-ids SGP-GP-000001,SGP-GP-000002 [--with-projects] [--erase-guests +91…] [--keep-guests +91…] [--confirm] [--reset-numbering]
  *   (on the server: deploy/scripts/delete-partners.sh <environment> <gp-ids> [the same options])
  */
 import { Client } from 'pg';
@@ -38,6 +39,9 @@ export interface DeleteResult {
   otherDeals: string[];
   investors: string[];
   guests: string[];
+  /** Removed because no booking of a partner who stays has them. */
+  guestsWithBookings: string[];
+  keptGuests: string[];
   counts: Counts;
   fileKeys: string[];
   numberingReset: boolean;
@@ -47,14 +51,17 @@ export interface DeleteResult {
 export async function deletePartners(
   databaseUrl: string,
   gpIds: string[],
-  opts: { confirm: boolean; resetNumbering: boolean; withProjects?: boolean; eraseGuests?: string[]; /** Office date (tests only). */ today?: string },
+  opts: { confirm: boolean; resetNumbering: boolean; withProjects?: boolean; eraseGuests?: string[]; keepGuests?: string[]; /** Office date (tests only). */ today?: string },
 ): Promise<DeleteResult> {
   if (gpIds.length === 0) throw new Error('--gp-ids is required (comma-separated, e.g. SGP-GP-000001,SGP-GP-000002)');
   const bad = gpIds.filter((g) => !/^SGP-GP-[0-9]{6,}$/.test(g));
   if (bad.length) throw new Error(`Not a GP ID: ${bad.join(', ')}`);
 
   const guestMobiles = opts.eraseGuests ?? [];
-  const badMobile = guestMobiles.filter((m) => !/^\+91[6-9][0-9]{9}$/.test(m));
+  const keepMobiles = opts.keepGuests ?? [];
+  const both = keepMobiles.filter((m) => guestMobiles.includes(m));
+  if (both.length) throw new Error(`Guest to erase and to keep at the same time: ${both.join(', ')}`);
+  const badMobile = [...guestMobiles, ...keepMobiles].filter((m) => !/^\+91[6-9][0-9]{9}$/.test(m));
   if (badMobile.length) throw new Error(`Not a mobile number (+91 and 10 digits): ${badMobile.join(', ')}`);
 
   const client = new Client({ connectionString: databaseUrl });
@@ -76,7 +83,9 @@ export async function deletePartners(
 
     const testGuests = (await client.query<{ id: string; mobile_e164: string; full_name: string }>(
       `SELECT id, mobile_e164, full_name FROM guest.guests WHERE mobile_e164 = ANY($1) FOR UPDATE`, [guestMobiles])).rows;
-    const noGuest = guestMobiles.filter((m) => !testGuests.some((g) => g.mobile_e164 === m));
+    const kept = (await client.query<{ id: string; mobile_e164: string; full_name: string }>(
+      `SELECT id, mobile_e164, full_name FROM guest.guests WHERE mobile_e164 = ANY($1) FOR UPDATE`, [keepMobiles])).rows;
+    const noGuest = [...guestMobiles, ...keepMobiles].filter((m) => ![...testGuests, ...kept].some((g) => g.mobile_e164 === m));
     if (noGuest.length) throw new Error(`No guest with mobile ${noGuest.join(', ')} — nothing was deleted`);
 
     const B = (await client.query<{ id: string }>(`SELECT id FROM booking.bookings WHERE growth_partner_id = ANY($1)`, [P]))
@@ -169,8 +178,11 @@ export async function deletePartners(
     await del('booking references', `DELETE FROM booking.booking_references WHERE booking_id = ANY($1)`, [B]);
     await client.query(`UPDATE booking.bookings SET parent_booking_id = NULL, rescheduled_to_booking_id = NULL WHERE id = ANY($1)`, [B]);
     await del('bookings', `DELETE FROM booking.bookings WHERE id = ANY($1)`, [B]);
-    await del('guest records (used by no other booking)',
-      `DELETE FROM guest.guests g WHERE g.id = ANY($1) AND NOT EXISTS (SELECT 1 FROM booking.booking_guests x WHERE x.guest_id = g.id)`, [G]);
+    const unused = `g.id = ANY($1) AND NOT (g.id = ANY($2)) AND NOT EXISTS (SELECT 1 FROM booking.booking_guests x WHERE x.guest_id = g.id)`;
+    const keepIds = kept.map((g) => g.id);
+    const guestsWithBookings = (await client.query<{ full_name: string }>(`SELECT g.full_name FROM guest.guests g WHERE ${unused} ORDER BY 1`, [G, keepIds]))
+      .rows.map((g) => g.full_name);
+    await del('guest records (used by no other booking)', `DELETE FROM guest.guests g WHERE ${unused}`, [G, keepIds]);
     // Test guests that are still on a booking of a partner who stays: erased as the recycle bin does it.
     for (const g of testGuests) {
       if (!(await client.query('SELECT 1 FROM guest.guests WHERE id = $1', [g.id])).rowCount) continue; // went with the bookings above
@@ -220,7 +232,8 @@ export async function deletePartners(
     const fileKeys = [...partners.map((p) => p.profile_image_key), ...kycKeys, ...prmKeys, ...irm.fileKeys].filter((k) => k && !k.startsWith('test/'));
     return {
       partners: partners.map((p) => ({ id: p.id, gpId: p.gp_id, name: p.full_name })), projects: projects.map((p) => p.name), otherDeals,
-      investors: irm.investors, guests: testGuests.map((g) => g.full_name), counts, fileKeys, numberingReset, committed: opts.confirm,
+      investors: irm.investors, guests: testGuests.map((g) => g.full_name),
+      guestsWithBookings, keptGuests: kept.map((g) => g.full_name), counts, fileKeys, numberingReset, committed: opts.confirm,
     };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => undefined);
@@ -311,6 +324,7 @@ if (require.main === module) {
   deletePartners(url, gpIds, {
     confirm, resetNumbering: process.argv.includes('--reset-numbering'), withProjects: process.argv.includes('--with-projects'),
     eraseGuests: arg('erase-guests').split(',').map((s) => s.trim()).filter(Boolean),
+    keepGuests: arg('keep-guests').split(',').map((s) => s.trim()).filter(Boolean),
   })
     .then(async (r) => {
       console.log(confirm ? 'DELETED:' : 'DRY RUN — nothing changed. Would delete:');
@@ -319,6 +333,8 @@ if (require.main === module) {
       if (r.otherDeals.length) console.log(`  investments of other partners in them: ${r.otherDeals.join(', ')}`);
       if (r.investors.length) console.log(`  investor accounts: ${r.investors.join(', ')}`);
       if (r.guests.length) console.log(`  test guests: ${r.guests.join(', ')}`);
+      if (r.guestsWithBookings.length) console.log(`  guests removed with these bookings: ${r.guestsWithBookings.join(', ')}`);
+      if (r.keptGuests.length) console.log(`  GUESTS KEPT: ${r.keptGuests.join(', ')}`);
       for (const [k, v] of Object.entries(r.counts)) if (k !== 'partners') console.log(`  ${k}: ${v}`);
       console.log(`  stored files: ${r.fileKeys.length}`);
       if (r.numberingReset) console.log(`  numbering: next activated partner gets SGP-GP-000001`);
