@@ -114,4 +114,18 @@ describe('delete-partners with projects and test guests', () => {
     expect(await count(`SELECT 1 FROM booking.bookings WHERE id = $1 AND status = 'CONFIRMED'`, [kept.id])).toBe(1);
     expect(Number((await pool.query(`SELECT nextval('partner.gp_number_seq') AS n`)).rows[0].n)).toBe(n + 1);
   });
+
+  it('keeps a real guest whose only booking goes with the dummy partner, and names the guests it removes', async () => {
+    const [real, fake] = [uniqueMobile(), uniqueMobile()];
+    const b = await confirmed(app, pool, s, { date: '2027-01-20', slotCode: 'SGK-01', dm: 'NONE', guests: [{ name: 'Real Guest', mobile: real }, { name: 'Fake Guest', mobile: fake }] });
+    const gpId = await gpIdOf(b.p.id);
+    const base = { confirm: true, resetNumbering: false, keepGuests: [`+91${real}`] };
+    await expect(deletePartners(testDatabaseUrl(), [gpId], { ...base, eraseGuests: [`+91${real}`] })).rejects.toThrow(/erase and to keep/);
+    await expect(deletePartners(testDatabaseUrl(), [gpId], { ...base, keepGuests: ['+919000000001'] })).rejects.toThrow(/No guest/);
+    const done = await deletePartners(testDatabaseUrl(), [gpId], base);
+    expect(done).toMatchObject({ keptGuests: ['Real Guest'], guestsWithBookings: ['Fake Guest'] });
+    expect(await count('SELECT 1 FROM booking.bookings WHERE id = $1', [b.id])).toBe(0);
+    expect((await pool.query('SELECT full_name, deleted_at FROM guest.guests WHERE mobile_e164 = ANY($1)', [[`+91${real}`, `+91${fake}`]])).rows)
+      .toEqual([{ full_name: 'Real Guest', deleted_at: null }]);
+  });
 });
