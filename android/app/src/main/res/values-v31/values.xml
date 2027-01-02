@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 and newer first show their own splash: the SGK emblem on the same green -->
+    <style name="Theme.Sgk" parent="Theme.Sgk.Base">
+        <item name="android:windowSplashScreenBackground">@color/sgk_green</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+    </style>
+</resources>

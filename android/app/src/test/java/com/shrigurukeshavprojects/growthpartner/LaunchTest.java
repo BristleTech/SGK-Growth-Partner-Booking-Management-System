@@ -9,7 +9,6 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.net.Uri;
-import com.google.androidbrowserhelper.trusted.LauncherActivity;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -38,7 +37,7 @@ public class LaunchTest {
         } catch (Exception e) {
             throw new AssertionError(e);
         }
-        Robolectric.buildActivity(LauncherActivity.class, launch).setup();
+        Robolectric.buildActivity(MainActivity.class, launch).setup();
         shadowOf(android.os.Looper.getMainLooper()).idle();
         Intent next = shadowOf(app).getNextStartedActivity();
         assertNotNull("the app opened nothing", next);
@@ -58,6 +57,6 @@ public class LaunchTest {
         Application app = RuntimeEnvironment.getApplication();
         Intent i = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
         assertNotNull(i);
-        assertEquals(LauncherActivity.class.getName(), i.getComponent().getClassName());
+        assertEquals(MainActivity.class.getName(), i.getComponent().getClassName());
     }
 }

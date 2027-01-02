@@ -21,8 +21,8 @@ android {
         minSdk = 24
         targetSdk = 36
         // Every upload to Google Play needs a higher versionCode.
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         manifestPlaceholders["siteHost"] = siteHost
         resValue("string", "launch_url", "https://$siteHost/start")
         resValue(
