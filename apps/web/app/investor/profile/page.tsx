@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { FormEvent, Fragment, ReactNode, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { InvestorShell } from '../../../components/InvestorShell';
@@ -178,7 +179,7 @@ function ProfileView({ me }: { me: InvestorMe }) {
       </section>
       </div>
       <button type="button" className="btn btn-outline" onClick={signOut}>Sign out</button>
-      <p className="caption center">Signed in as {me.fullName}</p>
+      <p className="caption center">Signed in as {me.fullName} · <Link className="link" href="/delete-account">Delete account</Link></p>
     </>
   );
 }

@@ -43,6 +43,7 @@ export default function Account() {
       <AuthCard>
         <div className="head"><h1 className="h2">You are not logged in</h1></div>
         <Link className="btn btn-primary" href="/login">Growth Partner log in</Link>
+        <Link className="btn btn-outline" href="/investor/login">Investor log in</Link>
         <Link className="btn btn-outline" href="/staff/login">SGK staff log in</Link>
       </AuthCard>
     );
@@ -125,6 +126,7 @@ export default function Account() {
       )}
       {!pending && me.canResubmit && <Link className="btn btn-primary" href="/resubmit">Update and resubmit</Link>}
       <button className="btn btn-outline" onClick={logout}>Log out</button>
+      <p className="caption center"><Link className="link" href="/delete-account">Delete account</Link></p>
     </AuthCard>
   );
 }

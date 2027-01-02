@@ -1,6 +1,7 @@
 'use client';
 import { PageLoading } from '../../components/PageLoading';
 import { FormEvent, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthCard } from '../../components/AuthCard';
 import { BackLink } from '../../components/BackLink';
@@ -94,6 +95,7 @@ export default function Profile() {
           <button className="btn btn-outline btn-sm" type="button" onClick={startEdit}>Edit professional details</button>
         </>
       )}
+      <p className="caption center"><Link className="link" href="/delete-account">Delete account</Link></p>
       <div className="center"><BackLink fallback={me.status === 'ACTIVE' ? '/dashboard' : '/account'}>Back</BackLink></div>
     </AuthCard>
   );

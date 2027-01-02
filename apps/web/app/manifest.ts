@@ -1,8 +1,8 @@
 import type { MetadataRoute } from 'next';
 
 /**
- * GP PRM Phase 1: the platform installs on a phone, tablet or PC home screen (a PWA). The same manifest is what a
- * Play Store wrapper (Trusted Web Activity) uses later, so no rebuild is needed when SGK has a Play developer account.
+ * GP PRM Phase 1: the platform installs on a phone, tablet or PC home screen (a PWA). The Play
+ * Store app (android/, a Trusted Web Activity) opens the same site at the same start page.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -10,7 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'SGK Growth Partner',
     short_name: 'SGK Partner',
     description: 'Shri Gurukeshav Projects: cabin bookings and projects for Growth Partners and SGK staff',
-    start_url: '/account',
+    start_url: '/start',
     scope: '/',
     display: 'standalone',
     orientation: 'any',
