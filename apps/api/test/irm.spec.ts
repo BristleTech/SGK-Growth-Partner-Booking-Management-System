@@ -295,12 +295,13 @@ describe('IRM Phase 1 — investor accounts, money, sign-in, bank and payouts', 
     expect((await as(mJar).get('/api/v1/investor/home')).status).toBe(401);
     // Contact change: the code goes to the new email; nothing changes until SGK types it in.
     const newMobile = rndMobile();
-    const cc = await as(admin).post(`/api/v1/irm/admin/investors/${kAcc.id}/contact-change`, { mobile: newMobile, email: 'kiran.new@example.com', reason: 'Lost phone' });
+    const newEmail = `kiran.${newMobile}@example.com`; // new each run: irm-least-privilege.spec.ts runs this file again, and codes per email are limited
+    const cc = await as(admin).post(`/api/v1/irm/admin/investors/${kAcc.id}/contact-change`, { mobile: newMobile, email: newEmail, reason: 'Lost phone' });
     expect(cc.status).toBe(200);
-    expect(app.get(OtpDeliveryService).testDestinations.get(`+91${newMobile}`)).toBe('kiran.new@example.com');
+    expect(app.get(OtpDeliveryService).testDestinations.get(`+91${newMobile}`)).toBe(newEmail);
     expect((await pool.query('SELECT mobile_e164 FROM irm.investors WHERE id = $1', [kAcc.id])).rows[0].mobile_e164).toBe(`+91${kiran.mobile}`);
     expect((await as(admin).post(`/api/v1/irm/admin/investors/${kAcc.id}/contact-change/${cc.body.changeId}/confirm`, { code: outbox().get(`+91${newMobile}`) })).status).toBe(200);
-    expect((await pool.query('SELECT mobile_e164, email FROM irm.investors WHERE id = $1', [kAcc.id])).rows[0]).toEqual({ mobile_e164: `+91${newMobile}`, email: 'kiran.new@example.com' });
+    expect((await pool.query('SELECT mobile_e164, email FROM irm.investors WHERE id = $1', [kAcc.id])).rows[0]).toEqual({ mobile_e164: `+91${newMobile}`, email: newEmail });
     expect((await as(kJar2).get('/api/v1/investor/home')).status).toBe(401); // signed out everywhere
 
     // Read-only leaders see the lists but cannot act.

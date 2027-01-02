@@ -2,6 +2,7 @@
 import { PageLoading } from '../../../components/PageLoading';
 import { useCallback, useEffect, useState } from 'react';
 import { AdminShell } from '../../../components/AdminShell';
+import { DemoLogin } from '../../../components/DemoLogin';
 import { api, ApiCallError } from '../../../lib/api';
 import { addDays, clock12, istToday, longDate } from '../../../lib/time';
 
@@ -193,6 +194,7 @@ function SettingsScreen() {
             </section>
           </>
         )}
+        <DemoLogin />
         <section className="panel">
           <h2 className="section-title">Cabins and slot template (locked)</h2>
           <p className="body-sm">

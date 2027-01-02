@@ -141,7 +141,7 @@ export class OtpChallengeService {
     purpose: OtpPurpose,
     meta: RequestMeta,
     audit: { channel: string; failedAction: string },
-    opts: { targetHash?: string } = {},
+    opts: { targetHash?: string; /** another code accepted for this number (the demo login) */ accepts?: (mobile: string, code: string) => Promise<boolean> } = {},
   ): Promise<{ challengeId: string; mobile: string }> {
     if (typeof challengeId !== 'string' || !UUID_RE.test(challengeId) || typeof rawCode !== 'string' || !/^\d{6}$/.test(rawCode)) {
       throw new ApiError('OTP_INVALID');
@@ -159,7 +159,8 @@ export class OtpChallengeService {
     if (ch.expires_at <= new Date()) throw new ApiError('OTP_EXPIRED');
     // Phase 13: a registration code is valid only for the address it was sent to (treated exactly like a wrong code).
     const targetOk = opts.targetHash === undefined || (typeof ch.delivery_target_hash === 'string' && safeEqual(ch.delivery_target_hash, opts.targetHash));
-    if (!safeEqual(ch.code_hash, this.codeHash(ch.id, rawCode)) || !targetOk) {
+    const codeOk = safeEqual(ch.code_hash, this.codeHash(ch.id, rawCode)) || (!!opts.accepts && (await opts.accepts(ch.mobile_e164, rawCode)));
+    if (!codeOk || !targetOk) {
       const upd = await this.pool.query<{ attempts: number }>(
         `UPDATE identity.otp_challenges SET attempts = attempts + 1,
                 consumed_at = CASE WHEN attempts + 1 >= $2 THEN now() ELSE consumed_at END

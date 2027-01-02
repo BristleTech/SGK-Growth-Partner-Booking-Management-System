@@ -16,7 +16,8 @@ describe('Recycle bin: Growth Partners and guests', () => {
   let pool: Pool;
   let s: Staff;
   let bin: RecycleBinService;
-  const clock = new TestClock(new Date('2027-01-11T09:00:00+05:30'));
+  // A week no other test file books: all files share one test database, in an order that changes from run to run.
+  const clock = new TestClock(new Date('2027-09-13T09:00:00+05:30'));
   const saved = process.env.TEST_APP_DB_ROLE;
 
   beforeAll(async () => {
@@ -81,7 +82,7 @@ describe('Recycle bin: Growth Partners and guests', () => {
 
   it('refuses while a booking is open (partner and guest) and when a PRM project was ever sent', async () => {
     const mobile = uniqueMobile();
-    const b = await confirmed(app, pool, s, { date: '2027-01-12', slotCode: 'SGK-01', dm: 'NONE', guests: [{ name: 'Open Guest', mobile }] });
+    const b = await confirmed(app, pool, s, { date: '2027-09-14', slotCode: 'SGK-01', dm: 'NONE', guests: [{ name: 'Open Guest', mobile }] });
     const p = await A(app, s.admin).del(`/api/v1/admin/growth-partners/${b.p.id}`);
     expect([p.status, p.body.error.code, p.body.error.message]).toEqual([409, 'RECORD_IN_USE', expect.stringContaining('1 cabin booking still open')]);
     const g = await A(app, s.admin).del(`/api/v1/admin/guests/${await guestId(mobile)}`);
@@ -106,7 +107,7 @@ describe('Recycle bin: Growth Partners and guests', () => {
 
   it('after 7 days a partner is erased with files, drafts and notices; old bookings stay as "Deleted partner"; the number is free again', async () => {
     const guestMobile = uniqueMobile();
-    const b = await book(app, pool, { date: '2027-01-13', slotCode: 'SGK-01', dm: 'NONE', guests: [{ name: 'Kept Guest', mobile: guestMobile }] });
+    const b = await book(app, pool, { date: '2027-09-15', slotCode: 'SGK-01', dm: 'NONE', guests: [{ name: 'Kept Guest', mobile: guestMobile }] });
     await A(app, s.admin).post(`/api/v1/admin/bookings/${b.id}/cancel`, { reasonCode: 'OFFICE_CLOSURE' });
     const id = b.p.id;
     const storage = app.get<FileStorage>(FILE_STORAGE);
@@ -152,7 +153,7 @@ describe('Recycle bin: Growth Partners and guests', () => {
 
   it('a guest: hidden at once, restorable, and after 7 days erased from the list and from old bookings', async () => {
     const mobile = uniqueMobile();
-    const b = await book(app, pool, { date: '2027-01-14', slotCode: 'SGK-01', dm: 'NONE', guests: [{ name: 'Gone Guest', mobile, email: 'gone@example.test' }] });
+    const b = await book(app, pool, { date: '2027-09-16', slotCode: 'SGK-01', dm: 'NONE', guests: [{ name: 'Gone Guest', mobile, email: 'gone@example.test' }] });
     await A(app, s.admin).post(`/api/v1/admin/bookings/${b.id}/cancel`, { reasonCode: 'OFFICE_CLOSURE' });
     const id = await guestId(mobile);
     expect((await A(app, s.admin).del(`/api/v1/admin/guests/${id}`)).status).toBe(200);
@@ -176,11 +177,11 @@ describe('Recycle bin: Growth Partners and guests', () => {
   it('a guest in the bin who comes on a new booking is restored, not erased later', async () => {
     const mobile = uniqueMobile();
     const guests = [{ name: 'Back Again', mobile }];
-    const b = await book(app, pool, { date: '2027-01-15', slotCode: 'SGK-01', dm: 'NONE', guests });
+    const b = await book(app, pool, { date: '2027-09-17', slotCode: 'SGK-01', dm: 'NONE', guests });
     await A(app, s.admin).post(`/api/v1/admin/bookings/${b.id}/cancel`, { reasonCode: 'OFFICE_CLOSURE' });
     const id = await guestId(mobile);
     await A(app, s.admin).del(`/api/v1/admin/guests/${id}`);
-    await book(app, pool, { date: '2027-01-15', slotCode: 'SGK-02', dm: 'NONE', guests });
+    await book(app, pool, { date: '2027-09-17', slotCode: 'SGK-02', dm: 'NONE', guests });
     expect(await binIds()).not.toContain(id);
     expect((await A(app, s.admin).get(`/api/v1/admin/guests/${id}`)).body.bookings).toHaveLength(2);
   });

@@ -16,3 +16,14 @@ playwright-report/
 deploy/env/*.env
 deploy/.deployed-*
 deploy/backups/
+
+# Android app: build output, local SDK path and the signing key never enter Git
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+*.apk
+*.aab

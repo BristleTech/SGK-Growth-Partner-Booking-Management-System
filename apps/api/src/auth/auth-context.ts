@@ -12,6 +12,8 @@ export interface PartnerContext {
   actorType: 'GROWTH_PARTNER';
   sessionId: string;
   partnerId: string;
+  /** The demo account for app store reviewers (0074): may look around, changes nothing, sees no real project. */
+  demo?: boolean;
 }
 
 /** An investor (IRM, Layer 3): signs in with mobile + a code to their verified email; one account per PAN. */

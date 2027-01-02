@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.shrigurukeshavprojects.growthpartner",
+      "sha256_cert_fingerprints": [
+        "CA:02:F3:92:E6:CA:10:23:AE:BB:AE:6E:8A:1A:46:5E:D0:0E:4B:0C:44:C6:05:75:2E:EA:15:A5:8C:8B:97:03"
+      ]
+    }
+  }
+]

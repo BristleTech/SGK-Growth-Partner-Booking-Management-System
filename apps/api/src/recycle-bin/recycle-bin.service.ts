@@ -46,8 +46,9 @@ export class RecycleBinService {
   /** Moves a partner to the bin and signs them out. Refused while anything is open or a project was ever sent to SGK. */
   async deletePartner(id: string, actor: StaffContext, meta: RequestMeta) {
     return this.tx(id, async (c) => {
-      const p = (await c.query('SELECT status, gp_id FROM partner.growth_partners WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+      const p = (await c.query('SELECT status, gp_id, is_demo FROM partner.growth_partners WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!p) throw new ApiError('NOT_FOUND');
+      if (p.is_demo) throw new ApiError('RECORD_IN_USE', {}, 'This is the demo account for app reviewers. Turn it off in Booking settings instead.');
       const blocked = await partnerOpenWork(c, id);
       const sent = (await c.query(`SELECT count(*)::int AS n FROM prm.deals WHERE growth_partner_id = $1 AND status <> 'DRAFT'`, [id])).rows[0].n;
       if (sent) blocked.push(`${sent} PRM project${sent === 1 ? '' : 's'} on record, which SGK must keep (deactivate the account instead)`);

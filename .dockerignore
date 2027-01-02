@@ -19,3 +19,6 @@ deploy/backups
 .env.*
 **/.env
 **/.env.*
+
+# Android app: built separately, never part of the server images
+android

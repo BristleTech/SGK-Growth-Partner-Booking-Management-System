@@ -5,6 +5,7 @@ import { PG_POOL } from '../database/database.module';
 import { ApiError } from '../errors/api-error';
 import { AuditService } from '../audit/audit.service';
 import { RequestMeta } from './auth-context';
+import { DemoLoginService } from './demo-login.service';
 import { OtpChallengeService } from './otp-challenge.service';
 import { IssuedSession, SessionService } from './session.service';
 
@@ -22,6 +23,7 @@ export class GpAuthService {
     private readonly otp: OtpChallengeService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly demo: DemoLoginService,
   ) {}
 
   async requestOtp(rawMobile: unknown, meta: RequestMeta) {
@@ -41,7 +43,8 @@ export class GpAuthService {
   }
 
   async verifyOtp(challengeId: unknown, rawCode: unknown, meta: RequestMeta): Promise<{ session: IssuedSession; partner: Record<string, unknown> }> {
-    const ok = await this.otp.check(challengeId, rawCode, 'GP_LOGIN', meta, { channel: 'GP_OTP', failedAction: 'LOGIN_FAILED' });
+    const ok = await this.otp.check(challengeId, rawCode, 'GP_LOGIN', meta, { channel: 'GP_OTP', failedAction: 'LOGIN_FAILED' },
+      { accepts: (mobile, code) => this.demo.accepts(mobile, code) });
     const gp = await this.pool.query('SELECT id, gp_id, status, kyc_status FROM partner.growth_partners WHERE mobile_e164 = $1', [ok.mobile]);
     const p = gp.rows[0];
     const base = { category: 'SECURITY' as const, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId };
