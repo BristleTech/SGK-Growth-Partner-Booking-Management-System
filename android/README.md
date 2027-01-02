@@ -17,7 +17,8 @@ Needs JDK 17+ and the Android SDK (`ANDROID_HOME`, platform 36).
 1. Copy the upload key and `key.properties` into this folder (kept outside Git; both are ignored). `key.properties` has
    `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
 2. For an update, raise `versionCode` (and `versionName`) in `app/build.gradle.kts`.
-3. `./gradlew assembleRelease bundleRelease`
+3. `./gradlew testDebugUnitTest` checks that the app starts and opens the right page
+4. `./gradlew assembleRelease bundleRelease`
    - `app/build/outputs/bundle/release/app-release.aab` → upload to Google Play
    - `app/build/outputs/apk/release/app-release.apk` → install directly on a phone for testing
 
