@@ -183,12 +183,14 @@ export class PrmPartnerController {
   @Get('projects')
   async projects(@Auth() auth: PartnerContext) {
     await ensureActivePartner(this.pool, auth.partnerId);
+    if (auth.demo) return { items: [] }; // app store reviewers never see real projects (0074)
     return this.gpi.publishedProjects();
   }
 
   @Get('projects/:id')
   async project(@Auth() auth: PartnerContext, @Param('id') id: string) {
     await ensureActivePartner(this.pool, auth.partnerId);
+    if (auth.demo) throw new ApiError('NOT_FOUND');
     return this.gpi.publishedProject(id);
   }
 
@@ -556,6 +558,7 @@ export class PrmFilesController {
   @Get(':id/url')
   async url(@Param('id') id: string, @Auth() auth: AuthContext, @Meta() meta: RequestMeta) {
     if (auth.actorType === 'STAFF' && !auth.permissions.includes(PRM_PERMISSION.view)) throw new ApiError('FORBIDDEN');
+    if (auth.actorType === 'GROWTH_PARTNER' && auth.demo) throw new ApiError('NOT_FOUND');
     if (auth.actorType === 'GROWTH_PARTNER') await ensureActivePartner(this.pool, auth.partnerId);
     return this.files.link(id, auth, meta);
   }

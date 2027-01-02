@@ -7,7 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthContext, RequestMeta } from './auth-context';
 import { COOKIE, clearAuthCookies, setSecondFactorCookie, setSessionCookies } from './cookies';
 import { GpAuthService } from './gp-auth.service';
-import { AllowInvestor, Auth, AuthGuard, Meta, RequireActor, assertCsrf } from './guards';
+import { AllowDemo, AllowInvestor, Auth, AuthGuard, Meta, RequireActor, assertCsrf } from './guards';
 import { InvestorAuthService } from './investor-auth.service';
 import { IssuedSession, SessionService } from './session.service';
 import { StaffAuthService, StaffLoginResult } from './staff-auth.service';
@@ -159,6 +159,7 @@ export class AuthController {
   @HttpCode(204)
   @UseGuards(AuthGuard)
   @AllowInvestor()
+  @AllowDemo()
   async logout(@Auth() auth: AuthContext, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.sessions.revoke(auth.sessionId, 'LOGOUT');
     const isStaff = auth.actorType === 'STAFF';

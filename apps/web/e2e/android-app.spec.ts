@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { partnerOtpLogin } from './support/auth';
+import { enterCode, fillPartnerMobile, partnerOtpLogin, staffSecondFactor } from './support/auth';
 
 const PARTNER_MOBILE = process.env.E2E_PARTNER_MOBILE ?? '9000000001';
 
@@ -41,4 +41,36 @@ test('anyone can find how to delete an account without signing in', async ({ pag
   await page.getByRole('link', { name: 'Delete account' }).click();
   await expect(page.getByRole('heading', { name: 'Delete your account' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Email a deletion request' })).toHaveAttribute('href', /^mailto:/);
+});
+
+test('Admin turns on the demo login; the reviewer signs in, looks around and cannot book', async ({ page, browser }) => {
+  await page.goto('/staff/login');
+  await page.getByLabel('Email').fill(process.env.E2E_ADMIN_EMAIL ?? 'e2e.admin@sgk.test');
+  await page.getByLabel('Password').fill(process.env.E2E_ADMIN_PASSWORD ?? 'E2E-admin-password-1');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await staffSecondFactor(page, '/tmp/e2e-admin-totp-secret.txt');
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto('/admin/settings');
+  const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Demo login for app reviewers' }) });
+  await panel.getByRole('button', { name: /Turn on|Make a new code/ }).click();
+  await expect(panel.getByRole('status')).toBeVisible();
+  const [mobile, code] = await panel.getByRole('status').locator('b').allTextContents();
+
+  const r = await (await browser.newContext()).newPage();
+  await r.goto('/login');
+  await fillPartnerMobile(r, mobile);
+  await r.getByRole('button', { name: 'Send OTP' }).click();
+  await enterCode(r, code);
+  await r.getByRole('button', { name: 'Log in' }).click();
+  await expect(r.getByRole('heading', { name: 'Your account is active' })).toBeVisible();
+  await r.goto('/projects/invest');
+  await expect(r.getByRole('heading').first()).toBeVisible();
+  const csrf = (await r.context().cookies()).find((c) => c.name === 'sgk_csrf')!.value;
+  const hold = await r.request.post('/api/v1/booking-holds', { headers: { 'X-CSRF-Token': csrf }, data: {} });
+  expect((await hold.json()).error.code).toBe('DEMO_ACCOUNT');
+
+  await panel.getByRole('button', { name: 'Turn off' }).click();
+  await expect(panel.getByText('Off', { exact: true })).toBeVisible();
+  await r.goto('/dashboard');
+  await expect(r).toHaveURL(/\/login$/);
 });

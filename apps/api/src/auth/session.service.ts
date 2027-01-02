@@ -101,13 +101,15 @@ export class SessionService {
       await this.touch(row.id);
       return { actorType: 'INVESTOR', sessionId: row.id, investorId: row.subject_id };
     }
-    const gp = await this.pool.query('SELECT id, status FROM partner.growth_partners WHERE id = $1', [row.subject_id]);
-    if (!gp.rows[0] || gp.rows[0].status === 'DEACTIVATED') {
+    const gp = await this.pool.query(
+      `SELECT id, status, is_demo, is_demo AND NOT EXISTS (SELECT 1 FROM identity.demo_login WHERE partner_id = p.id AND expires_at > now()) AS demo_over
+         FROM partner.growth_partners p WHERE id = $1`, [row.subject_id]);
+    if (!gp.rows[0] || gp.rows[0].status === 'DEACTIVATED' || gp.rows[0].demo_over) {
       await this.revoke(row.id, 'ACCOUNT_INACTIVE');
       throw new ApiError('SESSION_REVOKED');
     }
     await this.touch(row.id);
-    return { actorType: 'GROWTH_PARTNER', sessionId: row.id, partnerId: row.subject_id };
+    return { actorType: 'GROWTH_PARTNER', sessionId: row.id, partnerId: row.subject_id, ...(gp.rows[0].is_demo ? { demo: true } : {}) };
   }
 
   private async touch(sessionId: string): Promise<void> {

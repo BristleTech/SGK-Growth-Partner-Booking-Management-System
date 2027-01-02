@@ -38,6 +38,7 @@ describe('Phase 1 schema guards (PostgreSQL)', () => {
       'booking.meeting_outcomes',
       'booking.qr_passes',
       'guest.guests',
+      'identity.demo_login', // 0074: app reviewers' demo login (code hash + expiry)
       'identity.otp_challenges',
       'identity.permissions',
       'identity.role_permissions',

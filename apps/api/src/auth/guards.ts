@@ -9,6 +9,7 @@ import { SessionService } from './session.service';
 
 const PERMISSIONS_KEY = 'sgk:permissions';
 const ACTOR_KEY = 'sgk:actor';
+const ALLOW_DEMO_KEY = 'sgk:allow-demo';
 const ALLOW_INVESTOR_KEY = 'sgk:allow-investor';
 
 /** Route needs these staff permissions (Schema V1.2 §14.2). */
@@ -16,6 +17,8 @@ export const RequirePermissions = (...perms: string[]) => SetMetadata(PERMISSION
 /** Route is only for this kind of user. */
 export const RequireActor = (actor: 'STAFF' | 'GROWTH_PARTNER' | 'INVESTOR') => SetMetadata(ACTOR_KEY, actor);
 /** A shared route an investor may also use (who-am-I). Every other route refuses an investor session (IRM: deny by default). */
+/** A change the look-only demo account may make (0074). Every other change is refused. */
+export const AllowDemo = () => SetMetadata(ALLOW_DEMO_KEY, true);
 export const AllowInvestor = () => SetMetadata(ALLOW_INVESTOR_KEY, true);
 
 type AuthedRequest = Request & { auth?: AuthContext };
@@ -37,6 +40,10 @@ export class AuthGuard implements CanActivate {
     // An investor reaches only investor routes, even where a route has no actor mark (IRM Architecture v1.1 §6).
     if (auth.actorType === 'INVESTOR' && actor !== 'INVESTOR' && !this.reflector.getAllAndOverride<boolean>(ALLOW_INVESTOR_KEY, [ctx.getHandler(), ctx.getClass()])) {
       throw new ApiError('FORBIDDEN', { reason: 'WRONG_PANEL' });
+    }
+    if (auth.actorType === 'GROWTH_PARTNER' && auth.demo && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+      && !this.reflector.getAllAndOverride<boolean>(ALLOW_DEMO_KEY, [ctx.getHandler(), ctx.getClass()])) {
+      throw new ApiError('DEMO_ACCOUNT');
     }
     const perms = this.reflector.getAllAndOverride<string[] | undefined>(PERMISSIONS_KEY, [ctx.getHandler(), ctx.getClass()]) ?? [];
     if (perms.length > 0) {

@@ -77,6 +77,9 @@ const BASE: Array<[string, string, string, Role[]]> = [
   ['DELETE', '/api/v1/admin/cabin-blocks/:id', `/api/v1/admin/cabin-blocks/${U}`, ADMIN],
   ['GET', '/api/v1/admin/settings', '/api/v1/admin/settings', ADMIN],
   ['PUT', '/api/v1/admin/settings', '/api/v1/admin/settings', ADMIN],
+  ['GET', '/api/v1/admin/demo-login', '/api/v1/admin/demo-login', ADMIN],
+  ['POST', '/api/v1/admin/demo-login', '/api/v1/admin/demo-login', ADMIN],
+  ['DELETE', '/api/v1/admin/demo-login', '/api/v1/admin/demo-login', ADMIN],
   ['GET', '/api/v1/admin/holidays', '/api/v1/admin/holidays', ADMIN],
   ['POST', '/api/v1/admin/holidays', '/api/v1/admin/holidays', ADMIN],
   ['DELETE', '/api/v1/admin/holidays/:id', `/api/v1/admin/holidays/${U}`, ADMIN],
@@ -338,7 +341,7 @@ const BASE: Array<[string, string, string, Role[]]> = [
  * Sub Admin (0046–0047): every Admin address EXCEPT staff management, settings/holidays/notification templates, and the
  * audit log / notification log / system health. An MD with Sub Admin access gets the MD addresses plus those.
  */
-const ADMIN_ONLY = /^\/api\/v1\/(admin\/(staff|settings|holidays|notifications|notification-templates|audit|system|recycle-bin)|prm\/settings)(\/|$)/; // PRM settings: Admin only
+const ADMIN_ONLY = /^\/api\/v1\/(admin\/(staff|settings|demo-login|holidays|notifications|notification-templates|audit|system|recycle-bin)|prm\/settings)(\/|$)/; // PRM settings: Admin only
 /** IRM actions Sub Admin does not get (0064): IRM settings and moving / defaulting an investor's payment date. */
 /** Deleting a Growth Partner or guest (0073): the Admin role only. */
 const DELETE_ONLY_ADMIN = new Set(['DELETE /api/v1/admin/growth-partners/:id', 'DELETE /api/v1/admin/guests/:id']);
@@ -385,7 +388,7 @@ describe('Phase 12 — RBAC matrix: every API address × every role', () => {
   it('the matrix lists every registered API address (no address without an expectation)', () => {
     const routes = ((app.getHttpAdapter().getInstance() as any)._router.stack as any[]).filter((l) => l.route).map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`).sort();
     expect(MATRIX.map(([m, p]) => `${m} ${p}`).sort()).toEqual(routes);
-    expect(routes).toHaveLength(295); // 100 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout + 34 IRM Phase 1 + 27 IRM Phase 2 + 23 IRM Phase 3 + 18 IRM Phase 4 + 13 IRM Phase 5 + 3 work linked to payments + 4 recycle bin
+    expect(routes).toHaveLength(298); // 100 + 11 PRM Phase 1 + 16 PRM Phase 2 + 33 PRM Phases 3–5 + 4 stage marks / nominee + 2 deactivate / reactivate + 6 acceptance codes / accepted price / BDM coordinate + 1 landowner payout + 34 IRM Phase 1 + 27 IRM Phase 2 + 23 IRM Phase 3 + 18 IRM Phase 4 + 13 IRM Phase 5 + 3 work linked to payments + 4 recycle bin + 3 demo login
   });
 
   const results: string[] = [];
